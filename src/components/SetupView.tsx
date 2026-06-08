@@ -40,10 +40,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
 
     if (modelConfig.provider === 'deepseek') {
       if (modelConfig.thinkEnabled) {
-        requestBody.extra_body = { thinking: { type: 'enabled' } };
-        requestBody.reasoning_effort = 'low';
-      } else {
-        requestBody.extra_body = { thinking: { type: 'disabled' } };
+        requestBody.thinking = { type: 'enabled', budget_tokens: 2048 };
       }
     } else {
       requestBody.think = false;
@@ -109,10 +106,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
     // Add thinking params for DeepSeek
     if (modelConfig.provider === 'deepseek') {
       if (modelConfig.thinkEnabled) {
-        requestBody.extra_body = { thinking: { type: 'enabled' } };
-        requestBody.reasoning_effort = 'high';
-      } else {
-        requestBody.extra_body = { thinking: { type: 'disabled' } };
+        requestBody.thinking = { type: 'enabled', budget_tokens: 4096 };
       }
     } else {
       requestBody.think = false;
@@ -567,14 +561,14 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                     <select
                         value={modelConfig.provider}
                         onChange={(e) => {
-                          const newProvider = e.target.value as 'ollama' | 'deepseek' | 'minimax';
+                          const newProvider = e.target.value as 'ollama' | 'deepseek' | 'lmstudio';
                           setModelConfig(getDefaultModelConfig(newProvider));
                         }}
                         className="w-full px-2 py-1.5 rounded bg-gray-800 border border-gray-600 text-sm text-white"
                     >
                       <option value="ollama">Ollama (本地)</option>
+                      <option value="lmstudio">LM Studio (本地)</option>
                       <option value="deepseek">DeepSeek</option>
-                      <option value="minimax">Minimax</option>
                     </select>
                   </div>
 
@@ -591,6 +585,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
 
                   {modelConfig.provider !== 'ollama' && (
                       <>
+                        {modelConfig.provider !== 'lmstudio' && (
                         <div>
                           <label className="text-xs text-gray-400 block mb-1">API Key</label>
                           <input
@@ -601,13 +596,14 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                               className="w-full px-2 py-1.5 rounded bg-gray-800 border border-gray-600 text-sm text-white"
                           />
                         </div>
+                        )}
                         <div>
                           <label className="text-xs text-gray-400 block mb-1">API URL</label>
                           <input
                               type="text"
                               value={modelConfig.baseUrl || ''}
                               onChange={(e) => setModelConfig({ baseUrl: e.target.value })}
-                              placeholder="https://api.xxx.com"
+                              placeholder={modelConfig.provider === 'lmstudio' ? '/lmstudio/v1' : 'https://api.xxx.com'}
                               className="w-full px-2 py-1.5 rounded bg-gray-800 border border-gray-600 text-sm text-white"
                           />
                         </div>
@@ -629,20 +625,37 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
 
                   {modelConfig.provider === 'deepseek' && (
                       <div className="space-y-1">
-                        <label className="text-xs text-gray-400 block mb-1">思考模式</label>
-                        <select
-                            value={modelConfig.thinkEnabled ? 'on' : 'off'}
-                            onChange={(e) => setModelConfig({ thinkEnabled: e.target.value === 'on' })}
-                            className="w-full px-2 py-1.5 rounded bg-gray-800 border border-gray-600 text-sm text-white focus:border-purple-500 outline-none"
-                        >
-                          <option value="off">关闭 (快，直接逻辑)</option>
-                          <option value="on">开启 (慢，深度推理)</option>
-                        </select>
+                        <label className="text-xs text-gray-400 block mb-1">深度思考</label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                              onClick={() => setModelConfig({ thinkEnabled: false })}
+                              className={`px-2 py-1.5 text-[10px] rounded border transition-all ${
+                                  !modelConfig.thinkEnabled
+                                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.3)]'
+                                      : 'bg-gray-800/50 border-gray-700 text-gray-500 hover:text-gray-300 hover:border-gray-500'
+                              }`}
+                          >
+                            ⚡ 关闭
+                          </button>
+                          <button
+                              onClick={() => setModelConfig({ thinkEnabled: true })}
+                              className={`px-2 py-1.5 text-[10px] rounded border transition-all ${
+                                  modelConfig.thinkEnabled
+                                      ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 shadow-[0_0_8px_rgba(245,158,11,0.3)]'
+                                      : 'bg-gray-800/50 border-gray-700 text-gray-500 hover:text-gray-300 hover:border-gray-500'
+                              }`}
+                          >
+                            🧠 开启
+                          </button>
+                        </div>
+                        {modelConfig.thinkEnabled && (
+                            <p className="text-[9px] text-amber-400/60 mt-0.5">开启后回复较慢，但推理更深入</p>
+                        )}
                       </div>
                   )}
 
                   <div className="space-y-1">
-                    <label className="text-xs text-gray-400 block mb-1">叙事模式</label>
+                    <label className="text-xs text-gray-400 block mb-1">叙事风格</label>
                     <div className="grid grid-cols-3 gap-2">
                       {(['concise', 'balanced', 'detailed'] as NonNullable<ModelConfig['narrativeLength']>[]).map((mode) => (
                           <button
@@ -654,7 +667,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                                       : 'bg-gray-800/50 border-gray-700 text-gray-500 hover:text-gray-300 hover:border-gray-500'
                               }`}
                           >
-                            {mode === 'concise' ? '⚡ 速度' : mode === 'balanced' ? '⚖️ 均衡' : '📖 沉浸'}
+                            {mode === 'concise' ? '⚡ 极速' : mode === 'balanced' ? '⚖️ 均衡' : '📖 沉浸'}
                           </button>
                       ))}
                     </div>

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { GamePhase, GameSetup, ChatMessage, WorldType, DynamicAttribute, ModelConfig, ModelProvider, CustomWorldConfig, LLMResponsePayload } from '../types';
 import { getWorldConfig } from '../worldConfigs';
+import { DEFAULT_MODEL_CONFIGS, DEFAULT_PROVIDER } from '../config';
 
 export interface AdventureRecord {
   id: string;
@@ -18,36 +19,6 @@ export interface AdventureRecord {
   pendingOptions?: LLMResponsePayload['next_options'];
   pendingEvent?: string;
 }
-
-// 默认模型配置
-const DEFAULT_MODEL_CONFIGS: Record<ModelProvider, ModelConfig> = {
-  ollama: {
-    provider: 'ollama',
-    modelName: 'qwen3.5:9b',
-    baseUrl: '/api',
-    thinkEnabled: false,
-    thinkLevel: 1,
-    narrativeLength: 'balanced',
-  },
-  deepseek: {
-    provider: 'deepseek',
-    modelName: 'deepseek-v4-flash',
-    baseUrl: 'https://api.deepseek.com',
-    apiKey: '',
-    thinkEnabled: false,
-    thinkLevel: 1,
-    narrativeLength: 'balanced',
-  },
-  minimax: {
-    provider: 'minimax',
-    modelName: 'MiniMax-M2.7',
-    baseUrl: 'https://api.minimaxi.com/v1',
-    apiKey: 'sk-cp-153nIYhOzsakbmguY4ZhwI7iOz3Jpe1U_0bH-PrBsTOFP5w5Nj57CLCnKRiGtP-mmhNkzAxNu5hM27kK7WUUd_BB4x1reEXsJYkipWcbGD9Xp7Y5OfbK_5c',
-    thinkEnabled: false,
-    thinkLevel: 1,
-    narrativeLength: 'balanced',
-  },
-};
 
 interface GameState {
   phase: GamePhase;
@@ -112,13 +83,7 @@ export const useGameStore = create<GameState>()(
       isLoading: false,
       finalTitle: '',
       finalComment: '',
-      modelConfig: {
-        provider: 'ollama',
-        modelName: 'qwen3.5:9b',
-        baseUrl: '/api',
-        thinkEnabled: false,
-        thinkLevel: 1,
-      },
+      modelConfig: { ...DEFAULT_MODEL_CONFIGS[DEFAULT_PROVIDER] },
       showModelPanel: false,
       customWorldConfig: null,
       adventureHistory: [],

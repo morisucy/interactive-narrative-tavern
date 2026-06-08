@@ -744,14 +744,14 @@ function FloatingModelPanel({ onClose }: { onClose: () => void }) {
             <select
                 value={modelConfig.provider}
                 onChange={(e) => {
-                  const newProvider = e.target.value as 'ollama' | 'deepseek' | 'minimax';
+                  const newProvider = e.target.value as 'ollama' | 'deepseek' | 'lmstudio';
                   setModelConfig(getDefaultModelConfig(newProvider));
                 }}
                 className="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-white/10 text-xs text-white focus:border-purple-500 outline-none transition-all"
             >
               <option value="ollama">Ollama (Local)</option>
+              <option value="lmstudio">LM Studio (Local)</option>
               <option value="deepseek">DeepSeek</option>
-              <option value="minimax">Minimax</option>
             </select>
           </div>
 

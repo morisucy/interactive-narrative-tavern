@@ -1,30 +1,33 @@
 import type { CustomWorldConfig, CustomWorldTalent, LLMResponsePayload, ChatMessage, GameSetup, DynamicAttribute, ModelConfig, TalentRarity, WorldType } from '../types';
 import { getWorldConfig, type TalentDef } from '../worldConfigs';
+import { TIMEOUT_CONFIG } from '../config';
 
 interface ChatCompletionPayload {
-  message?: { content?: string };
-  choices?: Array<{ message?: { content?: string } }>;
+  message?: { content?: string; reasoning_content?: string };
+  choices?: Array<{ message?: { content?: string; reasoning_content?: string } }>;
 }
 
 type FetchWithTimeoutOptions = RequestInit & { signal?: AbortSignal };
 
 function getRequestTimeout(modelConfig: ModelConfig, kind: 'opening' | 'turn' | 'ending' | 'custom' | 'talent' = 'turn') {
-  if (modelConfig.provider === 'ollama') {
-    if (kind === 'custom' || kind === 'talent') return 20000;
-    return 12000;
-  }
-
-  if (kind === 'custom' || kind === 'talent') return 60000;
-  if (kind === 'opening' || kind === 'ending') return 45000;
-  return 35000;
+  const isLocal = modelConfig.provider === 'ollama' || modelConfig.provider === 'lmstudio';
+  const cfg = isLocal ? TIMEOUT_CONFIG.local : TIMEOUT_CONFIG.cloud;
+  return cfg[kind] || cfg.turn;
 }
 
 function normalizeRarity(rarity: unknown): TalentRarity {
   return rarity === 'rare' || rarity === 'epic' || rarity === 'legendary' ? rarity : 'common';
 }
 
+function applyDeepSeekThinking(body: Record<string, unknown>, modelConfig: ModelConfig) {
+  if (modelConfig.provider === 'deepseek' && modelConfig.thinkEnabled) {
+    body.thinking = { type: 'enabled', budget_tokens: 4096 };
+  }
+}
+
 function getResponseContent(data: ChatCompletionPayload): string {
-  return data.message?.content || data.choices?.[0]?.message?.content || '';
+  const msg = data.message || data.choices?.[0]?.message;
+  return msg?.content || msg?.reasoning_content || '';
 }
 
 async function fetchWithTimeout(url: string, options: FetchWithTimeoutOptions, timeout = 600000) {
@@ -84,7 +87,7 @@ ${setup.playerBio ? `- 角色背景：${setup.playerBio}` : ''}
     model: modelConfig.modelName,
     messages: [{ role: 'user', content: prompt }],
     stream: false,
-    temperature: modelConfig.provider === 'minimax' ? 1.0 : 1.1,
+    temperature: 1.1,
   };
 
   if (modelConfig.provider === 'ollama') {
@@ -95,6 +98,8 @@ ${setup.playerBio ? `- 角色背景：${setup.playerBio}` : ''}
       requestBody.response_format = { type: 'json_object' };
     }
   }
+
+  applyDeepSeekThinking(requestBody, modelConfig);
 
   let apiUrl = '/api/chat';
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -261,7 +266,7 @@ export async function sendToLLM(
     model: modelConfig.modelName,
     messages: [{ role: 'user', content: prompt }],
     stream: false,
-    temperature: modelConfig.provider === 'minimax' ? 1.0 : 1.2,
+    temperature: 1.2,
   };
 
   if (modelConfig.provider === 'ollama') {
@@ -272,6 +277,8 @@ export async function sendToLLM(
       requestBody.response_format = { type: 'json_object' };
     }
   }
+
+  applyDeepSeekThinking(requestBody, modelConfig);
 
   const apiUrl = modelConfig.provider === 'ollama' ? '/api/chat' : `${modelConfig.baseUrl}/chat/completions`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -329,8 +336,10 @@ export async function generateEnding(
     model: modelConfig.modelName,
     messages: [{ role: 'user', content: prompt }],
     stream: false,
-    temperature: modelConfig.provider === 'minimax' ? 1.0 : 1.2,
+    temperature: 1.2,
   };
+
+  applyDeepSeekThinking(requestBody, modelConfig);
 
   const apiUrl = modelConfig.provider === 'ollama' ? '/api/chat' : `${modelConfig.baseUrl}/chat/completions`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -377,11 +386,13 @@ ${config.talents.map(t => `- [${t.rarity}] ${t.name}: ${t.desc}`).join('\n')}
 【任务】
 请为该世界观再构思 ${count} 个全新的专属天赋。输出 JSON 数组。`;
 
-  const requestBody = {
+  const requestBody: Record<string, unknown> = {
     model: modelConfig.modelName,
     messages: [{ role: 'user', content: prompt }],
     stream: false
   };
+
+  applyDeepSeekThinking(requestBody, modelConfig);
 
   const apiUrl = modelConfig.provider === 'ollama' ? '/api/chat' : `${modelConfig.baseUrl}/chat/completions`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -431,11 +442,13 @@ export async function parseCustomWorld(userText: string, modelConfig: ModelConfi
   
   设定：${userText}`;
 
-  const requestBody = {
+  const requestBody: Record<string, unknown> = {
     model: modelConfig.modelName,
     messages: [{ role: 'user', content: prompt }],
     stream: false
   };
+
+  applyDeepSeekThinking(requestBody, modelConfig);
 
   const apiUrl = modelConfig.provider === 'ollama' ? '/api/chat' : `${modelConfig.baseUrl}/chat/completions`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };

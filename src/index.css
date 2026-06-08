@@ -263,3 +263,94 @@ input::placeholder {
 .animate-shake {
   animation: shake 0.2s ease-in-out 0s 2;
 }
+
+/* ==========================================================================
+   Liquid Glass Toggle Background
+   ========================================================================== */
+
+/* 液态玻璃背景 - 核心材质层 */
+.liquid-glass-bg {
+  /* 基础透光底色 */
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.02) 50%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  
+  /* 镜头与折射 */
+  backdrop-filter: blur(32px) saturate(220%) contrast(110%);
+  -webkit-backdrop-filter: blur(32px) saturate(220%) contrast(110%);
+  
+  /* 物理高光与重阴影 */
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.4),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.1),
+    0 15px 45px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+/* 焦散光斑 (Caustic) */
+.liquid-glass-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: 
+    radial-gradient(ellipse at 50% -20%, rgba(255, 255, 255, 0.3), transparent 60%),
+    radial-gradient(ellipse at 80% 120%, rgba(255, 255, 255, 0.15), transparent 50%);
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  z-index: 1;
+}
+
+/* 折射流光 (HDR Glow) */
+.liquid-glass-bg::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -150%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(255, 255, 255, 0.1) 40%,
+    rgba(255, 255, 255, 0.4) 50%,
+    rgba(255, 255, 255, 0.1) 60%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  animation: liquid-caustic-flow 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@keyframes liquid-caustic-flow {
+  0% { left: -150%; }
+  50% { left: 150%; }
+  100% { left: 150%; }
+}
+
+@media (prefers-reduced-motion) {
+  .liquid-glass-bg::after {
+    animation: none;
+    left: 10%;
+  }
+}
+
+@media (color-gamut: p3) {
+  .liquid-glass-bg {
+    background: linear-gradient(
+      135deg,
+      color(display-p3 1 1 1 / 0.1) 0%,
+      color(display-p3 1 1 1 / 0.03) 50%,
+      color(display-p3 1 1 1 / 0.08) 100%
+    );
+    box-shadow:
+      inset 0 1px 2px color(display-p3 1 1 1 / 0.5),
+      inset 0 -1px 2px color(display-p3 1 1 1 / 0.15),
+      0 15px 45px rgba(0, 0, 0, 0.45),
+      0 0 0 1px color(display-p3 1 1 1 / 0.2);
+  }
+}

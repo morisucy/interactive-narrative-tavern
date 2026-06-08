@@ -11,6 +11,11 @@ export default defineConfig({
         target: 'http://localhost:11434',
         changeOrigin: true,
       },
+      '/lmstudio': {
+        target: 'http://192.168.31.5:1234',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/lmstudio/, ''),
+      },
     },
   },
 })

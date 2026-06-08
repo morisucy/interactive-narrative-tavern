@@ -1,6 +1,6 @@
 export type WorldType = 'fantasy' | 'cyberpunk' | 'wasteland' | 'scifi' | 'post_apocalyptic' | 'urban_fantasy' | 'steampunk' | 'horror' | 'western' | 'noir' | 'custom_world';
 
-export type ModelProvider = 'ollama' | 'deepseek' | 'minimax';
+export type ModelProvider = 'ollama' | 'deepseek' | 'lmstudio';
 
 export interface ModelConfig {
   provider: ModelProvider;
@@ -8,8 +8,7 @@ export interface ModelConfig {
   apiKey?: string;
   baseUrl?: string;
   thinkEnabled: boolean;
-  thinkLevel: number; // 1-5, higher = more reasoning tokens
-  narrativeLength?: 'concise' | 'balanced' | 'detailed'; // concise: fast/short, balanced: default, detailed: immersive/long
+  narrativeLength?: 'concise' | 'balanced' | 'detailed';
 }
 
 export interface ChatMessage {

@@ -292,7 +292,7 @@ function LiquidToggle({ mode, setMode }: LiquidToggleProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   // 模拟液态拉伸效果：拖动时横向拉伸
-  const scaleX = useTransform(x, [0, maxDrag / 2, maxDrag], [1, 1.2, 1]);
+  const scaleX = useTransform(x, [0, maxDrag / 2, maxDrag], [1, 1.25, 1]);
   const scale = useMotionValue(1);
 
   // 文字缩放与透明度跟随指示器位置 - 提高非激活状态亮度
@@ -313,7 +313,7 @@ function LiquidToggle({ mode, setMode }: LiquidToggleProps) {
   }, [mode, x, maxDrag]);
 
   const handlePressStart = () => {
-    scale.set(1.15);
+    scale.set(1.05); // 按压缩放更克制
   };
 
   const handlePressEnd = () => {
@@ -345,10 +345,13 @@ function LiquidToggle({ mode, setMode }: LiquidToggleProps) {
   return (
       <div
           ref={containerRef}
-          className="relative w-[240px] h-[52px] rounded-full bg-transparent backdrop-blur-3xl shadow-[0_15px_45px_rgba(0,0,0,0.4)] flex items-center select-none overflow-visible"
+          className="relative w-[240px] h-[52px] rounded-full flex items-center select-none overflow-visible"
       >
+        {/* 液态玻璃背景层：lens + refraction + caustic + HDR glow */}
+        <div className="absolute inset-0 rounded-full liquid-glass-bg pointer-events-none overflow-hidden" />
+        
         {/* iOS 轨道槽感 - 纯净无边框 */}
-        <div className="absolute inset-0 rounded-full bg-black/20 pointer-events-none" />
+        <div className="absolute inset-0 rounded-full bg-black/10 pointer-events-none" />
 
         {/* 核心玻璃滑块层 - 纯白边缘 */}
         <div className="absolute inset-0 pointer-events-none overflow-visible z-10">
