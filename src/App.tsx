@@ -1,0 +1,411 @@
+import { AnimatePresence, motion, useMotionValue, useTransform, animate, type PanInfo } from 'framer-motion';
+import { useEffect, useState, useRef } from 'react';
+import { useGameStore, type AdventureRecord } from './store/useGameStore';
+import { SetupView } from './components/SetupView';
+import { CharacterCreationView } from './components/CharacterCreationView';
+import { GameplayView } from './components/GameplayView';
+import { EndgameView } from './components/EndgameView';
+import { CustomWorldUploadView } from './components/CustomWorldUploadView';
+import { FluidBackground } from './components/FluidBackground';
+import { parseCustomWorld, generateOpening } from './services/llmService';
+import type { WorldType, DynamicAttribute, LLMResponsePayload } from './types';
+
+export type SetupPhase = 'setup' | 'creation' | 'playing' | 'endgame' | 'custom';
+
+function App() {
+  const { setup, addHistory, setSetup, setAttributes, setTalents, initAttributesForWorld, modelConfig, setLoading, loadFromHistory, setCustomWorldConfig, customWorldConfig, setPendingOptions } = useGameStore();
+  const [setupPhase, setSetupPhase] = useState<SetupPhase>('setup');
+
+  const [mode, setMode] = useState<'preset' | 'custom'>('preset'); // 'preset' = 预设世界, 'custom' = 自定义世界
+  const [setupData, setSetupData] = useState({ name: '', playerClass: '', worldType: 'fantasy' as WorldType, playerBio: '' });
+  // 开场白生成阶段的初始选项（生成完开场白后自动生成）
+  const [openingInitialOptions, setOpeningInitialOptions] = useState<LLMResponsePayload['next_options']>([]);
+  const isCustomModeReady = mode === 'custom' && Boolean(customWorldConfig);
+
+  useEffect(() => {
+    // 仅当 preset 模式下 worldType 已变为 custom_world（如加载历史记录）时，自动同步切换到 custom 模式
+    if (mode === 'preset' && setup.worldType === 'custom_world' && customWorldConfig) {
+      const timer = setTimeout(() => setMode('custom'), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [customWorldConfig, mode, setup.worldType]);
+
+  useEffect(() => {
+    const handleSetupComplete = (event: Event) => {
+      const e = event as CustomEvent<typeof setupData>;
+      setSetupData(e.detail);
+      setSetup({
+        playerName: e.detail.name,
+        playerClass: e.detail.playerClass,
+        worldType: e.detail.worldType,
+        playerBio: e.detail.playerBio,
+      });
+      initAttributesForWorld(e.detail.worldType);
+      setSetupPhase('creation');
+    };
+    window.addEventListener('setupComplete', handleSetupComplete);
+
+    const handleBackToSetup = () => {
+      setCustomWorldConfig(null);
+      setMode('preset');
+      setSetupPhase('setup');
+    };
+    window.addEventListener('backToSetup', handleBackToSetup as EventListener);
+
+    // Bug 5 修复：监听自定义世界解析完成事件
+    const handleCustomWorldReady = async (event: Event) => {
+      const e = event as CustomEvent<string | { parsedWorld: Awaited<ReturnType<typeof parseCustomWorld>> }>;
+      const detail = e.detail;
+
+      // 如果传来的是 parsedWorld 对象（来自文件上传）
+      if (typeof detail === 'object' && detail !== null && 'parsedWorld' in detail && detail.parsedWorld) {
+        const { parsedWorld } = detail;
+        setCustomWorldConfig(parsedWorld);
+        setSetup({
+          playerName: '',
+          playerClass: '',
+          playerBio: '',
+          worldType: 'custom_world' as WorldType,
+        });
+        setSetupData({ name: '', playerClass: '', playerBio: '', worldType: 'custom_world' as WorldType });
+        setMode('custom');
+        setSetupPhase('setup');
+        setOpeningInitialOptions([]);
+        setPendingOptions([]);
+      }
+      // 如果传来的是主题字符串（来自预设页面的快捷输入）
+      else if (typeof detail === 'string') {
+        setLoading(true);
+        try {
+          const parsed = await parseCustomWorld(detail, useGameStore.getState().modelConfig);
+          if (parsed) {
+            setCustomWorldConfig(parsed);
+            setSetup({
+              playerName: '',
+              playerClass: '',
+              playerBio: '',
+              worldType: 'custom_world' as WorldType,
+            });
+            setSetupData({ name: '', playerClass: '', playerBio: '', worldType: 'custom_world' as WorldType });
+            setMode('custom');
+            setSetupPhase('setup');
+            setOpeningInitialOptions([]);
+            setPendingOptions([]);
+          }
+        } finally {
+          setLoading(false);
+        }
+      }
+    };
+    window.addEventListener('customWorldReady', handleCustomWorldReady);
+
+    return () => {
+      window.removeEventListener('setupComplete', handleSetupComplete);
+      window.removeEventListener('backToSetup', handleBackToSetup);
+      window.removeEventListener('customWorldReady', handleCustomWorldReady);
+    };
+  }, [initAttributesForWorld, setCustomWorldConfig, setLoading, setPendingOptions, setSetup, setupData]);
+  const handleConfirmCreation = async (attrs: { id: string; value: number }[], talentIds: string[]) => {
+    const dynamicAttrs: DynamicAttribute[] = attrs.map(a => ({ id: a.id, value: a.value }));
+    setAttributes(dynamicAttrs);
+    setTalents(talentIds);
+
+    // 先清理旧数据，防止题材串扰
+    useGameStore.getState().clearHistory();
+    setOpeningInitialOptions([]);
+    setPendingOptions([]);
+    setLoading(true);
+    setSetupPhase('playing'); // 立即跳转到游戏界面展示 loading
+
+    try {
+      const currentSessionId = useGameStore.getState().sessionId;
+      const openingRes = await generateOpening(useGameStore.getState().setup, customWorldConfig, modelConfig);
+
+      if (useGameStore.getState().sessionId !== currentSessionId) {
+        console.log('Detected stale opening session, skipping.');
+        return;
+      }
+
+      if (openingRes) {
+        addHistory({ role: 'assistant', content: openingRes.story_text });
+        setOpeningInitialOptions(openingRes.next_options);
+        setPendingOptions(openingRes.next_options);
+      } else {
+        // 降级处理
+        const fallbackText = `${setupData.name}来到了${setupData.worldType === 'custom_world' ? '未知' : setupData.worldType}的世界，旅程即将开始...`;
+        addHistory({ role: 'assistant', content: fallbackText });
+        const fallbackOptions = [
+          { text: '小心翼翼地观察四周', impact: {} },
+          { text: '试图大声呼救', impact: {} },
+          { text: '检查身上的随身物品', impact: {} },
+        ];
+        setOpeningInitialOptions(fallbackOptions);
+        setPendingOptions(fallbackOptions);
+      }
+
+      // 确保在切换到 playing 前保存一次初始状态
+      setTimeout(() => {
+        useGameStore.getState().saveCurrentToHistory();
+      }, 100);
+    } catch (error) {
+      console.error('Failed to generate opening:', error);
+      // 降级处理
+      addHistory({ role: 'assistant', content: '命运的开篇似乎由于虚空的干扰而变得模糊...但你的脚步并未停歇。' });
+      const fallbackOptions = [
+        { text: '环顾四周', impact: {} },
+        { text: '检查行囊', impact: {} },
+        { text: '大声呼喊', impact: {} },
+      ];
+      setOpeningInitialOptions(fallbackOptions);
+      setPendingOptions(fallbackOptions);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBackToSetup = () => {
+    setMode('preset');
+    setSetupPhase('setup');
+    setOpeningInitialOptions([]);
+  };
+
+  const handleEndGame = () => {
+    // Bug 3 修复：只用 setupPhase 控制视图，不再设置 store phase
+    setSetupPhase('endgame');
+  };
+
+  // Bug 6 修复：提供 onRestart 回调，重置本地 setupPhase
+  const handleRestart = () => {
+    setMode('preset');
+    setSetupPhase('setup');
+    setOpeningInitialOptions([]);
+    setSetupData({ name: '', playerClass: '', playerBio: '', worldType: 'fantasy' });
+    setCustomWorldConfig(null);
+  };
+
+  const handleLoadHistory = (record: AdventureRecord) => {
+    loadFromHistory(record);
+    setOpeningInitialOptions(record.pendingOptions || []);
+    setSetupData({
+      name: record.setup.playerName,
+      playerClass: record.setup.playerClass,
+      worldType: record.setup.worldType,
+      playerBio: record.setup.playerBio,
+    });
+    setMode(record.setup.worldType === 'custom_world' ? 'custom' : 'preset');
+
+    // 如果还没完结，直接进游戏；如果完结了，留在 setup 页面（复刻配置）
+    if (!record.isFinished) {
+      setSetupPhase('playing');
+    } else {
+      setSetupPhase('setup');
+    }
+  };
+
+  return (
+      <AnimatePresence mode="wait">
+        <div className="app-container">
+          {/* 极致流畅的纯 CSS 流体背景 */}
+          <FluidBackground />
+
+          {/* 仿 iOS 液态玻璃拖拽切换按钮 */}
+          {setupPhase === 'setup' && (
+              <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50">
+                <LiquidToggle mode={mode} setMode={setMode} />
+              </div>
+          )}
+
+          {setupPhase === 'setup' && (
+              <div className="pt-20 w-full overflow-hidden">
+                <AnimatePresence mode="popLayout">
+                  {mode === 'custom' && !isCustomModeReady ? (
+                      <motion.div
+                          key="custom"
+                          initial={{ opacity: 0, x: 20 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: -20 }}
+                          transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                      >
+                        <CustomWorldUploadView />
+                      </motion.div>
+                  ) : (
+                      <motion.div
+                          key={isCustomModeReady ? 'custom-setup' : 'preset'}
+                          initial={{ opacity: 0, x: -20 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: 20 }}
+                          transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                      >
+                        <SetupView
+                            key={`setup-${setupData.name}-${setupData.playerClass}-${setupData.worldType}-${setupData.playerBio}`}
+                            onLoadHistory={handleLoadHistory}
+                        />
+                      </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+          )}
+
+          {setupPhase === 'creation' && (
+              <motion.div key="creation" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                <CharacterCreationView
+                    setupData={setupData}
+                    onConfirm={handleConfirmCreation}
+                    onBack={handleBackToSetup}
+                />
+              </motion.div>
+          )}
+
+          {/* Bug 3 修复：只用 setupPhase 控制，避免 playing 和 endgame 同时渲染 */}
+          {setupPhase === 'playing' && (
+              <motion.div key="playing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <GameplayView
+                    key={`playing-${openingInitialOptions.map((opt) => opt.text).join('|')}`}
+                    onEndGame={handleEndGame}
+                    onExitToSetup={handleRestart}
+                    initialOptions={openingInitialOptions}
+                />
+              </motion.div>
+          )}
+
+          {setupPhase === 'endgame' && (
+              <motion.div key="endgame" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                <EndgameView onRestart={handleRestart} />
+              </motion.div>
+          )}
+        </div>
+      </AnimatePresence>
+  );
+}
+
+interface LiquidToggleProps {
+  mode: 'preset' | 'custom';
+  setMode: (mode: 'preset' | 'custom') => void;
+}
+
+function LiquidToggle({ mode, setMode }: LiquidToggleProps) {
+  const containerWidth = 240;
+  const pillWidth = 120;
+  const maxDrag = containerWidth - pillWidth;
+
+  const x = useMotionValue(mode === 'preset' ? 0 : maxDrag);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // 模拟液态拉伸效果：拖动时横向拉伸
+  const scaleX = useTransform(x, [0, maxDrag / 2, maxDrag], [1, 1.2, 1]);
+  const scale = useMotionValue(1);
+
+  // 文字缩放与透明度跟随指示器位置 - 提高非激活状态亮度
+  const opacityPreset = useTransform(x, [0, maxDrag], [1, 0.7]);
+  const opacityCustom = useTransform(x, [0, maxDrag], [0.7, 1]);
+  const scalePreset = useTransform(x, [0, maxDrag], [1.1, 0.9]);
+  const scaleCustom = useTransform(x, [0, maxDrag], [0.9, 1.1]);
+
+  useEffect(() => {
+    const target = mode === 'preset' ? 0 : maxDrag;
+    if (x.get() !== target) {
+      animate(x, target, {
+        type: "spring",
+        stiffness: 400,
+        damping: 30
+      });
+    }
+  }, [mode, x, maxDrag]);
+
+  const handlePressStart = () => {
+    scale.set(1.15);
+  };
+
+  const handlePressEnd = () => {
+    scale.set(1);
+  };
+
+  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    handlePressEnd();
+    const currentX = x.get();
+    const threshold = maxDrag / 2;
+
+    // 快速划动切换
+    if (Math.abs(info.velocity.x) > 400) {
+      const nextMode = info.velocity.x > 0 ? 'custom' : 'preset';
+      setMode(nextMode);
+      x.set(nextMode === 'preset' ? 0 : maxDrag);
+      return;
+    }
+
+    if (currentX > threshold) {
+      setMode('custom');
+      x.set(maxDrag);
+    } else {
+      setMode('preset');
+      x.set(0);
+    }
+  };
+
+  return (
+      <div
+          ref={containerRef}
+          className="relative w-[240px] h-[52px] rounded-full bg-transparent backdrop-blur-3xl shadow-[0_15px_45px_rgba(0,0,0,0.4)] flex items-center select-none overflow-visible"
+      >
+        {/* iOS 轨道槽感 - 纯净无边框 */}
+        <div className="absolute inset-0 rounded-full bg-black/20 pointer-events-none" />
+
+        {/* 核心玻璃滑块层 - 纯白边缘 */}
+        <div className="absolute inset-0 pointer-events-none overflow-visible z-10">
+          <motion.div
+              style={{ x, scaleX, scale }}
+              className="absolute left-0 top-0 bottom-0 w-1/2 rounded-full bg-white/20 backdrop-blur-md border-[1.5px] border-white shadow-[0_0_20px_rgba(255,255,255,0.4),inset_0_0_10px_rgba(255,255,255,0.8)]"
+          />
+        </div>
+
+        {/* 补充：为了增强 iOS 的“灵动感”，我们给指示器加一个极其微弱的光晕 */}
+        <motion.div
+            style={{ x, scale }}
+            className="absolute left-0 top-0 bottom-0 w-1/2 rounded-full bg-gradient-to-r from-indigo-500/20 via-purple-500/20 to-pink-500/20 pointer-events-none z-10"
+        />
+
+        {/* 核心交互层 */}
+        <motion.div
+            drag="x"
+            dragConstraints={{ left: 0, right: maxDrag }}
+            dragElastic={0.1}
+            dragMomentum={false}
+            onPointerDown={handlePressStart}
+            onPointerUp={handlePressEnd}
+            onPointerCancel={handlePressEnd}
+            onDragEnd={handleDragEnd}
+            onTap={() => setMode(mode === 'preset' ? 'custom' : 'preset')}
+            style={{ x }}
+            className="absolute left-0 top-0 bottom-0 w-1/2 rounded-full cursor-grab active:cursor-grabbing z-30"
+        />
+
+        {/* 文字标签层 */}
+        <div className="relative z-20 w-full flex h-full pointer-events-none">
+          <div className="flex-1 flex items-center justify-center">
+            <motion.span
+                style={{ opacity: opacityPreset, scale: scalePreset }}
+                className="text-[12px] font-black tracking-wider text-white drop-shadow-md"
+            >
+              🎯 预设世界
+            </motion.span>
+          </div>
+          <div className="flex-1 flex items-center justify-center">
+            <motion.span
+                style={{ opacity: opacityCustom, scale: scaleCustom }}
+                className="text-[12px] font-black tracking-wider text-white drop-shadow-md"
+            >
+              ✨ 自定义
+            </motion.span>
+          </div>
+        </div>
+
+        {/* 底部快速点击区域 */}
+        <div className="absolute inset-0 flex z-10">
+          <div className="flex-1" onClick={() => setMode('preset')} />
+          <div className="flex-1" onClick={() => setMode('custom')} />
+        </div>
+      </div>
+  );
+}
+
+export default App;

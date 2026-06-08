@@ -1,0 +1,265 @@
+@import "tailwindcss";
+
+:root {
+  --tavern-bg: #1a1a2e;
+  --tavern-card: rgba(255, 255, 255, 0.05);
+  --tavern-border: rgba(255, 255, 255, 0.1);
+  --tavern-radius: 12px;
+  --tavern-padding: 16px;
+  --health: #ef4444;
+  --sanity: #8b5cf6;
+  --wealth: #f59e0b;
+  --reputation: #10b981;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Outfit', 'Segoe UI', system-ui, sans-serif;
+  background: #05050a;
+  color: #e2e8f0;
+  min-height: 100vh;
+  position: relative;
+  overflow-x: hidden;
+}
+
+
+
+/* 移除了全屏的 HUD 边缘光晕 */
+
+#root {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0;
+}
+
+.app-container {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+}
+
+@media (min-width: 768px) {
+  .app-container {
+    width: 90%;
+    max-width: 90%;
+    min-height: 100vh;
+    margin: 0 auto;
+  }
+}
+
+.glass-card {
+  background: rgba(10, 15, 25, 0.7);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-radius: var(--tavern-radius);
+  padding: var(--tavern-padding);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8); /* 基础物理阴影 */
+  position: relative; /* 为伪元素发光层提供锚点 */
+}
+
+/* 重型霓虹边框容器 - 还原为“自然光晕发散”效果 */
+.neon-container {
+  position: relative;
+  z-index: 10;
+  --neon-color: 236, 72, 153;
+
+  /* 基础玻璃材质 */
+  background: rgba(10, 15, 25, 0.6);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+
+  /* 容器物理边缘：极细且半透明，作为灯管的物理轮廓 */
+  border: 1px solid rgba(var(--neon-color), 0.4);
+  border-radius: 1.25rem;
+
+  /* 内部透光：轻微的边缘溢色 */
+  box-shadow:
+          inset 0 0 30px rgba(var(--neon-color), 0.15);
+}
+
+/* 霓虹环境发散层：模拟“自然发散”的一帧固定效果 */
+.neon-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+
+  /* 恢复之前的超大范围漫反射层，去掉生硬的核心线 */
+  box-shadow:
+          0 0 20px rgba(var(--neon-color), 0.3),
+          0 0 60px rgba(var(--neon-color), 0.2),
+          0 0 120px rgba(var(--neon-color), 0.1),
+          0 0 200px rgba(var(--neon-color), 0.05);
+
+  /* 极缓慢的亮度微调，保持呼吸感但不产生动态干扰 */
+  animation: neon-soft-breathe 8s ease-in-out infinite;
+}
+
+/* 更像首页的高亮 HDR 面板质感 */
+.hdr-panel {
+  background:
+          linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.04) 18%, rgba(7,10,20,0.82) 100%),
+          radial-gradient(circle at 50% 0%, rgba(255,255,255,0.16), transparent 36%),
+          linear-gradient(135deg, rgba(var(--neon-color), 0.12), rgba(7,10,20,0.78) 48%, rgba(255,255,255,0.03) 100%);
+  border-color: rgba(255,255,255,0.3);
+  box-shadow:
+          inset 0 1px 0 rgba(255,255,255,0.55),
+          inset 0 -16px 40px rgba(var(--neon-color), 0.12),
+          0 12px 30px rgba(0,0,0,0.45),
+          0 0 28px rgba(var(--neon-color), 0.24);
+}
+
+.hdr-panel::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+          linear-gradient(115deg, rgba(255,255,255,0.22), transparent 22%, transparent 75%, rgba(255,255,255,0.06)),
+          radial-gradient(circle at top right, rgba(255,255,255,0.14), transparent 30%);
+  mix-blend-mode: screen;
+  opacity: 0.9;
+}
+
+.hdr-option {
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow:
+          inset 0 1px 0 rgba(255,255,255,0.45),
+          inset 0 -14px 30px rgba(var(--neon-color), 0.08),
+          0 0 18px rgba(var(--neon-color), 0.14),
+          0 16px 28px rgba(0,0,0,0.28);
+}
+
+@media (color-gamut: p3) {
+  .hdr-panel {
+    box-shadow:
+            inset 0 1px 0 rgba(255,255,255,0.72),
+            inset 0 -18px 42px rgba(var(--neon-color), 0.16),
+            0 0 24px rgba(255,255,255,0.1),
+            0 0 56px rgba(var(--neon-color), 0.34),
+            0 18px 34px rgba(0,0,0,0.42);
+    filter: saturate(1.08) brightness(1.04);
+  }
+
+  .hdr-option {
+    box-shadow:
+            inset 0 1px 0 rgba(255,255,255,0.58),
+            inset 0 -14px 30px rgba(var(--neon-color), 0.11),
+            0 0 22px rgba(var(--neon-color), 0.2),
+            0 18px 30px rgba(0,0,0,0.3);
+  }
+}
+
+@keyframes neon-soft-breathe {
+  0%, 100% { opacity: 0.85; filter: brightness(1); }
+  50% { opacity: 1; filter: brightness(1.1); }
+}
+
+/* 🍎 Apple / 广色域 HDR 显示器专属：提升色彩饱和度与发光深度 */
+@media (color-gamut: p3) {
+  .neon-container::before {
+    /* 在广色域下进一步推高饱和度和光强度 */
+    box-shadow:
+            0 0 2px 1px rgba(255, 255, 255, 1),
+            0 0 15px 4px rgba(var(--neon-color), 1),
+            0 0 70px 15px rgba(var(--neon-color), 0.5),
+            0 0 150px 30px rgba(var(--neon-color), 0.3),
+            0 0 300px 60px rgba(var(--neon-color), 0.15);
+  }
+}
+
+.typewriter {
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 5px currentColor; }
+  50% { box-shadow: 0 0 15px currentColor, 0 0 30px currentColor; }
+}
+
+@keyframes event-pulse {
+  0%, 100% { border-color: #f59e0b; box-shadow: 0 0 10px #f59e0b40; }
+  50% { border-color: #fbbf24; box-shadow: 0 0 20px #f59e0b60; }
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+.event-card {
+  background: rgba(251, 191, 36, 0.1);
+  border: 2px solid #f59e0b;
+  border-radius: var(--tavern-radius);
+  padding: var(--tavern-padding);
+  animation: event-pulse 2s ease-in-out infinite;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: rgba(255,255,255,0.05);
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.2);
+  border-radius: 3px;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+input::placeholder {
+  color: #9ca3af;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+.animate-shake {
+  animation: shake 0.2s ease-in-out 0s 2;
+}
