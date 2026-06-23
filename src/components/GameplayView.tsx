@@ -233,9 +233,15 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       } else {
         applyFallbackTurn(option.text);
       }
+      setTimeout(() => {
+        void useGameStore.getState().saveCurrentToHistory();
+      }, 0);
     } catch (error) {
       console.error('Action error:', error);
       applyFallbackTurn(option.text);
+      setTimeout(() => {
+        void useGameStore.getState().saveCurrentToHistory();
+      }, 0);
     } finally {
       setLoading(false);
     }
@@ -271,9 +277,15 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       } else {
         applyFallbackTurn(input);
       }
+      setTimeout(() => {
+        void useGameStore.getState().saveCurrentToHistory();
+      }, 0);
     } catch (error) {
       console.error('Custom action error:', error);
       applyFallbackTurn(input);
+      setTimeout(() => {
+        void useGameStore.getState().saveCurrentToHistory();
+      }, 0);
     } finally {
       setLoading(false);
     }
@@ -585,9 +597,9 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
 
               <div className="flex justify-between items-center px-2 relative z-10">
                 <button
-                    onClick={() => {
+                    onClick={async () => {
                       if(confirm('确认存档并退出吗？')) {
-                        useGameStore.getState().saveCurrentToHistory();
+                        await useGameStore.getState().saveCurrentToHistory();
                         resetGame();
                         onExitToSetup();
                       }

@@ -1,19 +1,39 @@
 import { AnimatePresence, motion, useMotionValue, useTransform, animate, type PanInfo } from 'framer-motion';
 import { useEffect, useState, useRef } from 'react';
-import { useGameStore, type AdventureRecord } from './store/useGameStore';
+import { useGameStore } from './store/useGameStore';
 import { SetupView } from './components/SetupView';
 import { CharacterCreationView } from './components/CharacterCreationView';
 import { GameplayView } from './components/GameplayView';
 import { EndgameView } from './components/EndgameView';
 import { CustomWorldUploadView } from './components/CustomWorldUploadView';
 import { FluidBackground } from './components/FluidBackground';
+import { LoginView } from './components/LoginView';
 import { parseCustomWorld, generateOpening } from './services/llmService';
-import type { WorldType, DynamicAttribute, LLMResponsePayload } from './types';
+import type { AdventureRecord, WorldType, DynamicAttribute, LLMResponsePayload } from './types';
 
 export type SetupPhase = 'setup' | 'creation' | 'playing' | 'endgame' | 'custom';
 
 function App() {
-  const { setup, addHistory, setSetup, setAttributes, setTalents, initAttributesForWorld, modelConfig, setLoading, loadFromHistory, setCustomWorldConfig, customWorldConfig, setPendingOptions } = useGameStore();
+  const {
+    setup,
+    addHistory,
+    setSetup,
+    setAttributes,
+    setTalents,
+    initAttributesForWorld,
+    modelConfig,
+    setLoading,
+    loadFromHistory,
+    setCustomWorldConfig,
+    customWorldConfig,
+    setPendingOptions,
+    refreshAdventureHistory,
+    initializeAuth,
+    isAuthReady,
+    currentUser,
+    capabilities,
+    logout
+  } = useGameStore();
   const [setupPhase, setSetupPhase] = useState<SetupPhase>('setup');
 
   const [mode, setMode] = useState<'preset' | 'custom'>('preset'); // 'preset' = 预设世界, 'custom' = 自定义世界
@@ -21,6 +41,26 @@ function App() {
   // 开场白生成阶段的初始选项（生成完开场白后自动生成）
   const [openingInitialOptions, setOpeningInitialOptions] = useState<LLMResponsePayload['next_options']>([]);
   const isCustomModeReady = mode === 'custom' && Boolean(customWorldConfig);
+  const isAuthenticated = Boolean(currentUser?.userId);
+  const authUser = currentUser;
+  const canUseCustomWorld = Boolean(capabilities?.featureFlags?.['gameplay.custom-world']);
+
+  useEffect(() => {
+    void initializeAuth();
+  }, [initializeAuth]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      return;
+    }
+    void refreshAdventureHistory();
+  }, [isAuthenticated, refreshAdventureHistory]);
+
+  useEffect(() => {
+    if (!canUseCustomWorld && mode === 'custom') {
+      setMode('preset');
+    }
+  }, [canUseCustomWorld, mode]);
 
   useEffect(() => {
     // 仅当 preset 模式下 worldType 已变为 custom_world（如加载历史记录）时，自动同步切换到 custom 模式
@@ -145,7 +185,7 @@ function App() {
 
       // 确保在切换到 playing 前保存一次初始状态
       setTimeout(() => {
-        useGameStore.getState().saveCurrentToHistory();
+        void useGameStore.getState().saveCurrentToHistory();
       }, 100);
     } catch (error) {
       console.error('Failed to generate opening:', error);
@@ -183,19 +223,20 @@ function App() {
     setCustomWorldConfig(null);
   };
 
-  const handleLoadHistory = (record: AdventureRecord) => {
-    loadFromHistory(record);
-    setOpeningInitialOptions(record.pendingOptions || []);
+  const handleLoadHistory = async (record: AdventureRecord) => {
+    await loadFromHistory(record);
+    const nextRecord = useGameStore.getState().adventureHistory.find((item) => item.id === record.id) || record;
+    setOpeningInitialOptions(nextRecord.pendingOptions || []);
     setSetupData({
-      name: record.setup.playerName,
-      playerClass: record.setup.playerClass,
-      worldType: record.setup.worldType,
-      playerBio: record.setup.playerBio,
+      name: nextRecord.setup.playerName,
+      playerClass: nextRecord.setup.playerClass,
+      worldType: nextRecord.setup.worldType,
+      playerBio: nextRecord.setup.playerBio,
     });
-    setMode(record.setup.worldType === 'custom_world' ? 'custom' : 'preset');
+    setMode(nextRecord.setup.worldType === 'custom_world' ? 'custom' : 'preset');
 
     // 如果还没完结，直接进游戏；如果完结了，留在 setup 页面（复刻配置）
-    if (!record.isFinished) {
+    if (!nextRecord.isFinished) {
       setSetupPhase('playing');
     } else {
       setSetupPhase('setup');
@@ -208,10 +249,36 @@ function App() {
           {/* 极致流畅的纯 CSS 流体背景 */}
           <FluidBackground />
 
+          {!isAuthReady ? (
+            <div className="min-h-screen w-full flex items-center justify-center">
+              <div className="glass-card px-6 py-5 text-sm text-gray-300">正在恢复登录状态...</div>
+            </div>
+          ) : !isAuthenticated ? (
+            <LoginView />
+          ) : (
+            <>
+              <div className="fixed right-4 top-4 z-50 flex items-center gap-3">
+            <div className="glass-card px-4 py-3 text-xs sm:text-sm">
+              <div className="text-white font-semibold">{authUser?.profile?.displayName || authUser?.nickname}</div>
+              <div className="mt-1 text-gray-400">
+                {(authUser?.role || capabilities?.roles?.[0] || 'USER')} · {authUser?.email}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void logout();
+              }}
+              className="glass-card px-4 py-3 text-xs sm:text-sm text-rose-100 hover:bg-rose-400/10 transition"
+            >
+              退出登录
+            </button>
+          </div>
+
           {/* 仿 iOS 液态玻璃拖拽切换按钮 */}
           {setupPhase === 'setup' && (
               <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50">
-                <LiquidToggle mode={mode} setMode={setMode} />
+                <LiquidToggle mode={mode} setMode={setMode} canUseCustomWorld={canUseCustomWorld} />
               </div>
           )}
 
@@ -273,6 +340,8 @@ function App() {
                 <EndgameView onRestart={handleRestart} />
               </motion.div>
           )}
+            </>
+          )}
         </div>
       </AnimatePresence>
   );
@@ -281,9 +350,10 @@ function App() {
 interface LiquidToggleProps {
   mode: 'preset' | 'custom';
   setMode: (mode: 'preset' | 'custom') => void;
+  canUseCustomWorld: boolean;
 }
 
-function LiquidToggle({ mode, setMode }: LiquidToggleProps) {
+function LiquidToggle({ mode, setMode, canUseCustomWorld }: LiquidToggleProps) {
   const containerWidth = 240;
   const pillWidth = 120;
   const maxDrag = containerWidth - pillWidth;
@@ -311,6 +381,14 @@ function LiquidToggle({ mode, setMode }: LiquidToggleProps) {
       });
     }
   }, [mode, x, maxDrag]);
+
+  if (!canUseCustomWorld) {
+    return (
+      <div className="glass-card px-5 py-3 text-xs sm:text-sm text-gray-200">
+        当前账号只开放预设世界冒险
+      </div>
+    );
+  }
 
   const handlePressStart = () => {
     scale.set(1.05); // 按压缩放更克制

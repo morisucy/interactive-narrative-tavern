@@ -91,3 +91,161 @@ export interface GameState {
   finalTitle: string;
   finalComment: string;
 }
+
+export interface AdventureRecord {
+  id: string;
+  date: string;
+  setup: GameSetup;
+  attributes: DynamicAttribute[];
+  talents: string[];
+  history: ChatMessage[];
+  finalTitle?: string;
+  finalComment?: string;
+  roundCount: number;
+  isFinished: boolean;
+  customWorldConfig?: CustomWorldConfig | null;
+  pendingOptions?: LLMResponsePayload['next_options'];
+  pendingEvent?: string;
+}
+
+export interface PersistedUser {
+  userId: string;
+  email?: string | null;
+  nickname: string;
+  role?: string;
+  status?: string;
+  profile?: {
+    displayName?: string;
+    locale?: string;
+    timezone?: string;
+  } | null;
+}
+
+export interface CapabilityMenu {
+  code: string;
+  name: string;
+  path?: string | null;
+  icon?: string | null;
+  parentId?: string | null;
+  menuType: 'GROUP' | 'PAGE' | 'ACTION';
+  sortNo: number;
+}
+
+export interface CapabilityQuota {
+  planCode: string;
+  planName: string;
+  dailyTurnLimit: number;
+  dailyTokenLimit: number;
+  maxCharacterCount: number;
+  maxActiveSessionCount: number;
+  canUploadCustomWorld: boolean;
+  canUsePremiumModels: boolean;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+}
+
+export interface UserCapabilities {
+  roles: string[];
+  permissionCodes: string[];
+  featureFlags: Record<string, boolean>;
+  enabledFeatures: string[];
+  currentQuota: CapabilityQuota | null;
+  menus: CapabilityMenu[];
+}
+
+export interface AuthSessionPayload {
+  sessionId: string;
+  expiresAt: string;
+  lastActiveAt?: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  session: AuthSessionPayload;
+  user: PersistedUser;
+  capabilities: UserCapabilities;
+}
+
+export interface AuthMeResponse {
+  authenticated: boolean;
+  session: AuthSessionPayload;
+  user: PersistedUser;
+  capabilities: UserCapabilities;
+}
+
+export interface PersistedSessionSummary {
+  sessionId: string;
+  characterId: string;
+  characterName: string;
+  playerClass: string;
+  playerBio?: string | null;
+  age?: string | null;
+  gender?: string | null;
+  personality?: string | null;
+  origin?: string | null;
+  worldName: string;
+  worldType: WorldType;
+  updatedAt: string;
+  roundCount: number;
+  isFinished: boolean;
+  finalTitle?: string | null;
+  finalComment?: string | null;
+  pendingEvent?: string | null;
+  pendingOptions?: LLMResponsePayload['next_options'];
+  currentAttributes?: DynamicAttribute[];
+  talents?: string[];
+  customWorldConfig?: CustomWorldConfig | null;
+}
+
+export interface PersistedSessionTurn {
+  id: string;
+  turnNo: number;
+  userActionType: 'OPENING' | 'OPTION' | 'FREE_TEXT' | 'ENDING' | 'SYSTEM';
+  userActionText?: string | null;
+  storyText: string;
+  options: LLMResponsePayload['next_options'];
+  randomEvent?: Record<string, unknown> | null;
+  scoreChanges?: Record<string, number> | null;
+  breakthroughFlags?: Record<string, boolean> | null;
+  attributesBefore: DynamicAttribute[];
+  attributesAfter: DynamicAttribute[];
+  createdAt: string;
+}
+
+export interface PersistedSessionDetail {
+  sessionId: string;
+  status: 'DRAFT' | 'ACTIVE' | 'FINISHED' | 'ABANDONED' | 'ARCHIVED';
+  roundCount: number;
+  currentAttributes: DynamicAttribute[];
+  pendingOptions: LLMResponsePayload['next_options'];
+  pendingEvent?: string | null;
+  finalTitle?: string | null;
+  finalComment?: string | null;
+  modelProvider?: string | null;
+  modelName?: string | null;
+  startedAt: string;
+  endedAt?: string | null;
+  updatedAt: string;
+  character: {
+    id: string;
+    name: string;
+    className: string;
+    bio?: string | null;
+    age?: string | null;
+    gender?: string | null;
+    personality?: string | null;
+    origin?: string | null;
+    attributes: DynamicAttribute[];
+    talents: string[];
+    worldSnapshot?: CustomWorldConfig | null;
+  };
+  world: {
+    id: string;
+    type: 'PRESET' | 'CUSTOM';
+    name: string;
+    theme: string;
+    config?: Record<string, unknown> | null;
+  };
+  turns: PersistedSessionTurn[];
+}

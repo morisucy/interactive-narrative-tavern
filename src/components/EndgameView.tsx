@@ -20,7 +20,7 @@ export function EndgameView({ onRestart }: { onRestart?: () => void }) {
           setComment(result.comment);
           setFinalResult(result.title, result.comment);
           // 保存到历史记录
-          useGameStore.getState().saveCurrentToHistory();
+          void useGameStore.getState().saveCurrentToHistory();
         }
         setIsGenerating(false);
       });

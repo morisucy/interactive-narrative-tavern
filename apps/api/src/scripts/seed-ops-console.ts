@@ -3,8 +3,8 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-async function main() {
-  const localTarget = await prisma.deploymentTarget.upsert({
+export async function seedOpsConsoleSampleData(prismaClient: PrismaClient) {
+  const localTarget = await prismaClient.deploymentTarget.upsert({
     where: {
       name_environment: {
         name: 'local-stack',
@@ -25,7 +25,7 @@ async function main() {
     }
   });
 
-  const release = await prisma.releaseVersion.upsert({
+  const release = await prismaClient.releaseVersion.upsert({
     where: {
       versionCode: 'v0.1.0-local'
     },
@@ -42,7 +42,7 @@ async function main() {
     }
   });
 
-  const existingPipeline = await prisma.pipelineRun.findFirst({
+  const existingPipeline = await prismaClient.pipelineRun.findFirst({
     where: {
       pipelineName: 'local-bootstrap',
       gitCommitSha: 'local-dev-bootstrap'
@@ -51,7 +51,7 @@ async function main() {
 
   const pipelineRun =
     existingPipeline ||
-    (await prisma.pipelineRun.create({
+    (await prismaClient.pipelineRun.create({
       data: {
         pipelineName: 'local-bootstrap',
         triggerType: 'MANUAL',
@@ -70,7 +70,7 @@ async function main() {
       }
     }));
 
-  const existingDeployment = await prisma.deploymentRecord.findFirst({
+  const existingDeployment = await prismaClient.deploymentRecord.findFirst({
     where: {
       releaseVersionId: release.id,
       pipelineRunId: pipelineRun.id,
@@ -79,7 +79,7 @@ async function main() {
   });
 
   if (!existingDeployment) {
-    await prisma.deploymentRecord.create({
+    await prismaClient.deploymentRecord.create({
       data: {
         releaseVersionId: release.id,
         pipelineRunId: pipelineRun.id,
@@ -97,6 +97,10 @@ async function main() {
     });
   }
 
+}
+
+async function main() {
+  await seedOpsConsoleSampleData(prisma);
   console.log('Seeded ops console sample data.');
 }
 

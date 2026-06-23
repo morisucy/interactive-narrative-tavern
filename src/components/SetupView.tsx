@@ -2,8 +2,7 @@ import { useState, useMemo, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
 import { WORLD_CONFIGS, getWorldConfig, hexToRgbStr } from '../worldConfigs';
-import type { ModelConfig, WorldType } from '../types';
-import type { AdventureRecord } from '../store/useGameStore';
+import type { AdventureRecord, ModelConfig, WorldType } from '../types';
 
 interface SetupViewProps {
   onLoadHistory?: (record: AdventureRecord) => void;

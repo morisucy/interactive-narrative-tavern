@@ -11,6 +11,7 @@ datasource db {
 enum UserRole {
   GUEST
   USER
+  TESTER
   PREMIUM
   MODERATOR
   ADMIN
@@ -39,6 +40,59 @@ enum AuthProvider {
   GITHUB
   APPLE
   GUEST
+}
+
+enum AuthSessionStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+  RISK_BLOCKED
+}
+
+enum PermissionModule {
+  AUTH
+  USER
+  GAME
+  WORLD
+  MODERATION
+  OPS
+  SYSTEM
+}
+
+enum FeatureCategory {
+  GAMEPLAY
+  ACCOUNT
+  CONTENT
+  ADMIN
+  OPS
+  EXPERIMENT
+}
+
+enum AssignmentSource {
+  SYSTEM
+  ADMIN
+  PLAN
+  SELF_SERVICE
+}
+
+enum AssetVisibility {
+  PRIVATE
+  TEAM
+  PUBLIC
+}
+
+enum SaveExportStatus {
+  QUEUED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELED
+}
+
+enum AdminMenuType {
+  GROUP
+  PAGE
+  ACTION
 }
 
 enum WorldTemplateType {
@@ -168,6 +222,15 @@ model User {
 
   profile           PlayerProfile?
   authProviders     UserAuthProvider[]
+  authSessions      AuthSession[]
+  roleAssignments   UserRoleAssignment[] @relation("UserRoleAssignments")
+  assignedRoles     UserRoleAssignment[] @relation("UserRoleAssignedBy")
+  quotaPlans        QuotaPlanAssignment[] @relation("QuotaPlanAssignments")
+  assignedQuotaPlans QuotaPlanAssignment[] @relation("QuotaPlanAssignedBy")
+  featureAssignments UserFeatureAssignment[] @relation("UserFeatureAssignments")
+  assignedFeatures  UserFeatureAssignment[] @relation("UserFeatureAssignedBy")
+  ownedAssets       AssetObject[]      @relation("AssetOwner")
+  exportJobs        SaveExportJob[]    @relation("SaveExportJobUser")
   quotas            UserQuota[]
   usageDaily        UserUsageDaily[]
   worldsCreated     WorldTemplate[]    @relation("WorldCreatedBy")
@@ -177,6 +240,8 @@ model User {
   moderationCases   ModerationCase[]   @relation("ModerationCaseUser")
   reviewedCases     ModerationCase[]   @relation("ModerationReviewer")
   auditLogs         AuditLog[]         @relation("AuditOperator")
+  createdMenus      AdminMenu[]        @relation("AdminMenuCreatedBy")
+  reviewedExports   SaveExportJob[]    @relation("SaveExportJobOperator")
   triggeredRuns     PipelineRun[]      @relation("PipelineTriggeredBy")
   createdReleases   ReleaseVersion[]   @relation("ReleaseCreatedBy")
 
@@ -210,6 +275,219 @@ model UserAuthProvider {
 
   @@unique([provider, providerUserId])
   @@index([userId, provider])
+}
+
+model AuthSession {
+  id               String            @id @default(cuid())
+  userId           String
+  sessionTokenHash String
+  refreshTokenHash String
+  deviceInfo       Json?
+  ipAddress        String?
+  userAgent        String?
+  status           AuthSessionStatus @default(ACTIVE)
+  expiresAt        DateTime
+  lastActiveAt     DateTime          @default(now())
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionTokenHash])
+  @@unique([refreshTokenHash])
+  @@index([userId, status, expiresAt])
+}
+
+model Permission {
+  id                String           @id @default(cuid())
+  code              String           @unique
+  name              String
+  module            PermissionModule
+  description       String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  rolePermissions   RolePermission[]
+
+  @@index([module, createdAt])
+}
+
+model RoleDefinition {
+  id                String             @id @default(cuid())
+  code              String             @unique
+  name              String
+  description       String?
+  isSystem          Boolean            @default(true)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  rolePermissions   RolePermission[]
+  userAssignments   UserRoleAssignment[]
+}
+
+model RolePermission {
+  id                String         @id @default(cuid())
+  roleId            String
+  permissionId      String
+  createdAt         DateTime       @default(now())
+
+  role              RoleDefinition @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission        Permission     @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model UserRoleAssignment {
+  id                String         @id @default(cuid())
+  userId            String
+  roleId            String
+  assignedById      String?
+  assignmentSource  AssignmentSource @default(SYSTEM)
+  assignedAt        DateTime       @default(now())
+
+  user              User           @relation("UserRoleAssignments", fields: [userId], references: [id], onDelete: Cascade)
+  role              RoleDefinition @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedBy        User?          @relation("UserRoleAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+  @@index([assignedById])
+}
+
+model FeatureFlag {
+  id                String                @id @default(cuid())
+  code              String                @unique
+  name              String
+  description       String?
+  category          FeatureCategory
+  defaultEnabled    Boolean               @default(false)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  assignments       UserFeatureAssignment[]
+
+  @@index([category, defaultEnabled])
+}
+
+model UserFeatureAssignment {
+  id                String           @id @default(cuid())
+  userId            String
+  featureId         String
+  enabled           Boolean
+  assignedById      String?
+  assignmentSource  AssignmentSource @default(SYSTEM)
+  assignedAt        DateTime         @default(now())
+
+  user              User             @relation("UserFeatureAssignments", fields: [userId], references: [id], onDelete: Cascade)
+  feature           FeatureFlag      @relation(fields: [featureId], references: [id], onDelete: Cascade)
+  assignedBy        User?            @relation("UserFeatureAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, featureId])
+  @@index([featureId])
+  @@index([assignedById])
+}
+
+model QuotaPlan {
+  id                    String                @id @default(cuid())
+  code                  String                @unique
+  name                  String
+  description           String?
+  dailyTurnLimit        Int
+  dailyTokenLimit       Int
+  maxCharacterCount     Int
+  maxActiveSessionCount Int
+  canUploadCustomWorld  Boolean               @default(false)
+  canUsePremiumModels   Boolean               @default(false)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  assignments           QuotaPlanAssignment[]
+}
+
+model QuotaPlanAssignment {
+  id                String           @id @default(cuid())
+  userId            String
+  quotaPlanId       String
+  assignedById      String?
+  assignmentSource  AssignmentSource @default(SYSTEM)
+  effectiveFrom     DateTime
+  effectiveTo       DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  user              User             @relation("QuotaPlanAssignments", fields: [userId], references: [id], onDelete: Cascade)
+  quotaPlan         QuotaPlan        @relation(fields: [quotaPlanId], references: [id], onDelete: Cascade)
+  assignedBy        User?            @relation("QuotaPlanAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, effectiveFrom, effectiveTo])
+  @@index([quotaPlanId])
+  @@index([assignedById])
+}
+
+model AdminMenu {
+  id                     String         @id @default(cuid())
+  code                   String         @unique
+  name                   String
+  path                   String?
+  icon                   String?
+  parentId               String?
+  menuType               AdminMenuType  @default(PAGE)
+  sortNo                 Int            @default(0)
+  requiredPermissionCode String?
+  isVisible              Boolean        @default(true)
+  createdById            String?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  parent                 AdminMenu?     @relation("AdminMenuTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children               AdminMenu[]    @relation("AdminMenuTree")
+  createdBy              User?          @relation("AdminMenuCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([parentId, sortNo])
+  @@index([requiredPermissionCode])
+}
+
+model AssetObject {
+  id                String          @id @default(cuid())
+  ownerUserId       String?
+  bucket            String
+  objectKey         String
+  originalFileName  String?
+  mimeType          String?
+  sizeBytes         Int?
+  visibility        AssetVisibility @default(PRIVATE)
+  checksum          String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  owner             User?           @relation("AssetOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  exportJobs        SaveExportJob[]
+
+  @@unique([bucket, objectKey])
+  @@index([ownerUserId, createdAt])
+}
+
+model SaveExportJob {
+  id                String           @id @default(cuid())
+  userId            String
+  sessionId         String
+  status            SaveExportStatus @default(QUEUED)
+  exportFileId      String?
+  operatorUserId    String?
+  failureReason     String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  user              User             @relation("SaveExportJobUser", fields: [userId], references: [id], onDelete: Cascade)
+  session           GameSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exportFile        AssetObject?     @relation(fields: [exportFileId], references: [id], onDelete: SetNull)
+  operator          User?            @relation("SaveExportJobOperator", fields: [operatorUserId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, createdAt])
+  @@index([sessionId])
+  @@index([exportFileId])
+  @@index([operatorUserId])
 }
 
 model UserQuota {
@@ -326,6 +604,7 @@ model GameSession {
   worldTemplate       WorldTemplate    @relation(fields: [worldTemplateId], references: [id], onDelete: Restrict)
   turns               GameTurn[]
   llmRequestLogs      LlmRequestLog[]
+  exportJobs          SaveExportJob[]
 
   @@index([userId, status, updatedAt])
   @@index([characterId])

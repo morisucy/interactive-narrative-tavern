@@ -41,6 +41,59 @@
 
 如果你要的是“只维护一个配置文件，然后一键把所有服务都拉起来”，现在已经有这套入口了。
 
+这套入口更适合：
+
+- 第一次初始化本地全栈环境
+- 想验证整套服务能否同时启动
+- 需要一次性拉起 Docker 基础设施、API、前端
+
+它不等于日常改一行代码就要重复跑一次。日常开发依然建议用下面的开发模式。
+
+## 日常开发模式
+
+### 1. 只改前端页面
+
+如果你只是调页面、动画、交互、组件样式：
+
+```bash
+npm run dev
+```
+
+这时你不需要启动后端，也不需要数据库。
+
+### 2. 做前后端联调
+
+如果你改的是会话存档、数据库读写、后端接口：
+
+```bash
+npm run infra:up
+npm run dev:api
+npm run dev
+```
+
+这也是当前最推荐的本地开发方式：
+
+- `infra:up` 启动 PostgreSQL / Redis / MinIO / pgAdmin
+- `dev:api` 启动 NestJS API
+- `dev` 启动 Vite 前端热更新
+
+### 3. 当前 Phase 1 持久化说明
+
+现在已经接通了第一阶段的后端持久化链路：
+
+- 登录态用户
+- 创建会话
+- 持久化回合
+- 保存列表读取
+- 恢复存档
+
+当前这版已经切入本地登录壳层：
+
+- 前端启动后会先进入登录页
+- 使用 `seed:commercial` 写入的默认账号登录
+- 登录后自动加载 capability、配额和存档
+- 当前游戏接口已经开始要求 Bearer token
+
 ### 1. 复制总配置文件
 
 ```bash
@@ -71,7 +124,7 @@ npm run stack:deploy
 - 安装依赖（若缺失）
 - 生成 Prisma Client
 - 同步数据库结构
-- 写入 ops-console 示例数据
+- 写入商业化基础种子数据
 - 启动 API
 - 启动前端
 
@@ -125,16 +178,31 @@ npm run prisma:generate --prefix apps/api
 npm run prisma:push --prefix apps/api
 ```
 
-### 6. 启动本地 API
+### 6. 写入数据库初始化数据
+
+```bash
+npm run seed:commercial
+```
+
+这一步会写入：
+
+- 超管 / 测试 / 普通用户默认账号
+- 角色定义、权限目录、角色权限映射
+- 功能开关目录、用户功能开关映射
+- 配额方案、用户配额绑定
+- 后台菜单
+- ops console 示例数据
+
+默认测试账号：
+
+- `admin@example.com` / `Admin123456!`
+- `tester@example.com` / `Tester123456!`
+- `user@example.com` / `User123456!`
+
+### 7. 启动本地 API
 
 ```bash
 npm run dev:api
-```
-
-### 7. 写入运维控制台示例数据
-
-```bash
-npm run seed:ops-console --prefix apps/api
 ```
 
 ### 8. 启动前端
@@ -205,6 +273,12 @@ npm run prisma:generate
 npm run prisma:push
 ```
 
+写入商业化数据库种子：
+
+```bash
+npm run seed:commercial
+```
+
 构建 API：
 
 ```bash
@@ -259,32 +333,38 @@ pgAdmin：
 
 ## 当前后端状态
 
-当前 API 还处在骨架阶段，已经具备：
+当前 API 已经从纯骨架进入第一阶段可联调状态，已经具备：
 
 - NestJS 启动结构
 - Prisma 连接 PostgreSQL
 - 健康检查接口
-- 用户模块占位接口
-- 存档模块占位接口
+- 本地开发用户自举接口
+- Session / Turn 持久化接口
+- 保存列表和恢复读取接口
+- ops-console 示例接口
 
 已验证可用的接口：
 
 - `GET /api/health`
 - `GET /api/ready`
-- `GET /api/users/me`
-- `GET /api/sessions`
+- `POST /api/dev/bootstrap-user`
+- `GET /api/users/:userId/saves`
+- `GET /api/users/me?userId=<id>`
+- `POST /api/sessions`
+- `GET /api/sessions/:sessionId`
+- `POST /api/sessions/:sessionId/turns`
+- `POST /api/sessions/:sessionId/finalize`
+- `DELETE /api/sessions/:sessionId`
 - `GET /api/ops-console/overview`
 - `GET /api/ops-console/pipelines`
 - `GET /api/ops-console/releases`
 - `GET /api/ops-console/deployments`
 
-其中 `users` 和 `sessions` 目前还是占位响应，下一步要补的是：
+下一步要补的是：
 
-- 登录鉴权
-- 用户体系
-- 角色创建
-- 存档创建和继续
-- 回合提交
+- 正式 JWT 登录鉴权
+- 用户体系收口
+- 世界模板和自定义世界上传
 - 服务端 LLM 编排
 - 运维控制台前端与 Jenkins 集成
 
