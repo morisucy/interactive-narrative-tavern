@@ -57,30 +57,91 @@ float ridge(float value) {
   return 1.0 - abs(value * 2.0 - 1.0);
 }
 
-float auroraBand(vec2 p, float baseY, float amplitude, float frequency, float thickness, float phase) {
-  float t = u_time * u_motion;
-  float slowWave = sin((p.x * frequency + phase + t * 0.055) * PI * 2.0);
-  float broadWave = sin((p.x * frequency * 0.43 - phase * 0.7 - t * 0.038) * PI * 2.0);
-  float warpedX = p.x + fbm(vec2(p.x * 2.1 + t * 0.025, p.y * 1.2 - phase)) * 0.11;
-  float fineWave = sin((warpedX * frequency * 2.6 + t * 0.08 + phase) * PI * 2.0);
-  float center = baseY + slowWave * amplitude + broadWave * amplitude * 0.52 + fineWave * amplitude * 0.16;
-  float falloff = exp(-pow((p.y - center) / thickness, 2.0));
-  float topFade = smoothstep(0.02, 0.24, p.y);
-  float bottomFade = 1.0 - smoothstep(0.88, 1.05, p.y);
-  return falloff * topFade * bottomFade;
+vec2 curlFlow(vec2 p) {
+  float e = 0.018;
+  float n1 = fbm(p + vec2(0.0, e));
+  float n2 = fbm(p - vec2(0.0, e));
+  float n3 = fbm(p + vec2(e, 0.0));
+  float n4 = fbm(p - vec2(e, 0.0));
+  vec2 flow = vec2(n1 - n2, n4 - n3);
+  return normalize(flow + vec2(0.0001));
 }
 
-float curtainTexture(vec2 p, float phase, float scale, float sharpness) {
+vec2 auroraWarp(vec2 p, float phase) {
   float t = u_time * u_motion;
-  vec2 warp = vec2(
-    fbm(vec2(p.x * 1.4 + phase + t * 0.022, p.y * 0.7)),
-    fbm(vec2(p.x * 0.9 - phase, p.y * 1.1 - t * 0.018))
+  vec2 q = p;
+  q += curlFlow(q * 1.25 + vec2(phase, t * 0.035)) * 0.045;
+  q += curlFlow(q * 3.0 + vec2(t * 0.024, phase * 0.7)) * 0.022;
+  q += curlFlow(q * 7.4 - vec2(t * 0.05, phase)) * 0.007;
+  return q;
+}
+
+float arcCenterY(vec2 p, float baseY, float amplitude, float frequency, float phase) {
+  float t = u_time * u_motion;
+  float slow = sin((p.x * frequency + phase + t * 0.035) * PI * 2.0);
+  float broad = sin((p.x * frequency * 0.38 - phase * 0.8 - t * 0.022) * PI * 2.0);
+  float irregular = fbm(vec2(p.x * 1.8 + phase * 2.0, t * 0.025 + p.y * 0.5)) * 2.0 - 1.0;
+  return baseY
+    + slow * amplitude
+    + broad * amplitude * 0.45
+    + irregular * amplitude * 0.28;
+}
+
+float arcBody(float dist, float thickness) {
+  return exp(-pow(dist / thickness, 2.0));
+}
+
+float curtainRays(vec2 p, float distToArc, float thickness, float phase) {
+  float t = u_time * u_motion;
+  float columnsA = ridge(fbm(vec2(p.x * 18.0 + phase, p.y * 0.9 + t * 0.035)));
+  float columnsB = ridge(fbm(vec2(p.x * 36.0 - t * 0.05, p.y * 1.4 + phase)));
+  float rays = pow(columnsA, 2.4) * 0.7 + pow(columnsB, 3.6) * 0.35;
+  float belowArc = smoothstep(0.02, thickness * 3.8, -distToArc);
+  float verticalFalloff = exp(-pow((distToArc + thickness * 1.8) / (thickness * 5.5), 2.0));
+  float travel = 0.5 + 0.5 * sin(p.x * 9.0 - t * 0.9 + phase * 3.0);
+  float pulse = mix(0.72, 1.25, pow(travel, 3.0));
+  return rays * belowArc * verticalFalloff * pulse;
+}
+
+vec4 auroraLayer(
+  vec2 p,
+  float baseY,
+  float amplitude,
+  float frequency,
+  float thickness,
+  float phase,
+  float intensity
+) {
+  vec2 q = auroraWarp(p, phase);
+  float center = arcCenterY(q, baseY, amplitude, frequency, phase);
+  float distToArc = q.y - center;
+
+  float body = arcBody(distToArc, thickness);
+  float softGlow = arcBody(distToArc, thickness * 3.2) * 0.32;
+  float rays = curtainRays(q, distToArc, thickness, phase);
+  float folds = pow(ridge(fbm(vec2(q.x * 4.0 - u_time * 0.018, q.y * 1.8 + phase))), 1.8);
+  float travelingSurge = pow(
+    0.5 + 0.5 * sin(q.x * 6.5 - u_time * 0.75 + phase * 5.0),
+    4.0
   );
-  float columns = fbm(vec2((p.x + warp.x * 0.12) * scale, p.y * 1.2 + t * 0.035 + warp.y * 0.2));
-  float strands = pow(ridge(columns), sharpness);
-  float verticalFade = smoothstep(0.08, 0.42, p.y) * (1.0 - smoothstep(0.86, 1.03, p.y));
-  float breath = 0.74 + 0.26 * sin(t * 0.45 + phase + p.x * 3.0);
-  return strands * verticalFade * breath;
+
+  float density = body * (0.82 + folds * 0.45) + rays * 0.92 + softGlow;
+  density *= mix(0.84, 1.35, travelingSurge);
+  density *= intensity;
+
+  vec3 oxygenGreen = vec3(0.16, 1.08, 0.55);
+  vec3 coldCyan = vec3(0.12, 0.82, 0.95);
+  vec3 nitrogenPink = vec3(1.05, 0.18, 0.78);
+
+  float upperPart = smoothstep(-thickness * 1.0, thickness * 2.5, distToArc);
+  float lowerEdge = smoothstep(thickness * 3.5, thickness * 0.2, abs(distToArc + thickness * 2.4));
+
+  vec3 col = vec3(0.0);
+  col += oxygenGreen * (body * 1.05 + rays * 0.62);
+  col += coldCyan * softGlow * upperPart * 0.8;
+  col += nitrogenPink * rays * lowerEdge * 0.25;
+
+  return vec4(col * density, density);
 }
 
 vec3 tonemap(vec3 color) {
@@ -114,42 +175,28 @@ void main() {
   float starTwinkle = 0.65 + 0.35 * sin(t * 0.8 + starSeed * 42.0);
   color += vec3(0.62, 0.78, 1.0) * starMask * starShape * starTwinkle * 0.55;
 
-  float highCanopy = auroraBand(p, 0.73, 0.13, 0.62, 0.23, 0.2);
-  float mainArc = auroraBand(p, 0.55, 0.12, 0.92, 0.095, 1.5);
-  float lowerArc = auroraBand(p, 0.38, 0.045, 1.45, 0.07, 2.4);
-  float upperMagenta = auroraBand(p, 0.67, 0.15, 0.72, 0.18, 3.2);
-
-  float curtainsA = curtainTexture(p + vec2(0.02 * sin(t * 0.09), 0.0), 0.7, 14.0, 2.2);
-  float curtainsB = curtainTexture(p + vec2(0.08, 0.03), 3.1, 22.0, 2.8);
-  float curtainsC = curtainTexture(p + vec2(-0.05, 0.05), 5.2, 32.0, 3.4);
-
-  float shapeMask = smoothstep(0.02, 0.42, highCanopy + mainArc * 1.2 + lowerArc);
-  float curtainMask = (curtainsA * 0.34 + curtainsB * 0.2 + curtainsC * 0.12) * shapeMask;
-
-  float detail = fbm(vec2(p.x * 5.6 + t * 0.036, p.y * 2.1 - t * 0.02));
-  float folds = pow(ridge(fbm(vec2(p.x * 3.0 - t * 0.018, p.y * 1.4 + t * 0.012))), 1.7);
-  float density = highCanopy * 0.42 + mainArc * 1.16 + lowerArc * 0.82 + curtainMask * 0.92;
-  density *= mix(0.72, 1.22, detail);
-  density += folds * mainArc * 0.42;
-
-  vec3 oxygenGreen = vec3(0.20, 1.25, 0.68);
-  vec3 coldCyan = vec3(0.18, 0.98, 1.05);
-  vec3 nitrogenPink = vec3(1.10, 0.22, 0.86);
-  vec3 violetBlue = vec3(0.35, 0.34, 1.0);
+  vec4 layer1 = auroraLayer(p, 0.56, 0.105, 0.82, 0.070, 1.4, 1.00);
+  vec4 layer2 = auroraLayer(p + vec2(0.035, 0.055), 0.70, 0.135, 0.58, 0.145, 3.2, 0.62);
+  vec4 layer3 = auroraLayer(p + vec2(-0.05, -0.035), 0.40, 0.052, 1.35, 0.055, 5.1, 0.56);
 
   vec3 aurora = vec3(0.0);
-  aurora += oxygenGreen * (mainArc * 1.06 + lowerArc * 0.82 + curtainMask * 0.45);
-  aurora += coldCyan * (highCanopy * 0.72 + mainArc * 0.26);
-  aurora += nitrogenPink * (upperMagenta * 0.62 + curtainMask * 0.1) * smoothstep(0.45, 0.88, uv.y);
-  aurora += violetBlue * highCanopy * 0.34;
+  float density = 0.0;
 
-  float luminousCore = pow(clamp(mainArc + lowerArc * 0.65, 0.0, 1.0), 2.1);
-  aurora += vec3(0.95, 1.0, 0.82) * luminousCore * 0.18;
+  aurora += layer2.rgb * 0.72;
+  aurora += layer1.rgb * 1.10;
+  aurora += layer3.rgb * 0.82;
 
-  float bottomHaze = smoothstep(0.0, 0.5, 1.0 - uv.y) * smoothstep(0.18, 0.62, density);
-  aurora += vec3(0.08, 0.4, 0.3) * bottomHaze * 0.14;
+  density += layer1.a;
+  density += layer2.a * 0.65;
+  density += layer3.a * 0.55;
 
-  color += aurora * density * 0.78;
+  float glow = smoothstep(0.10, 1.05, density);
+  aurora += vec3(0.05, 0.32, 0.24) * glow * 0.38;
+
+  float bottomHaze = smoothstep(0.0, 0.56, 1.0 - uv.y) * smoothstep(0.08, 0.58, density);
+  aurora += vec3(0.05, 0.24, 0.18) * bottomHaze * 0.20;
+
+  color += aurora * 0.72;
 
   float airglow = exp(-pow((uv.y - 0.5) / 0.42, 2.0)) * fbm(vec2(uv.x * 2.0 + t * 0.01, uv.y * 1.5));
   color += vec3(0.02, 0.11, 0.09) * airglow * 0.14;
