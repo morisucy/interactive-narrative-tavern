@@ -1,0 +1,519 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../apps/api/node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  GUEST
+  USER
+  PREMIUM
+  MODERATOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  BANNED
+  PENDING_VERIFICATION
+}
+
+enum RegisterSource {
+  LOCAL
+  GUEST
+  GOOGLE
+  GITHUB
+  APPLE
+  ADMIN_CREATED
+}
+
+enum AuthProvider {
+  LOCAL
+  EMAIL_OTP
+  GOOGLE
+  GITHUB
+  APPLE
+  GUEST
+}
+
+enum WorldTemplateType {
+  PRESET
+  CUSTOM
+}
+
+enum WorldVisibility {
+  PRIVATE
+  UNLISTED
+  PUBLIC
+  OFFICIAL
+}
+
+enum ModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  FLAGGED
+}
+
+enum CharacterStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum SessionStatus {
+  DRAFT
+  ACTIVE
+  FINISHED
+  ABANDONED
+  ARCHIVED
+}
+
+enum TurnActionType {
+  OPENING
+  OPTION
+  FREE_TEXT
+  ENDING
+  SYSTEM
+}
+
+enum LlmRequestStatus {
+  SUCCESS
+  FAILED
+  TIMEOUT
+  PARSE_ERROR
+  RATE_LIMITED
+}
+
+enum UploadStatus {
+  UPLOADED
+  QUEUED
+  PARSING
+  PARSED
+  FAILED
+}
+
+enum ModerationTargetType {
+  USER
+  WORLD_TEMPLATE
+  CUSTOM_WORLD_UPLOAD
+  GAME_SESSION
+  GAME_TURN
+}
+
+enum ModerationCaseStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  REJECTED
+}
+
+enum DeploymentEnvironment {
+  LOCAL
+  DEV
+  STAGING
+  PROD
+}
+
+enum DeployType {
+  DOCKER_COMPOSE
+  JENKINS
+  MANUAL
+  SCRIPT
+}
+
+enum PipelineTriggerType {
+  MANUAL
+  GIT_PUSH
+  WEBHOOK
+  SCHEDULED
+  ROLLBACK
+}
+
+enum PipelineRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELED
+}
+
+enum DeploymentStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  ROLLED_BACK
+  CANCELED
+}
+
+model User {
+  id                String             @id @default(cuid())
+  email             String?            @unique
+  phone             String?            @unique
+  nickname          String
+  passwordHash      String?
+  role              UserRole           @default(USER)
+  status            UserStatus         @default(ACTIVE)
+  registerSource    RegisterSource     @default(LOCAL)
+  emailVerifiedAt   DateTime?
+  bannedReason      String?
+  lastLoginAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  profile           PlayerProfile?
+  authProviders     UserAuthProvider[]
+  quotas            UserQuota[]
+  usageDaily        UserUsageDaily[]
+  worldsCreated     WorldTemplate[]    @relation("WorldCreatedBy")
+  characters        Character[]
+  sessions          GameSession[]
+  customUploads     CustomWorldUpload[]
+  moderationCases   ModerationCase[]   @relation("ModerationCaseUser")
+  reviewedCases     ModerationCase[]   @relation("ModerationReviewer")
+  auditLogs         AuditLog[]         @relation("AuditOperator")
+  triggeredRuns     PipelineRun[]      @relation("PipelineTriggeredBy")
+  createdReleases   ReleaseVersion[]   @relation("ReleaseCreatedBy")
+
+  @@index([role, status])
+  @@index([createdAt])
+}
+
+model PlayerProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  displayName     String
+  avatarUrl       String?
+  preferencesJson Json?
+  locale          String?  @default("zh-CN")
+  timezone        String?  @default("Asia/Shanghai")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserAuthProvider {
+  id               String       @id @default(cuid())
+  userId           String
+  provider         AuthProvider
+  providerUserId   String
+  providerMetaJson Json?
+  createdAt        DateTime     @default(now())
+
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId, provider])
+}
+
+model UserQuota {
+  id                     String   @id @default(cuid())
+  userId                 String
+  planCode               String
+  dailyTurnLimit         Int
+  dailyTokenLimit        Int
+  maxCharacterCount      Int
+  maxActiveSessionCount  Int
+  canUploadCustomWorld   Boolean  @default(false)
+  canUsePremiumModels    Boolean  @default(false)
+  effectiveFrom          DateTime
+  effectiveTo            DateTime?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, effectiveFrom, effectiveTo])
+}
+
+model UserUsageDaily {
+  id                    String   @id @default(cuid())
+  userId                String
+  usageDate             DateTime
+  turnCount             Int      @default(0)
+  promptTokens          Int      @default(0)
+  completionTokens      Int      @default(0)
+  imageUploadCount      Int      @default(0)
+  customWorldParseCount Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, usageDate])
+  @@index([usageDate])
+}
+
+model WorldTemplate {
+  id                String             @id @default(cuid())
+  type              WorldTemplateType
+  name              String
+  theme             String
+  sourceText        String?
+  configJson        Json
+  createdById       String?
+  status            String             @default("ACTIVE")
+  visibility        WorldVisibility    @default(PRIVATE)
+  versionNo         Int                @default(1)
+  moderationStatus  ModerationStatus   @default(PENDING)
+  publishedAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  createdBy         User?              @relation("WorldCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  characters        Character[]
+  sessions          GameSession[]
+
+  @@index([type, visibility, moderationStatus])
+  @@index([createdById])
+}
+
+model Character {
+  id                String          @id @default(cuid())
+  userId            String
+  worldTemplateId   String
+  name              String
+  className         String
+  bio               String?
+  age               String?
+  gender            String?
+  personality       String?
+  origin            String?
+  attributesJson    Json
+  talentsJson       Json
+  worldSnapshotJson Json?
+  status            CharacterStatus @default(ACTIVE)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  worldTemplate     WorldTemplate   @relation(fields: [worldTemplateId], references: [id], onDelete: Restrict)
+  sessions          GameSession[]
+
+  @@index([userId, status])
+  @@index([worldTemplateId])
+}
+
+model GameSession {
+  id                  String           @id @default(cuid())
+  userId              String
+  characterId         String
+  worldTemplateId     String
+  status              SessionStatus    @default(DRAFT)
+  roundCount          Int              @default(0)
+  currentAttributesJson Json
+  pendingOptionsJson  Json?
+  pendingEvent        String?
+  finalTitle          String?
+  finalComment        String?
+  lastCheckpointTurnNo Int             @default(0)
+  sessionSummary      String?
+  llmProvider         String?
+  llmModelName        String?
+  startedAt           DateTime         @default(now())
+  endedAt             DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  user                User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character           Character        @relation(fields: [characterId], references: [id], onDelete: Restrict)
+  worldTemplate       WorldTemplate    @relation(fields: [worldTemplateId], references: [id], onDelete: Restrict)
+  turns               GameTurn[]
+  llmRequestLogs      LlmRequestLog[]
+
+  @@index([userId, status, updatedAt])
+  @@index([characterId])
+  @@index([worldTemplateId])
+}
+
+model GameTurn {
+  id                   String            @id @default(cuid())
+  sessionId            String
+  turnNo               Int
+  userActionType       TurnActionType
+  userActionText       String?
+  storyText            String
+  randomEventJson      Json?
+  scoreChangesJson     Json?
+  breakthroughFlagsJson Json?
+  optionsJson          Json?
+  attributesBeforeJson Json?
+  attributesAfterJson  Json?
+  requestTraceId       String?
+  rawLlmResponseJson   Json?
+  promptVersion        String?
+  createdAt            DateTime          @default(now())
+
+  session              GameSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  llmRequestLogs       LlmRequestLog[]
+
+  @@unique([sessionId, turnNo])
+  @@index([sessionId, createdAt])
+  @@index([requestTraceId])
+}
+
+model LlmRequestLog {
+  id                  String            @id @default(cuid())
+  sessionId           String
+  turnId              String?
+  provider            String
+  modelName           String
+  requestPayloadJson  Json?
+  responsePayloadJson Json?
+  promptTokens        Int?
+  completionTokens    Int?
+  latencyMs           Int?
+  status              LlmRequestStatus
+  errorMessage        String?
+  createdAt           DateTime          @default(now())
+
+  session             GameSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  turn                GameTurn?         @relation(fields: [turnId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId, createdAt])
+  @@index([turnId])
+  @@index([provider, modelName])
+}
+
+model CustomWorldUpload {
+  id               String            @id @default(cuid())
+  userId           String
+  sourceFileUrl    String?
+  sourceText       String?
+  parsedWorldJson  Json?
+  status           UploadStatus      @default(UPLOADED)
+  moderationStatus ModerationStatus  @default(PENDING)
+  failureReason    String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, createdAt])
+}
+
+model ModerationCase {
+  id             String               @id @default(cuid())
+  userId         String?
+  targetType     ModerationTargetType
+  targetId       String
+  reasonCode     String
+  status         ModerationCaseStatus @default(OPEN)
+  reviewerId     String?
+  reviewNote     String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  user           User?                @relation("ModerationCaseUser", fields: [userId], references: [id], onDelete: SetNull)
+  reviewer       User?                @relation("ModerationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId])
+  @@index([status, createdAt])
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  operatorUserId String?
+  action         String
+  targetType     String
+  targetId       String?
+  requestId      String?
+  detailJson     Json?
+  createdAt      DateTime @default(now())
+
+  operator       User?    @relation("AuditOperator", fields: [operatorUserId], references: [id], onDelete: SetNull)
+
+  @@index([operatorUserId, createdAt])
+  @@index([targetType, targetId])
+  @@index([requestId])
+}
+
+model DeploymentTarget {
+  id                String                @id @default(cuid())
+  name              String
+  environment       DeploymentEnvironment
+  baseUrl           String?
+  deployType        DeployType
+  isActive          Boolean               @default(true)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  deploymentRecords DeploymentRecord[]
+
+  @@unique([name, environment])
+  @@index([environment, isActive])
+}
+
+model PipelineRun {
+  id                String             @id @default(cuid())
+  pipelineName      String
+  triggerType       PipelineTriggerType
+  triggeredById     String?
+  gitBranch         String?
+  gitCommitSha      String?
+  gitCommitMessage  String?
+  status            PipelineRunStatus  @default(QUEUED)
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  durationMs        Int?
+  buildLogUrl       String?
+  rawPayloadJson    Json?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  triggeredBy       User?              @relation("PipelineTriggeredBy", fields: [triggeredById], references: [id], onDelete: SetNull)
+  deploymentRecords DeploymentRecord[]
+
+  @@index([pipelineName, createdAt])
+  @@index([status, createdAt])
+  @@index([gitBranch, gitCommitSha])
+}
+
+model ReleaseVersion {
+  id                String             @id @default(cuid())
+  versionCode       String             @unique
+  gitCommitSha      String
+  title             String
+  releaseNote       String?
+  createdById       String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  createdBy         User?              @relation("ReleaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deploymentRecords DeploymentRecord[]
+
+  @@index([gitCommitSha])
+  @@index([createdAt])
+}
+
+model DeploymentRecord {
+  id                 String             @id @default(cuid())
+  releaseVersionId   String
+  pipelineRunId      String?
+  deploymentTargetId String
+  status             DeploymentStatus   @default(PENDING)
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  durationMs         Int?
+  rollbackOfId       String?
+  detailJson         Json?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  releaseVersion     ReleaseVersion     @relation(fields: [releaseVersionId], references: [id], onDelete: Cascade)
+  pipelineRun        PipelineRun?       @relation(fields: [pipelineRunId], references: [id], onDelete: SetNull)
+  deploymentTarget   DeploymentTarget   @relation(fields: [deploymentTargetId], references: [id], onDelete: Restrict)
+  rollbackOf         DeploymentRecord?  @relation("DeploymentRollback", fields: [rollbackOfId], references: [id], onDelete: SetNull)
+  rollbackChildren   DeploymentRecord[] @relation("DeploymentRollback")
+
+  @@index([releaseVersionId, createdAt])
+  @@index([deploymentTargetId, status])
+  @@index([pipelineRunId])
+  @@index([rollbackOfId])
+}

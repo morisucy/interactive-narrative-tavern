@@ -11,6 +11,12 @@ node_modules
 dist
 dist-ssr
 *.local
+infra/.env
+infra/env/*.local
+apps/api/.env
+prisma/.env
+config/local-stack.env
+.runtime/
 
 # Editor directories and files
 .vscode/*

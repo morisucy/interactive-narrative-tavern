@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useState, useMemo, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
 import { WORLD_CONFIGS, getWorldConfig, hexToRgbStr } from '../worldConfigs';
@@ -160,6 +160,56 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
 
   const actualClasses = worldClasses[setup.worldType] || worldClasses.fantasy;
 
+  // 生成固定的粒子列表，避免重渲染时位置扑烁
+  const particles = useMemo(() => {
+    // 小粒子：普通星尘
+    const small = Array.from({ length: 40 }, (_, i) => ({
+      id: i,
+      layer: 'small' as const,
+      x: Math.random() * 100,
+      y: Math.random() * 100,
+      size: 0.8 + Math.random() * 1.6,
+      opacity: 0.2 + Math.random() * 0.6,
+      duration: 4 + Math.random() * 7,
+      delay: Math.random() * 6,
+      drift: 5 + Math.random() * 12,
+      color: i % 4 === 0 ? config.color
+           : i % 6 === 0 ? '#7dd3fc'
+           : i % 9 === 0 ? '#f0abfc'
+           : '#ffffff',
+    }));
+    // 中粒子：HDR bloom 核心
+    const medium = Array.from({ length: 12 }, (_, i) => ({
+      id: 100 + i,
+      layer: 'medium' as const,
+      x: Math.random() * 100,
+      y: Math.random() * 100,
+      size: 2.5 + Math.random() * 2.5,
+      opacity: 0.5 + Math.random() * 0.5,
+      duration: 5 + Math.random() * 5,
+      delay: Math.random() * 4,
+      drift: 8 + Math.random() * 14,
+      color: i % 3 === 0 ? config.color
+           : i % 2 === 0 ? '#a5f3fc'
+           : '#e879f9',
+    }));
+    // 大粒子：极亮 HDR 闪光
+    const large = Array.from({ length: 5 }, (_, i) => ({
+      id: 200 + i,
+      layer: 'large' as const,
+      x: 10 + Math.random() * 80,
+      y: 10 + Math.random() * 80,
+      size: 4 + Math.random() * 3,
+      opacity: 0.7 + Math.random() * 0.3,
+      duration: 6 + Math.random() * 6,
+      delay: Math.random() * 3,
+      drift: 10 + Math.random() * 15,
+      color: i % 2 === 0 ? '#ffffff' : config.color,
+    }));
+    return [...small, ...medium, ...large];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setup.worldType]);
+
   return (
       <div className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
         <motion.div
@@ -168,6 +218,61 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
             className="glass-card neon-container p-4 sm:p-6 w-full max-w-xl"
             style={{ '--neon-color': hexToRgbStr(config.color) } as CSSProperties}
         >
+          {/* 粒子星尘层 - HDR 增强多层发光粒子 */}
+          <div className="absolute inset-0 overflow-hidden rounded-[1.25rem] pointer-events-none" aria-hidden="true">
+            {/* 面板内极光反射光晕 */}
+            <div
+              className="absolute inset-0 rounded-[1.25rem]"
+              style={{
+                background: `radial-gradient(ellipse 90% 45% at 50% 0%, rgba(${hexToRgbStr(config.color)}, 0.08) 0%, transparent 70%)`,
+                transition: 'background 0.8s ease',
+              }}
+            />
+            {particles.map((p) => {
+              const glowMult = p.layer === 'large' ? 6 : p.layer === 'medium' ? 4 : 2.5;
+              const glowAlpha = p.layer === 'large' ? 0.9 : p.layer === 'medium' ? 0.7 : 0.5;
+              return (
+                <motion.span
+                  key={p.id}
+                  className="absolute rounded-full"
+                  style={{
+                    left: `${p.x}%`,
+                    top: `${p.y}%`,
+                    width: p.size,
+                    height: p.size,
+                    background: p.color,
+                    // HDR 多层 glow
+                    boxShadow: p.layer === 'large'
+                      ? `0 0 ${p.size * 2}px ${p.size * 1.2}px ${p.color},
+                         0 0 ${p.size * glowMult}px ${p.size * 2}px ${p.color}cc,
+                         0 0 ${p.size * 10}px ${p.size * 4}px ${p.color}55,
+                         0 0 ${p.size * 18}px ${p.size * 7}px ${p.color}22`
+                      : p.layer === 'medium'
+                      ? `0 0 ${p.size * 2}px ${p.size}px ${p.color},
+                         0 0 ${p.size * glowMult}px ${p.size * 2}px ${p.color}${Math.round(glowAlpha * 255).toString(16).padStart(2,'0')},
+                         0 0 ${p.size * 9}px ${p.size * 3}px ${p.color}44`
+                      : `0 0 ${p.size * 2.5}px ${p.size}px ${p.color},
+                         0 0 ${p.size * 5}px ${p.size * 1.5}px ${p.color}66`,
+                  }}
+                  animate={{
+                    opacity: [0, p.opacity, p.opacity * 0.3, p.opacity * 0.8, 0],
+                    y: [0, -p.drift * 0.5, -p.drift, -p.drift * 0.6, 0],
+                    scale: p.layer === 'large'
+                      ? [0.6, 1.4, 0.9, 1.6, 0.7]
+                      : p.layer === 'medium'
+                      ? [0.7, 1.2, 0.85, 1.3, 0.7]
+                      : [0.8, 1.15, 0.9, 1.1, 0.8],
+                  }}
+                  transition={{
+                    duration: p.duration,
+                    delay: p.delay,
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                  }}
+                />
+              );
+            })}
+          </div>
           <h1 className="text-xl sm:text-2xl font-bold text-center mb-1 bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
             {setup.worldType === 'custom_world' ? '自定义世界档案录入' : '交互式叙事酒馆'}
           </h1>

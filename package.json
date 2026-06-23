@@ -5,11 +5,23 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:web": "vite",
+    "dev:api": "npm run start:dev --prefix apps/api",
     "build": "tsc -b && vite build",
+    "build:api": "npm run build --prefix apps/api",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "infra:up": "bash scripts/dev-up.sh",
+    "infra:down": "bash scripts/dev-down.sh",
+    "infra:logs": "bash scripts/dev-logs.sh",
+    "prisma:generate": "npm run prisma:generate --prefix apps/api",
+    "prisma:push": "npm run prisma:push --prefix apps/api",
+    "stack:deploy": "bash scripts/stack-deploy.sh",
+    "stack:stop": "bash scripts/stack-stop.sh",
+    "stack:status": "bash scripts/stack-status.sh"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "@tailwindcss/vite": "^4.2.4",
     "@tsparticles/react": "^3.0.0",
     "@tsparticles/slim": "^3.9.1",
@@ -32,6 +44,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.5.0",
+    "prisma": "^6.19.3",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.58.2",
     "vite": "^8.0.10"
