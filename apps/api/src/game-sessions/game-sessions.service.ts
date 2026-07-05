@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  InternalServerErrorException,
   NotFoundException
 } from '@nestjs/common';
 import {
@@ -11,10 +12,14 @@ import {
   WorldTemplateType,
   WorldVisibility
 } from '@prisma/client';
+import { LlmService } from '../llm/llm.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { QuotaService } from '../quota/quota.service';
+import { AuditService } from '../audit/audit.service';
 import type { CreateSessionDto, SessionAttributeDto } from './dto/create-session.dto';
 import type { CreateTurnDto } from './dto/create-turn.dto';
 import type { FinalizeSessionDto } from './dto/finalize-session.dto';
+import type { GenerateTurnDto } from './dto/generate-turn.dto';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -34,7 +39,12 @@ const WORLD_LABELS: Record<string, string> = {
 
 @Injectable()
 export class GameSessionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly llmService: LlmService,
+    private readonly quotaService: QuotaService,
+    private readonly auditService: AuditService
+  ) {}
 
   async assertSessionOwnership(sessionId: string, userId: string) {
     const session = await this.prisma.gameSession.findUnique({
@@ -289,6 +299,258 @@ export class GameSessionsService {
     return this.getSession(sessionId);
   }
 
+  async prepareGenerationContext(sessionId: string, userAction: { type: string; text: string }) {
+    if (!userAction.text) {
+      throw new BadRequestException('userActionText is required');
+    }
+
+    const session = await this.prisma.gameSession.findUnique({
+      where: { id: sessionId },
+      include: {
+        character: true,
+        worldTemplate: true,
+        turns: {
+          orderBy: { turnNo: 'desc' },
+          take: 6
+        }
+      }
+    });
+
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+
+    const recentTurns = [...session.turns].reverse();
+    const character = session.character;
+    const world = session.worldTemplate;
+
+    // Build system prompt
+    const attrsText = this.toAttributes(session.currentAttributesJson)
+      .map((a) => `${a.id}=${a.value}`)
+      .join(', ');
+
+    const talentsList = this.toStringArray(character.talentsJson).join(', ') || '无';
+
+    const systemPrompt = `你是一个文字 RPG 游戏的叙述者。你正在为玩家续写他/她的冒险故事。
+
+【核心指令】
+1. **剧情推进**：基于玩家的最新行动，逻辑严密地描述结果。叙事要有细节描写，分 2-3 个自然段，控制在 250 字左右。
+2. **状态感知**：时刻注意属性变化。
+3. **随机性**：如果玩家的行为存在风险，请根据其对应的属性值判定成功或失败，并在 random_event 中体现。
+
+<CHARACTER_SHEET>
+- 姓名：${character.name}
+- 职业：${character.className}
+- 世界观：${world.name} - ${world.theme}
+- 拥有天赋：${talentsList}
+</CHARACTER_SHEET>
+
+<GAME_RULES>
+1. 【绝对忠诚设定】：故事的展开、判定必须 100% 依据 <CHARACTER_SHEET>。
+2. 【被动天赋生效】：如果玩家当前的危机恰好被其拥有的天赋克制，必须在剧情中主动提及该天赋。
+3. 【选项生成强制规则】：返回的 3 个 next_options 中，必须至少有 1 个选项是直接利用玩家当前拥有的某个天赋的，该选项必须以 "[天赋名称]" 作为前缀。
+4. 【严禁思考】：禁止输出思考过程（Think），必须直接返回纯净 JSON。
+</GAME_RULES>
+
+请严格按照以下 JSON 格式输出：
+{
+  "story_text": "...",
+  "random_event": { "triggered": boolean, "event_desc": "..." },
+  "score_changes": { "属性ID": 数值变动 },
+  "breakthrough_flags": { "属性ID": boolean },
+  "is_dead_end": boolean,
+  "next_options": [
+    { "text": "选项文本", "impact": { "属性ID": 预计变动 } }
+  ]
+}`;
+
+    // Build history messages
+    const historyMessages: Array<{ role: 'user' | 'assistant'; content: string }> = recentTurns.map((turn) => ({
+      role: (turn.userActionType === 'OPTION' || turn.userActionType === 'FREE_TEXT') ? 'user' : 'assistant',
+      content: turn.userActionText || turn.storyText
+    }));
+
+    const userMessage = `<当前状态>\n${attrsText}\n</当前状态>\n\n玩家行动：${userAction.text}`;
+
+    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+      { role: 'system', content: systemPrompt },
+      ...historyMessages,
+      { role: 'user', content: userMessage }
+    ];
+
+    const lastTurnNo = session.turns[0]?.turnNo || 0;
+    const nextTurnNo = lastTurnNo + 1;
+    const currentAttrs = this.toAttributes(session.currentAttributesJson);
+
+    return { session, messages, nextTurnNo, currentAttrs, userId: session.userId };
+  }
+
+  async finalizeStreamTurn(params: {
+    sessionId: string;
+    dto: GenerateTurnDto;
+    fullContent: string;
+    currentAttrs: SessionAttributeDto[];
+    nextTurnNo: number;
+    userId: string;
+  }) {
+    const { sessionId, dto, fullContent, currentAttrs, nextTurnNo, userId } = params;
+
+    const parsed = this.llmService.parseLlmResponse(fullContent);
+    if (!parsed) {
+      throw new InternalServerErrorException('Failed to parse LLM response');
+    }
+
+    const session = await this.prisma.gameSession.findUnique({ where: { id: sessionId } });
+    const nextRoundCount = (session?.roundCount ?? 0) + 1;
+
+    const newAttrs = currentAttrs.map((attr) => ({
+      ...attr,
+      value: attr.value + (parsed.score_changes[attr.id] || 0)
+    }));
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const turn = await tx.gameTurn.create({
+        data: {
+          sessionId,
+          turnNo: nextTurnNo,
+          userActionType: dto.userActionType as TurnActionType,
+          userActionText: dto.userActionText,
+          storyText: parsed.story_text,
+          randomEventJson: toNullableJson(parsed.random_event as object),
+          scoreChangesJson: toNullableJson(parsed.score_changes as object),
+          breakthroughFlagsJson: toNullableJson(parsed.breakthrough_flags as object),
+          optionsJson: parsed.next_options as unknown as object,
+          attributesBeforeJson: toNullableJson(currentAttrs as unknown as object),
+          attributesAfterJson: toNullableJson(newAttrs as unknown as object),
+          rawLlmResponseJson: toNullableJson({ raw: fullContent } as object)
+        }
+      });
+
+      await tx.gameSession.update({
+        where: { id: sessionId },
+        data: {
+          roundCount: nextRoundCount,
+          currentAttributesJson: newAttrs as unknown as object,
+          pendingOptionsJson: parsed.next_options as unknown as object,
+          pendingEvent: parsed.random_event.triggered ? parsed.random_event.event_desc : null
+        }
+      });
+
+      return turn;
+    });
+
+    // Update quota usage after successful generation
+    await this.quotaService.incrementUsage(userId, 1, 0, 0);
+
+    return {
+      id: created.id,
+      turnNo: created.turnNo,
+      userActionType: created.userActionType,
+      userActionText: created.userActionText,
+      storyText: created.storyText,
+      options: parsed.next_options,
+      randomEvent: parsed.random_event,
+      scoreChanges: parsed.score_changes,
+      breakthroughFlags: parsed.breakthrough_flags,
+      attributesBefore: currentAttrs,
+      attributesAfter: newAttrs,
+      createdAt: created.createdAt
+    };
+  }
+
+  async generateTurn(sessionId: string, dto: GenerateTurnDto) {
+    if (!dto.userActionText) {
+      throw new BadRequestException('userActionText is required');
+    }
+
+    const { session, messages, nextTurnNo } = await this.prepareGenerationContext(sessionId, {
+      type: dto.userActionType,
+      text: dto.userActionText
+    });
+
+    // Call LLM
+    const llmResult = await this.llmService.chatCompletion({
+      messages,
+      temperature: 1.2,
+      max_tokens: 2048,
+      sessionId
+    });
+
+    // Parse response
+    const parsed = this.llmService.parseLlmResponse(llmResult.content);
+    if (!parsed) {
+      throw new InternalServerErrorException('Failed to parse LLM response');
+    }
+
+    // Compute new attributes
+    const currentAttrs = this.toAttributes(session.currentAttributesJson);
+    const nextRoundCount = session.roundCount + 1;
+    const newAttrs = currentAttrs.map((attr) => ({
+      ...attr,
+      value: attr.value + (parsed.score_changes[attr.id] || 0)
+    }));
+
+    // Create turn + update session in transaction
+    const created = await this.prisma.$transaction(async (tx) => {
+      const turn = await tx.gameTurn.create({
+        data: {
+          sessionId,
+          turnNo: nextTurnNo,
+          userActionType: dto.userActionType as TurnActionType,
+          userActionText: dto.userActionText,
+          storyText: parsed.story_text,
+          randomEventJson: toNullableJson(parsed.random_event as object),
+          scoreChangesJson: toNullableJson(parsed.score_changes as object),
+          breakthroughFlagsJson: toNullableJson(parsed.breakthrough_flags as object),
+          optionsJson: parsed.next_options as unknown as object,
+          attributesBeforeJson: toNullableJson(currentAttrs as unknown as object),
+          attributesAfterJson: toNullableJson(newAttrs as unknown as object),
+          rawLlmResponseJson: toNullableJson({ raw: llmResult.content } as object)
+        }
+      });
+
+      await tx.gameSession.update({
+        where: { id: sessionId },
+        data: {
+          roundCount: nextRoundCount,
+          currentAttributesJson: newAttrs as unknown as object,
+          pendingOptionsJson: parsed.next_options as unknown as object,
+          pendingEvent: parsed.random_event.triggered ? parsed.random_event.event_desc : null
+        }
+      });
+
+      return turn;
+    });
+
+    // Update quota usage after successful generation
+    await this.quotaService.incrementUsage(
+      session.userId,
+      1,
+      llmResult.promptTokens ?? 0,
+      llmResult.completionTokens ?? 0
+    );
+
+    return {
+      id: created.id,
+      turnNo: created.turnNo,
+      userActionType: created.userActionType,
+      userActionText: created.userActionText,
+      storyText: created.storyText,
+      options: parsed.next_options,
+      randomEvent: parsed.random_event,
+      scoreChanges: parsed.score_changes,
+      breakthroughFlags: parsed.breakthrough_flags,
+      attributesBefore: currentAttrs,
+      attributesAfter: newAttrs,
+      llmUsage: {
+        promptTokens: llmResult.promptTokens,
+        completionTokens: llmResult.completionTokens,
+        latencyMs: llmResult.latencyMs
+      },
+      createdAt: created.createdAt
+    };
+  }
+
   async deleteSession(sessionId: string) {
     const existing = await this.prisma.gameSession.findUnique({
       where: { id: sessionId }
@@ -302,6 +564,7 @@ export class GameSessionsService {
       where: { id: sessionId }
     });
 
+    await this.auditService.log({ action: 'SESSION_DELETE', targetType: 'GameSession', targetId: sessionId, operatorUserId: existing.userId });
     return {
       ok: true,
       sessionId

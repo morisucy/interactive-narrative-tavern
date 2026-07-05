@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { loadEnv } from './config/env';
 import { PrismaService } from './prisma/prisma.service';
+import { AllExceptionsFilter } from './common';
 
 async function bootstrap() {
   const env = loadEnv();
@@ -13,6 +14,8 @@ async function bootstrap() {
       credentials: true
     }
   });
+
+  app.useGlobalFilters(new AllExceptionsFilter());
 
   const prisma = app.get(PrismaService);
   await prisma.enableShutdownHooks(app);

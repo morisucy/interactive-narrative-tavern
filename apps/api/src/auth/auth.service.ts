@@ -17,6 +17,7 @@ import type {
   UserFeatureAssignment,
   UserRoleAssignment
 } from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { LoginDto } from './dto/login.dto';
 import type { RegisterDto } from './dto/register.dto';
@@ -47,11 +48,15 @@ type AuthenticatedUser = User & {
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService
+  ) {}
 
   async login(dto: LoginDto, requestMeta: RequestMeta) {
     const user = await this.loadUserByEmail(dto.email);
     this.assertCanAuthenticate(user, dto.password);
+    await this.auditService.log({ action: 'USER_LOGIN', targetType: 'User', targetId: user.id, operatorUserId: user.id });
     return this.issueSession(user, requestMeta);
   }
 
@@ -98,6 +103,7 @@ export class AuthService {
       });
     });
 
+    await this.auditService.log({ action: 'USER_REGISTER', targetType: 'User', targetId: user.id, operatorUserId: user.id });
     return this.issueSession(user, requestMeta);
   }
 

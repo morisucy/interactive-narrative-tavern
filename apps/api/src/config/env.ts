@@ -8,12 +8,20 @@ export interface AppEnv {
   s3AccessKey: string;
   s3SecretKey: string;
   s3Bucket: string;
+  minioEndpoint: string;
+  minioPort: number;
+  minioAccessKey: string;
+  minioSecretKey: string;
+  minioUseSsl: boolean;
   jwtSecret: string;
   jwtRefreshSecret: string;
   defaultAdminEmail: string;
   defaultAdminPassword: string;
   modelRouteMode: string;
   ollamaBaseUrl?: string;
+  llmBaseUrl: string;
+  llmModel: string;
+  llmApiKey: string;
 }
 
 function requireEnv(name: string): string {
@@ -35,11 +43,19 @@ export function loadEnv(): AppEnv {
     s3AccessKey: process.env.S3_ACCESS_KEY || 'minioadmin',
     s3SecretKey: process.env.S3_SECRET_KEY || 'minioadmin123',
     s3Bucket: process.env.S3_BUCKET || 'interactive-narrative-tavern',
+    minioEndpoint: process.env.MINIO_ENDPOINT || 'localhost',
+    minioPort: Number(process.env.MINIO_PORT || 9000),
+    minioAccessKey: process.env.MINIO_ACCESS_KEY || 'minioadmin',
+    minioSecretKey: process.env.MINIO_SECRET_KEY || 'minioadmin123',
+    minioUseSsl: process.env.MINIO_USE_SSL === 'true',
     jwtSecret: requireEnv('JWT_SECRET'),
     jwtRefreshSecret: requireEnv('JWT_REFRESH_SECRET'),
     defaultAdminEmail: process.env.DEFAULT_ADMIN_EMAIL || 'admin@intavern.local',
     defaultAdminPassword: process.env.DEFAULT_ADMIN_PASSWORD || 'admin123456',
     modelRouteMode: process.env.MODEL_ROUTE_MODE || 'ollama',
-    ollamaBaseUrl: process.env.OLLAMA_BASE_URL
+    ollamaBaseUrl: process.env.OLLAMA_BASE_URL,
+    llmBaseUrl: process.env.LLM_BASE_URL || 'http://localhost:1234/v1',
+    llmModel: process.env.LLM_MODEL || 'deepseek-r1',
+    llmApiKey: process.env.LLM_API_KEY || 'lm-studio'
   };
 }
