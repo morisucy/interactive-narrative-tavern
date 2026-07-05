@@ -6,12 +6,25 @@ import { CharacterCreationView } from './components/CharacterCreationView';
 import { GameplayView } from './components/GameplayView';
 import { EndgameView } from './components/EndgameView';
 import { CustomWorldUploadView } from './components/CustomWorldUploadView';
-import { FluidBackground } from './components/FluidBackground';
+import { FLUID_BACKGROUND_PRESET_OPTIONS, FluidBackground, type FluidBackgroundPreset } from './components/FluidBackground';
 import { LoginView } from './components/LoginView';
 import { parseCustomWorld, generateOpening } from './services/llmService';
 import type { AdventureRecord, WorldType, DynamicAttribute, LLMResponsePayload } from './types';
 
 export type SetupPhase = 'setup' | 'creation' | 'playing' | 'endgame' | 'custom';
+
+const BACKGROUND_PRESET_STORAGE_KEY = 'interactive-narrative-tavern.background-preset';
+
+function getInitialBackgroundPreset(): FluidBackgroundPreset {
+  if (typeof window === 'undefined') {
+    return 'verdantMist';
+  }
+
+  const savedPreset = window.localStorage.getItem(BACKGROUND_PRESET_STORAGE_KEY);
+  return FLUID_BACKGROUND_PRESET_OPTIONS.some((option) => option.value === savedPreset)
+    ? (savedPreset as FluidBackgroundPreset)
+    : 'verdantMist';
+}
 
 function App() {
   const {
@@ -35,6 +48,8 @@ function App() {
     logout
   } = useGameStore();
   const [setupPhase, setSetupPhase] = useState<SetupPhase>('setup');
+  const [backgroundPreset, setBackgroundPreset] = useState<FluidBackgroundPreset>(getInitialBackgroundPreset);
+  const [isBackgroundPreview, setIsBackgroundPreview] = useState(false);
 
   const [mode, setMode] = useState<'preset' | 'custom'>('preset'); // 'preset' = 预设世界, 'custom' = 自定义世界
   const [setupData, setSetupData] = useState({ name: '', playerClass: '', worldType: 'fantasy' as WorldType, playerBio: '' });
@@ -61,6 +76,10 @@ function App() {
       setMode('preset');
     }
   }, [canUseCustomWorld, mode]);
+
+  useEffect(() => {
+    window.localStorage.setItem(BACKGROUND_PRESET_STORAGE_KEY, backgroundPreset);
+  }, [backgroundPreset]);
 
   useEffect(() => {
     // 仅当 preset 模式下 worldType 已变为 custom_world（如加载历史记录）时，自动同步切换到 custom 模式
@@ -247,9 +266,44 @@ function App() {
       <AnimatePresence mode="wait">
         <div className="app-container">
           {/* 极致流畅的纯 CSS 流体背景 */}
-          <FluidBackground />
+          <FluidBackground preset={backgroundPreset} />
 
-          {!isAuthReady ? (
+          <div className="fixed left-4 top-4 z-50 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-3 shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+            <div className="mb-2 text-[11px] uppercase tracking-[0.24em] text-cyan-200/90">Background</div>
+            <div className="flex flex-wrap gap-2">
+              {FLUID_BACKGROUND_PRESET_OPTIONS.map((option) => {
+                const isActive = option.value === backgroundPreset;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setBackgroundPreset(option.value)}
+                    className={`rounded-full border px-3 py-2 text-left text-xs transition ${
+                      isActive
+                        ? 'border-cyan-300/50 bg-cyan-300/18 text-cyan-100 shadow-[0_0_20px_rgba(56,189,248,0.15)]'
+                        : 'border-white/10 bg-white/5 text-gray-300 hover:border-cyan-300/30 hover:bg-cyan-300/10'
+                    }`}
+                    title={option.description}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsBackgroundPreview((value) => !value)}
+              className={`mt-3 w-full rounded-full border px-3 py-2 text-xs transition ${
+                isBackgroundPreview
+                  ? 'border-emerald-300/60 bg-emerald-300/18 text-emerald-100 shadow-[0_0_24px_rgba(52,211,153,0.18)]'
+                  : 'border-white/10 bg-white/5 text-gray-300 hover:border-emerald-300/30 hover:bg-emerald-300/10'
+              }`}
+            >
+              {isBackgroundPreview ? '恢复界面' : '只看背景'}
+            </button>
+          </div>
+
+          {isBackgroundPreview ? null : !isAuthReady ? (
             <div className="min-h-screen w-full flex items-center justify-center">
               <div className="glass-card px-6 py-5 text-sm text-gray-300">正在恢复登录状态...</div>
             </div>
