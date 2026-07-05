@@ -28,3 +28,4 @@ config/local-stack.env
 *.njsproj
 *.sln
 *.sw?
+.tmp/

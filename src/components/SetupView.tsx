@@ -2,7 +2,7 @@ import { useState, useMemo, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
 import { WORLD_CONFIGS, getWorldConfig, hexToRgbStr } from '../worldConfigs';
-import type { AdventureRecord, ModelConfig, WorldType } from '../types';
+import type { AdventureRecord, ModelConfig } from '../types';
 
 interface SetupViewProps {
   onLoadHistory?: (record: AdventureRecord) => void;
@@ -12,7 +12,6 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
   const { setup, setSetup, setWorldType, modelConfig, setModelConfig, getDefaultModelConfig, adventureHistory, deleteHistory, customWorldConfig } = useGameStore();
   const config = getWorldConfig(setup.worldType, customWorldConfig);
   const [name, setName] = useState(setup.playerName);
-  const [selectedClass, setSelectedClass] = useState(setup.playerClass);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGeneratingName, setIsGeneratingName] = useState(false);
   const [isBioRequired, setIsBioRequired] = useState(true);
@@ -30,7 +29,6 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
       messages: [{
         role: 'user',
         content: `请为下面设定的主角生成一个合适的名字（只需要输出名字，不要任何其他废话或符号，字数在2-6个字之间）。
-- 职业：${selectedClass || '未知职业'}
 - 世界设定：${config.title} (${isCustomWorldActive ? customWorldConfig?.theme || config.desc : config.desc})`
       }],
       stream: false,
@@ -93,7 +91,6 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
         role: 'user',
         content: `请用 3 到 4 句精炼的文字（约 100 字）描述该角色的背景。包含一个显著的外貌特征或习惯，以及他/她的核心动机。
 - 名字：${name || '待定'}
-- 职业：${selectedClass || '待定'}
 - 世界类型：${config.title}
 - 世界背景：${isCustomWorldActive ? customWorldConfig?.theme || config.desc : config.desc}
 只输出背景设定文字，不要其他说明。`
@@ -132,7 +129,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
           content = content.replace(/<think>[\s\S]*?<\/think>/gi, '');
           content = content.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
           const cleanContent = content.replace(/```[^]*?```/g, '').trim();
-          setSetup({ playerBio: cleanContent.slice(0, 200) });
+          setSetup({ backstory: cleanContent.slice(0, 200) });
           setIsGenerating(false);
         })
         .catch(() => setIsGenerating(false));
@@ -140,24 +137,9 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
 
 
 
-  // 是否准备就绪：如果开启了必填，则必须生成背景故事；否则只需名字和职业即可进入。同时拦截所有生成状态。
-  const isReady = Boolean(name.trim() && selectedClass && (!isBioRequired || setup.playerBio) && !isGenerating && !isGeneratingName);
-  // 实际职业应该和世界配置分开，这里简化处理
-  const worldClasses: Record<WorldType, string[]> = {
-    fantasy: ['骑士', '法师', '盗贼', '吟游诗人', '牧师', '德鲁伊'],
-    cyberpunk: ['黑客', '企业特工', '街头傢俬', '义体改造者', '信息经纪人', '赛博朋克游侠'],
-    wasteland: ['拾荒者', '辐射猎人', '据点守卫', '流浪商贩', '遗迹探险家', '废土医师'],
-    scifi: ['星际傤员', '外星外交官', '太空工程师', '战舰舰长', '赏金猎人', '科学研究员'],
-    post_apocalyptic: ['据点首领', '商队护卫', '变異人', '遗迹学者', '沙漠向导', '水交易商'],
-    urban_fantasy: ['灵媒师', '狼人侦探', '吸血鬼贵族', '女巫集会成员', '天使投资人', '恶魔猎人'],
-    steampunk: ['蒸汽技师', '飞艇驾驶员', '机械炼金师', '铁路巡逻员', '齿轮骑士', '蒸汽发明家'],
-    horror: ['驱魔人', '调查记者', '幸存者', '灵媒师', '秘密结社成员', '末日准备者'],
-    western: ['赏金猎人', '牧场主', '赌徒', '印地安向导', '铁路建筑师', '流亡者'],
-    noir: ['私家侦探', '黑帮会计', '腐败警察', '蛇蝎美人', '新闻记者', '匿名线人'],
-    custom_world: ['探索者', '见证者', '幸存者', '造物者', '异乡人', '漫游者'],
-  };
-
-  const actualClasses = worldClasses[setup.worldType] || worldClasses.fantasy;
+  // 是否准备就绪：如果开启了必填，则必须生成背景故事；否则只需名字即可进入。同时拦截所有生成状态。
+  const isReady = Boolean(name.trim() && (!isBioRequired || setup.backstory) && !isGenerating && !isGeneratingName);
+  // 实际职业列表已移至 CharacterCreationView
 
   // 生成固定的粒子列表，避免重渲染时位置扑烁
   const particles = useMemo(() => {
@@ -307,11 +289,9 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                         onClick={() => {
                           setSetup({
                             playerName: '',
-                            playerClass: '',
-                            playerBio: '',
+                            backstory: '',
                             worldType: 'fantasy',
                           });
-                          setSelectedClass('');
                           setName('');
                           setAttemptedNext(false);
                           window.dispatchEvent(new CustomEvent('backToSetup'));
@@ -323,8 +303,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                     <button
                         onClick={() => {
                           setWorldType('fantasy');
-                          setSelectedClass('');
-                          setSetup({ playerBio: '', playerClass: '' });
+                          setSetup({ backstory: '' });
                           setAttemptedNext(false);
                         }}
                         className="px-3 py-2.5 rounded-lg bg-white/5 text-gray-300 text-xs sm:text-sm border border-white/10 hover:bg-white/10 transition-colors"
@@ -380,8 +359,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                       whileTap={{ scale: 0.98 }}
                       onClick={() => {
                         setWorldType(config.type);
-                        setSelectedClass('');
-                        setSetup({ playerBio: '' });
+                        setSetup({ backstory: '' });
                         setAttemptedNext(false);
                       }}
                       className={`relative p-2 rounded-lg border-2 transition-colors text-left overflow-hidden ${
@@ -455,130 +433,33 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
           </div>
 
           {/* 角色基础信息 */}
-          <div className="grid grid-cols-2 gap-4 mb-4">
-            <div>
-              <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-2">你的名字</label>
-              <div className="flex gap-2">
-                <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      setSetup({ playerName: e.target.value });
-                    }}
-                    placeholder="输入或生成..."
-                    className={`flex-1 px-3 py-2 sm:py-2.5 rounded-lg bg-gray-800/50 border transition-all text-white placeholder-gray-400 text-sm ${
-                        attemptedNext && !name.trim() ? 'bg-red-500/10 shadow-[0_0_10px_rgba(239,68,68,0.3)]' : 'border-transparent focus:bg-gray-800/80 shadow-inner'
-                    }`}
-                />
-                <motion.button
-                    whileTap={{ scale: 0.95 }}
-                    onClick={handleRandomName}
-                    disabled={isGeneratingName}
-                    className="px-2.5 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm text-gray-300 shadow-sm transition-colors"
-                >
-                  {isGeneratingName ? '...' : '🎲'}
-                </motion.button>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-2">年龄</label>
-                <input
-                    type="text"
-                    value={setup.age}
-                    onChange={(e) => setSetup({ age: e.target.value })}
-                    placeholder="如: 24"
-                    className="w-full px-3 py-2 sm:py-2.5 rounded-lg bg-gray-800/50 border border-transparent focus:bg-gray-800/80 shadow-inner text-white text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-2">性别</label>
-                <input
-                    type="text"
-                    value={setup.gender}
-                    onChange={(e) => setSetup({ gender: e.target.value })}
-                    placeholder="如: 男"
-                    className="w-full px-3 py-2 sm:py-2.5 rounded-lg bg-gray-800/50 border border-transparent focus:bg-gray-800/80 shadow-inner text-white text-sm"
-                />
-              </div>
+          <div className="mb-4">
+            <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-2">你的名字</label>
+            <div className="flex gap-2">
+              <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setSetup({ playerName: e.target.value });
+                  }}
+                  placeholder="输入或生成..."
+                  className={`flex-1 px-3 py-2 sm:py-2.5 rounded-lg bg-gray-800/50 border transition-all text-white placeholder-gray-400 text-sm ${
+                      attemptedNext && !name.trim() ? 'bg-red-500/10 shadow-[0_0_10px_rgba(239,68,68,0.3)]' : 'border-transparent focus:bg-gray-800/80 shadow-inner'
+                  }`}
+              />
+              <motion.button
+                  whileTap={{ scale: 0.95 }}
+                  onClick={handleRandomName}
+                  disabled={isGeneratingName}
+                  className="px-2.5 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm text-gray-300 shadow-sm transition-colors"
+              >
+                {isGeneratingName ? '...' : '🎲'}
+              </motion.button>
             </div>
           </div>
 
-          {/* 职业选择 */}
-          <div className="mb-4 sm:mb-6">
-            <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-2 sm:mb-3">选择你的职业</label>
-            <div className={`flex flex-wrap gap-1.5 sm:gap-2 p-2 rounded-lg transition-all ${
-                attemptedNext && !selectedClass ? 'border border-red-500/50 bg-red-500/5' : ''
-            }`}>
-              {actualClasses.map((cls) => (
-                  <motion.button
-                      key={cls}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => {
-                        setSelectedClass(cls);
-                        setSetup({ playerClass: cls });
-                      }}
-                      className={`relative px-2 sm:px-3 py-1.5 sm:py-2 rounded-full border-2 transition-colors text-xs sm:text-sm overflow-hidden ${
-                          selectedClass === cls
-                              ? 'border-transparent font-bold'
-                              : 'bg-gray-800/30 hover:bg-gray-800/50 shadow-sm'
-                      }`}
-                  >
-                    {/* 职业选择的剔透发光玻璃杯 */}
-                    <motion.div
-                        className="absolute inset-0 z-0 rounded-full overflow-hidden"
-                        initial={false}
-                        animate={{
-                          opacity: selectedClass === cls ? 1 : 0,
-                          scale: selectedClass === cls ? 1 : 0.9
-                        }}
-                        transition={{ duration: 0.3 }}
-                        style={{
-                          background: `linear-gradient(135deg, rgba(255,255,255,0.3) 0%, rgba(251,255,0,0.15) 40%, rgba(251,255,0,0.85) 100%)`,
-                          borderTop: '1px solid rgba(255,255,255,1)',
-                          borderLeft: '1px solid rgba(255,255,255,0.6)',
-                          borderBottom: '1px solid rgba(251,255,0,1)',
-                          borderRight: '1px solid rgba(251,255,0,0.6)',
-                          boxShadow: 'inset 0 -10px 25px rgba(251,255,0,1), inset 0 5px 20px rgba(255,255,255,0.5), 0 0 30px rgba(251,255,0,0.8)',
-                        }}
-                    >
-                      {/* 自动循环的高光扫光效果 */}
-                      {selectedClass === cls && (
-                          <motion.div
-                              className="absolute top-0 bottom-0 w-[50%] pointer-events-none"
-                              style={{
-                                background: 'linear-gradient(90deg, transparent, rgba(255,255,255,1), transparent)',
-                                skewX: -25,
-                                left: 0,
-                                willChange: 'transform'
-                              }}
-                              animate={{ x: ['-150%', '300%'] }}
-                              transition={{
-                                repeat: Infinity,
-                                duration: 2,
-                                ease: "easeInOut",
-                                repeatDelay: 1.5
-                              }}
-                          />
-                      )}
-                    </motion.div>
-
-                    <motion.span
-                        className="relative z-10 drop-shadow-[0_0_5px_rgba(255,255,255,0.9)]"
-                        initial={false}
-                        animate={{ color: selectedClass === cls ? '#ffffff' : '#9ca3af' }}
-                        transition={{ duration: 0.4 }}
-                    >
-                      {cls}
-                    </motion.span>
-                  </motion.button>
-              ))}
-            </div>
-            {attemptedNext && !selectedClass && (
-                <p className="text-[10px] text-red-400 mt-1 ml-1">请选择一个职业以继续</p>
-            )}
-          </div>
+          {/* 职业选择已移至角色创建页 */}
 
           {/* 角色设定 */}
           <div className="mb-4 sm:mb-6">
@@ -620,8 +501,8 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
 
             {bioMode === 'input' ? (
                 <textarea
-                    value={setup.playerBio}
-                    onChange={(e) => setSetup({ playerBio: e.target.value })}
+                    value={setup.backstory}
+                    onChange={(e) => setSetup({ backstory: e.target.value })}
                     placeholder="描述你的角色背景、性格、外貌等..."
                     rows={2}
                     className="w-full px-3 py-2 rounded-lg bg-gray-800/50 border-transparent focus:bg-gray-800/80 focus:outline-none text-white placeholder-gray-400 text-sm resize-none transition-all shadow-inner"
@@ -639,10 +520,10 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                         </div>
                         <span className="text-purple-300 text-xs font-medium animate-pulse">正在编织你的传奇背景...</span>
                       </div>
-                  ) : setup.playerBio ? (
-                      <div className="leading-relaxed">{setup.playerBio}</div>
+                  ) : setup.backstory ? (
+                      <div className="leading-relaxed">{setup.backstory}</div>
                   ) : (
-                      <span className="text-gray-500">点击"随机生成"或切换到"手动输入"</span>
+                      <span className="text-gray-500">点击“随机生成”或切换到“手动输入”</span>
                   )}
                 </div>
             )}
@@ -812,7 +693,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                           </div>
                         </div>
                         <div className="text-xs text-gray-400">
-                          <span className="text-blue-400">{record.setup.playerClass}</span> ·
+                          <span className="text-blue-400">{record.characterInfo?.playerClass || '冒险者'}</span> ·
                           <span className="ml-1">{record.isFinished ? (record.finalTitle || '结局') : '未完待续...'}</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 text-[10px] text-gray-500">
@@ -840,7 +721,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                 onClick={() => {
                   if (isReady) {
                     window.dispatchEvent(new CustomEvent('setupComplete', {
-                      detail: { name, playerClass: selectedClass, worldType: setup.worldType, playerBio: setup.playerBio }
+                      detail: { name, worldType: setup.worldType, backstory: setup.backstory }
                     }));
                   } else {
                     setAttemptedNext(true);

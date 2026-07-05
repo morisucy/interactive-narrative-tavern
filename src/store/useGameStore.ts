@@ -13,6 +13,7 @@ import {
 import {
   fetchAuthMe,
   loginWithPassword as loginWithPasswordRequest,
+  registerUser as registerUserRequest,
   logoutCurrentSession,
   refreshAuthSession
 } from '../services/authClient';
@@ -21,6 +22,7 @@ import type {
   AdventureRecord,
   AuthSessionPayload,
   ChatMessage,
+  CharacterInfo,
   CustomWorldConfig,
   DynamicAttribute,
   GamePhase,
@@ -38,6 +40,7 @@ import { getWorldConfig } from '../worldConfigs';
 interface GameState {
   phase: GamePhase;
   setup: GameSetup;
+  characterInfo: CharacterInfo | null;
   attributes: DynamicAttribute[];
   talents: string[];
   history: ChatMessage[];
@@ -60,9 +63,11 @@ interface GameState {
   authError: string | null;
   persistedSessionId: string | null;
   persistedTurnCount: number;
+  syncStatus: 'synced' | 'syncing' | 'error' | 'offline';
 
   setPhase: (phase: GamePhase) => void;
   setSetup: (setup: Partial<GameSetup>) => void;
+  setCharacterInfo: (info: CharacterInfo | null) => void;
   setWorldType: (worldType: WorldType) => void;
   setCustomWorldConfig: (config: CustomWorldConfig | null) => void;
   setPendingOptions: (options: LLMResponsePayload['next_options']) => void;
@@ -85,6 +90,7 @@ interface GameState {
   refreshAdventureHistory: () => Promise<void>;
   initializeAuth: () => Promise<void>;
   loginWithPassword: (email: string, password: string) => Promise<boolean>;
+  registerUser: (email: string, password: string, nickname: string, gender?: string) => Promise<boolean>;
   logout: () => Promise<void>;
   hasFeature: (featureCode: string) => boolean;
   getDefaultModelConfig: (provider: ModelProvider) => ModelConfig;
@@ -96,14 +102,10 @@ export const useGameStore = create<GameState>()(
       phase: 'setup',
       setup: {
         playerName: '',
-        playerClass: '',
-        playerBio: '',
+        backstory: '',
         worldType: 'fantasy',
-        age: '',
-        gender: '',
-        personality: '',
-        origin: ''
       },
+      characterInfo: null,
       attributes: [],
       talents: [],
       history: [],
@@ -126,6 +128,7 @@ export const useGameStore = create<GameState>()(
       authError: null,
       persistedSessionId: null,
       persistedTurnCount: 0,
+      syncStatus: 'synced',
 
       setPhase: (phase) => set({ phase }),
 
@@ -133,6 +136,8 @@ export const useGameStore = create<GameState>()(
         set((state) => ({
           setup: { ...state.setup, ...setup }
         })),
+
+      setCharacterInfo: (info) => set({ characterInfo: info }),
 
       setWorldType: (worldType) =>
         set((state) => ({
@@ -204,7 +209,8 @@ export const useGameStore = create<GameState>()(
           finalTitle: '',
           finalComment: '',
           pendingOptions: [],
-          pendingEvent: ''
+          pendingEvent: '',
+          syncStatus: 'synced'
         }),
 
       setLoading: (loading) => set({ isLoading: loading }),
@@ -224,14 +230,10 @@ export const useGameStore = create<GameState>()(
           phase: 'setup',
           setup: {
             playerName: '',
-            playerClass: '',
-            playerBio: '',
+            backstory: '',
             worldType: 'fantasy',
-            age: '',
-            gender: '',
-            personality: '',
-            origin: ''
           },
+          characterInfo: null,
           attributes: [],
           talents: [],
           history: [],
@@ -246,6 +248,7 @@ export const useGameStore = create<GameState>()(
           pendingEvent: '',
           persistedSessionId: null,
           persistedTurnCount: 0,
+          syncStatus: 'synced',
           currentUserId: state.currentUserId,
           currentUser: state.currentUser,
           capabilities: state.capabilities,
@@ -272,6 +275,7 @@ export const useGameStore = create<GameState>()(
 
           if (!state.persistedSessionId) {
             const openingStory = state.history.find((message) => message.role === 'assistant')?.content;
+            set({ syncStatus: 'syncing' });
             const detail = await createPersistedSession({
               userId,
               setup: state.setup,
@@ -284,26 +288,39 @@ export const useGameStore = create<GameState>()(
               modelProvider: state.modelConfig.provider,
               modelName: state.modelConfig.modelName
             });
+            if (!detail) {
+              set({ syncStatus: 'error' });
+              console.error('[saveCurrentToHistory] createPersistedSession 同步失败，下次将重试');
+              return;
+            }
             const persistedRecord = mapPersistedDetailToAdventureRecord(detail);
             set((current) => ({
               currentUserId: userId,
               persistedSessionId: detail.sessionId,
               persistedTurnCount: detail.turns.length,
-              adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord)
+              adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord),
+              syncStatus: 'synced'
             }));
             return;
           }
 
           if (state.finalTitle) {
+            set({ syncStatus: 'syncing' });
             const detail = await finalizePersistedSession(state.persistedSessionId, {
               finalTitle: state.finalTitle,
               finalComment: state.finalComment,
               currentAttributes: state.attributes
             });
+            if (!detail) {
+              set({ syncStatus: 'error' });
+              console.error('[saveCurrentToHistory] finalizePersistedSession 同步失败，下次将重试');
+              return;
+            }
             const persistedRecord = mapPersistedDetailToAdventureRecord(detail);
             set((current) => ({
               persistedTurnCount: detail.turns.length,
-              adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord)
+              adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord),
+              syncStatus: 'synced'
             }));
             return;
           }
@@ -317,14 +334,24 @@ export const useGameStore = create<GameState>()(
             return;
           }
 
+          // 乐观更新：UI 状态已由 addHistory 等方法完成，此处仅异步同步后端
+          set({ syncStatus: 'syncing' });
           const detail = await appendPersistedTurn(state.persistedSessionId, latestTurn);
+          if (!detail) {
+            // 不回滚 UI 状态，仅标记同步失败
+            set({ syncStatus: 'error' });
+            console.error('[saveCurrentToHistory] appendPersistedTurn 同步失败，下次将重试');
+            return;
+          }
           const persistedRecord = mapPersistedDetailToAdventureRecord(detail);
           set((current) => ({
             persistedTurnCount: detail.turns.length,
-            adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord)
+            adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord),
+            syncStatus: 'synced'
           }));
         } catch (error) {
           console.error('Failed to persist adventure history', error);
+          set({ syncStatus: 'error' });
         }
       },
 
@@ -339,8 +366,20 @@ export const useGameStore = create<GameState>()(
           }));
         }
 
+        // 冲突检测：对比本地 persistedTurnCount 与后端 roundCount
+        const currentState = get();
+        if (
+          currentState.persistedSessionId === nextRecord.id &&
+          currentState.persistedTurnCount !== nextRecord.roundCount
+        ) {
+          console.warn(
+            `[loadFromHistory] 本地 persistedTurnCount(${currentState.persistedTurnCount}) 与后端 roundCount(${nextRecord.roundCount}) 不一致，以后端数据为准覆盖本地状态`
+          );
+        }
+
         set({
           setup: { ...nextRecord.setup },
+          characterInfo: nextRecord.characterInfo || null,
           attributes: [...nextRecord.attributes],
           talents: [...nextRecord.talents],
           history: [...nextRecord.history],
@@ -352,7 +391,8 @@ export const useGameStore = create<GameState>()(
           pendingEvent: nextRecord.pendingEvent || '',
           phase: nextRecord.isFinished ? 'setup' : 'playing',
           persistedSessionId: nextRecord.id,
-          persistedTurnCount: countAssistantMessages(nextRecord.history)
+          persistedTurnCount: countAssistantMessages(nextRecord.history),
+          syncStatus: 'synced'
         });
       },
 
@@ -465,6 +505,29 @@ export const useGameStore = create<GameState>()(
         }
       },
 
+      registerUser: async (email, password, nickname, gender) => {
+        try {
+          const response = await registerUserRequest(email, password, nickname, gender);
+          set({
+            currentUserId: response.user.userId,
+            currentUser: response.user,
+            capabilities: response.capabilities,
+            authSession: response.session,
+            isAuthReady: true,
+            authError: null,
+            persistedSessionId: null,
+            persistedTurnCount: 0
+          });
+          return true;
+        } catch (error) {
+          console.error('Register failed', error);
+          set({
+            authError: error instanceof Error ? error.message : '注册失败'
+          });
+          return false;
+        }
+      },
+
       logout: async () => {
         await logoutCurrentSession();
         set((state) => ({
@@ -477,17 +540,14 @@ export const useGameStore = create<GameState>()(
           adventureHistory: [],
           persistedSessionId: null,
           persistedTurnCount: 0,
+          syncStatus: 'synced',
           phase: 'setup',
           setup: {
             playerName: '',
-            playerClass: '',
-            playerBio: '',
+            backstory: '',
             worldType: 'fantasy',
-            age: '',
-            gender: '',
-            personality: '',
-            origin: ''
           },
+          characterInfo: null,
           attributes: [],
           talents: [],
           history: [],
@@ -509,7 +569,33 @@ export const useGameStore = create<GameState>()(
       getDefaultModelConfig: (provider: ModelProvider) => DEFAULT_MODEL_CONFIGS[provider]
     }),
     {
-      name: 'tavern-game-storage'
+      name: 'tavern-game-storage',
+      version: 2,
+      partialize: (state) => ({
+        currentUserId: state.currentUserId,
+        persistedSessionId: state.persistedSessionId,
+        persistedTurnCount: state.persistedTurnCount,
+        modelConfig: state.modelConfig,
+      }),
+      migrate: (persistedState: unknown) => {
+        const old = persistedState as Record<string, unknown>;
+        if (!old || typeof old !== 'object') return persistedState;
+
+        // v1 → v2: strip fields that should not be persisted
+        const staleKeys = [
+          'currentUser', 'capabilities', 'authSession',
+          'isAuthReady', 'authError', 'isLoading',
+          'history', 'phase', 'setup', 'attributes',
+          'talents', 'roundCount', 'finalTitle', 'finalComment',
+          'showModelPanel', 'customWorldConfig', 'sessionId',
+          'pendingOptions', 'pendingEvent', 'adventureHistory',
+        ];
+        for (const key of staleKeys) {
+          delete (old as Record<string, unknown>)[key];
+        }
+
+        return persistedState;
+      },
     }
   )
 );
@@ -545,6 +631,7 @@ function buildAdventureRecordFromState(state: GameState): AdventureRecord {
     id: state.persistedSessionId || existingRecord?.id || Date.now().toString(),
     date: new Date().toLocaleString(),
     setup: { ...state.setup },
+    characterInfo: state.characterInfo ? { ...state.characterInfo } : null,
     attributes: [...state.attributes],
     talents: [...state.talents],
     history: [...state.history],

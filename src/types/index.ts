@@ -71,13 +71,14 @@ export type GamePhase = 'setup' | 'playing' | 'endgame';
 
 export interface GameSetup {
   playerName: string;
-  playerClass: string;
-  playerBio: string;
+  backstory: string;
   worldType: WorldType;
-  age?: string;
-  gender?: string;
-  personality?: string;
-  origin?: string;
+}
+
+export interface CharacterInfo {
+  playerClass: string;
+  appearance: string;
+  gender: string;
 }
 
 export interface GameState {
@@ -96,6 +97,7 @@ export interface AdventureRecord {
   id: string;
   date: string;
   setup: GameSetup;
+  characterInfo?: CharacterInfo | null;
   attributes: DynamicAttribute[];
   talents: string[];
   history: ChatMessage[];
@@ -112,6 +114,7 @@ export interface PersistedUser {
   userId: string;
   email?: string | null;
   nickname: string;
+  gender?: string | null;
   role?: string;
   status?: string;
   profile?: {

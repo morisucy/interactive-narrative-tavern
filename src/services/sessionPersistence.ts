@@ -7,9 +7,19 @@ import type {
   LLMResponsePayload,
   PersistedSessionDetail,
   PersistedSessionSummary,
-  PersistedUser
+  PersistedUser,
+  CharacterInfo
 } from '../types';
 import { apiRequest } from './apiClient';
+
+async function safeApiCall<T>(fn: () => Promise<T>, context: string): Promise<T | null> {
+  try {
+    return await fn();
+  } catch (error) {
+    console.error(`[SessionPersistence] ${context} failed:`, error);
+    return null;
+  }
+}
 
 export interface CreatePersistedSessionInput {
   userId: string;
@@ -50,24 +60,33 @@ export async function bootstrapLocalUser() {
 }
 
 export async function createPersistedSession(input: CreatePersistedSessionInput) {
-  return apiRequest<PersistedSessionDetail>('/api/sessions', {
-    method: 'POST',
-    body: JSON.stringify(input)
-  });
+  return safeApiCall(
+    () => apiRequest<PersistedSessionDetail>('/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+    'createPersistedSession'
+  );
 }
 
 export async function appendPersistedTurn(sessionId: string, input: AppendPersistedTurnInput) {
-  return apiRequest<PersistedSessionDetail>(`/api/sessions/${sessionId}/turns`, {
-    method: 'POST',
-    body: JSON.stringify(input)
-  });
+  return safeApiCall(
+    () => apiRequest<PersistedSessionDetail>(`/api/sessions/${sessionId}/turns`, {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+    'appendPersistedTurn'
+  );
 }
 
 export async function finalizePersistedSession(sessionId: string, input: FinalizePersistedSessionInput) {
-  return apiRequest<PersistedSessionDetail>(`/api/sessions/${sessionId}/finalize`, {
-    method: 'POST',
-    body: JSON.stringify(input)
-  });
+  return safeApiCall(
+    () => apiRequest<PersistedSessionDetail>(`/api/sessions/${sessionId}/finalize`, {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+    'finalizePersistedSession'
+  );
 }
 
 export async function listPersistedSaves(userId: string) {
@@ -85,19 +104,20 @@ export async function deletePersistedSession(sessionId: string) {
 }
 
 export function mapPersistedSummaryToAdventureRecord(summary: PersistedSessionSummary): AdventureRecord {
+  const characterInfo: CharacterInfo = {
+    playerClass: summary.playerClass,
+    appearance: '',
+    gender: summary.gender || '',
+  };
   return {
     id: summary.sessionId,
     date: new Date(summary.updatedAt).toLocaleString(),
     setup: {
       playerName: summary.characterName,
-      playerClass: summary.playerClass,
-      playerBio: summary.playerBio || '',
+      backstory: summary.playerBio || '',
       worldType: summary.worldType,
-      age: summary.age || '',
-      gender: summary.gender || '',
-      personality: summary.personality || '',
-      origin: summary.origin || ''
     },
+    characterInfo,
     attributes: summary.currentAttributes || [],
     talents: summary.talents || [],
     history: [],
@@ -112,19 +132,20 @@ export function mapPersistedSummaryToAdventureRecord(summary: PersistedSessionSu
 }
 
 export function mapPersistedDetailToAdventureRecord(detail: PersistedSessionDetail): AdventureRecord {
+  const characterInfo: CharacterInfo = {
+    playerClass: detail.character.className,
+    appearance: '',
+    gender: detail.character.gender || '',
+  };
   return {
     id: detail.sessionId,
     date: new Date(detail.updatedAt).toLocaleString(),
     setup: {
       playerName: detail.character.name,
-      playerClass: detail.character.className,
-      playerBio: detail.character.bio || '',
+      backstory: detail.character.bio || '',
       worldType: detail.world.type === 'CUSTOM' ? 'custom_world' : (detail.world.theme as GameSetup['worldType']),
-      age: detail.character.age || '',
-      gender: detail.character.gender || '',
-      personality: detail.character.personality || '',
-      origin: detail.character.origin || ''
     },
+    characterInfo,
     attributes: detail.currentAttributes,
     talents: detail.character.talents,
     history: buildHistoryFromTurns(detail.turns),

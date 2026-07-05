@@ -45,14 +45,16 @@ function App() {
     isAuthReady,
     currentUser,
     capabilities,
-    logout
+    logout,
+    characterInfo,
+    setCharacterInfo
   } = useGameStore();
   const [setupPhase, setSetupPhase] = useState<SetupPhase>('setup');
   const [backgroundPreset, setBackgroundPreset] = useState<FluidBackgroundPreset>(getInitialBackgroundPreset);
   const [isBackgroundPreview, setIsBackgroundPreview] = useState(false);
 
-  const [mode, setMode] = useState<'preset' | 'custom'>('preset'); // 'preset' = 预设世界, 'custom' = 自定义世界
-  const [setupData, setSetupData] = useState({ name: '', playerClass: '', worldType: 'fantasy' as WorldType, playerBio: '' });
+  const [mode, setMode] = useState<'preset' | 'custom'>('preset');
+  const [setupData, setSetupData] = useState({ name: '', worldType: 'fantasy' as WorldType, backstory: '' });
   // 开场白生成阶段的初始选项（生成完开场白后自动生成）
   const [openingInitialOptions, setOpeningInitialOptions] = useState<LLMResponsePayload['next_options']>([]);
   const isCustomModeReady = mode === 'custom' && Boolean(customWorldConfig);
@@ -91,14 +93,16 @@ function App() {
 
   useEffect(() => {
     const handleSetupComplete = (event: Event) => {
-      const e = event as CustomEvent<typeof setupData>;
-      setSetupData(e.detail);
+      const e = event as CustomEvent<typeof setupData & { characterInfo?: { playerClass: string; appearance: string; gender: string } }>;
+      setSetupData({ name: e.detail.name, worldType: e.detail.worldType, backstory: e.detail.backstory });
       setSetup({
         playerName: e.detail.name,
-        playerClass: e.detail.playerClass,
         worldType: e.detail.worldType,
-        playerBio: e.detail.playerBio,
+        backstory: e.detail.backstory,
       });
+      if (e.detail.characterInfo) {
+        setCharacterInfo(e.detail.characterInfo);
+      }
       initAttributesForWorld(e.detail.worldType);
       setSetupPhase('creation');
     };
@@ -116,23 +120,20 @@ function App() {
       const e = event as CustomEvent<string | { parsedWorld: Awaited<ReturnType<typeof parseCustomWorld>> }>;
       const detail = e.detail;
 
-      // 如果传来的是 parsedWorld 对象（来自文件上传）
       if (typeof detail === 'object' && detail !== null && 'parsedWorld' in detail && detail.parsedWorld) {
         const { parsedWorld } = detail;
         setCustomWorldConfig(parsedWorld);
         setSetup({
           playerName: '',
-          playerClass: '',
-          playerBio: '',
+          backstory: '',
           worldType: 'custom_world' as WorldType,
         });
-        setSetupData({ name: '', playerClass: '', playerBio: '', worldType: 'custom_world' as WorldType });
+        setSetupData({ name: '', backstory: '', worldType: 'custom_world' as WorldType });
         setMode('custom');
         setSetupPhase('setup');
         setOpeningInitialOptions([]);
         setPendingOptions([]);
       }
-      // 如果传来的是主题字符串（来自预设页面的快捷输入）
       else if (typeof detail === 'string') {
         setLoading(true);
         try {
@@ -141,11 +142,10 @@ function App() {
             setCustomWorldConfig(parsed);
             setSetup({
               playerName: '',
-              playerClass: '',
-              playerBio: '',
+              backstory: '',
               worldType: 'custom_world' as WorldType,
             });
-            setSetupData({ name: '', playerClass: '', playerBio: '', worldType: 'custom_world' as WorldType });
+            setSetupData({ name: '', backstory: '', worldType: 'custom_world' as WorldType });
             setMode('custom');
             setSetupPhase('setup');
             setOpeningInitialOptions([]);
@@ -163,7 +163,7 @@ function App() {
       window.removeEventListener('backToSetup', handleBackToSetup);
       window.removeEventListener('customWorldReady', handleCustomWorldReady);
     };
-  }, [initAttributesForWorld, setCustomWorldConfig, setLoading, setPendingOptions, setSetup, setupData]);
+  }, [initAttributesForWorld, setCustomWorldConfig, setLoading, setPendingOptions, setSetup, setCharacterInfo, setupData]);
   const handleConfirmCreation = async (attrs: { id: string; value: number }[], talentIds: string[]) => {
     const dynamicAttrs: DynamicAttribute[] = attrs.map(a => ({ id: a.id, value: a.value }));
     setAttributes(dynamicAttrs);
@@ -238,7 +238,7 @@ function App() {
     setMode('preset');
     setSetupPhase('setup');
     setOpeningInitialOptions([]);
-    setSetupData({ name: '', playerClass: '', playerBio: '', worldType: 'fantasy' });
+    setSetupData({ name: '', worldType: 'fantasy', backstory: '' });
     setCustomWorldConfig(null);
   };
 
@@ -248,13 +248,11 @@ function App() {
     setOpeningInitialOptions(nextRecord.pendingOptions || []);
     setSetupData({
       name: nextRecord.setup.playerName,
-      playerClass: nextRecord.setup.playerClass,
       worldType: nextRecord.setup.worldType,
-      playerBio: nextRecord.setup.playerBio,
+      backstory: nextRecord.setup.backstory,
     });
     setMode(nextRecord.setup.worldType === 'custom_world' ? 'custom' : 'preset');
 
-    // 如果还没完结，直接进游戏；如果完结了，留在 setup 页面（复刻配置）
     if (!nextRecord.isFinished) {
       setSetupPhase('playing');
     } else {
@@ -358,7 +356,7 @@ function App() {
                           transition={{ type: "spring", stiffness: 300, damping: 30 }}
                       >
                         <SetupView
-                            key={`setup-${setupData.name}-${setupData.playerClass}-${setupData.worldType}-${setupData.playerBio}`}
+                            key={`setup-${setupData.name}-${setupData.worldType}-${setupData.backstory}`}
                             onLoadHistory={handleLoadHistory}
                         />
                       </motion.div>
@@ -371,6 +369,7 @@ function App() {
               <motion.div key="creation" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                 <CharacterCreationView
                     setupData={setupData}
+                    characterInfo={characterInfo}
                     onConfirm={handleConfirmCreation}
                     onBack={handleBackToSetup}
                 />

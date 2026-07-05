@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   UnauthorizedException
@@ -17,6 +19,7 @@ import type {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { LoginDto } from './dto/login.dto';
+import type { RegisterDto } from './dto/register.dto';
 
 type AuthenticatedUser = User & {
   profile: PlayerProfile | null;
@@ -49,6 +52,52 @@ export class AuthService {
   async login(dto: LoginDto, requestMeta: RequestMeta) {
     const user = await this.loadUserByEmail(dto.email);
     this.assertCanAuthenticate(user, dto.password);
+    return this.issueSession(user, requestMeta);
+  }
+
+  async register(dto: RegisterDto, requestMeta: RequestMeta) {
+    this.validateRegisterDto(dto);
+
+    const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    if (existing) {
+      throw new ConflictException('Email is already registered.');
+    }
+
+    const passwordHash = hashPassword(dto.password);
+
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          email: dto.email,
+          nickname: dto.nickname,
+          passwordHash,
+          role: 'USER',
+          status: 'ACTIVE',
+          registerSource: 'LOCAL'
+        }
+      });
+
+      await tx.userAuthProvider.create({
+        data: {
+          userId: created.id,
+          provider: 'LOCAL',
+          providerUserId: dto.email
+        }
+      });
+
+      await tx.playerProfile.create({
+        data: {
+          userId: created.id,
+          displayName: dto.nickname
+        }
+      });
+
+      return tx.user.findUniqueOrThrow({
+        where: { id: created.id },
+        include: buildAuthUserInclude()
+      });
+    });
+
     return this.issueSession(user, requestMeta);
   }
 
@@ -323,6 +372,18 @@ export class AuthService {
     return user;
   }
 
+  private validateRegisterDto(dto: RegisterDto) {
+    if (!dto.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dto.email)) {
+      throw new BadRequestException('Invalid email format.');
+    }
+    if (!dto.password || dto.password.length < 8) {
+      throw new BadRequestException('Password must be at least 8 characters.');
+    }
+    if (!dto.nickname || dto.nickname.length < 2 || dto.nickname.length > 30) {
+      throw new BadRequestException('Nickname must be between 2 and 30 characters.');
+    }
+  }
+
   private assertCanAuthenticate(user: AuthenticatedUser, password: string) {
     this.assertUserActive(user);
 
@@ -385,6 +446,12 @@ function formatUserPayload(user: AuthenticatedUser) {
         }
       : null
   };
+}
+
+function hashPassword(password: string) {
+  const salt = randomBytes(16).toString('hex');
+  const digest = scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${salt}$${digest}`;
 }
 
 function verifyPassword(password: string, storedHash: string) {

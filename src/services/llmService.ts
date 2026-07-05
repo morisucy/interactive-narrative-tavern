@@ -1,6 +1,7 @@
 import type { CustomWorldConfig, CustomWorldTalent, LLMResponsePayload, ChatMessage, GameSetup, DynamicAttribute, ModelConfig, TalentRarity, WorldType } from '../types';
 import { getWorldConfig, type TalentDef } from '../worldConfigs';
 import { TIMEOUT_CONFIG } from '../config';
+import { useGameStore } from '../store/useGameStore';
 
 interface ChatCompletionPayload {
   message?: { content?: string; reasoning_content?: string };
@@ -52,22 +53,23 @@ export async function generateOpening(
   modelConfig: ModelConfig
 ): Promise<LLMResponsePayload | null> {
   const config = getWorldConfig(setup.worldType, customWorldConfig);
+  const characterInfo = useGameStore.getState().characterInfo;
   const prompt = `你是文字RPG游戏的开场生成器。
 
 【任务】
 请创作一段极具沉浸感的开场白（约 400 字），并提供 3 个初始互动选项。
 要求：
 1. 叙事要有细节描写，分 2-3 个自然段。必须包含强烈的感官描写，描述角色出生的环境或当前所处的危机。
-2. 必须严格依据角色的职业、背景、年龄、性别等信息。
+2. 必须严格依据角色的职业、背景等信息。
 3. 必须严格遵循该世界的基调。
 
 角色信息：
 - 名字：${setup.playerName}
-- 年龄：${setup.age || '未知'}
-- 性别：${setup.gender || '未知'}
-- 职业：${setup.playerClass}
+- 性别：${characterInfo?.gender || '未知'}
+- 职业：${characterInfo?.playerClass || '未知'}
+- 外貌：${characterInfo?.appearance || '未知'}
 - 世界：${config.title} (${config.backstoryPrompt})
-${setup.playerBio ? `- 角色背景：${setup.playerBio}` : ''}
+${setup.backstory ? `- 角色背景：${setup.backstory}` : ''}
 
 请严格输出纯净的 JSON 格式，严禁任何解释性文字，严禁输出思考过程（Think）：
 {
@@ -139,6 +141,7 @@ ${setup.playerBio ? `- 角色背景：${setup.playerBio}` : ''}
 
 function buildSystemPrompt(setup: GameSetup, talentDefs: TalentDef[], customWorldConfig: CustomWorldConfig | null, modelConfig: ModelConfig): string {
   const config = getWorldConfig(setup.worldType, customWorldConfig);
+  const characterInfo = useGameStore.getState().characterInfo;
 
   const talentsText = talentDefs.map(t => `- [${t.rarity}] ${t.name}: ${t.desc}`).join('\n');
   const narrativeStyle = modelConfig.narrativeLength === 'concise' ? '干练、充满打击感、快节奏' :
@@ -156,7 +159,7 @@ function buildSystemPrompt(setup: GameSetup, talentDefs: TalentDef[], customWorl
 
 <CHARACTER_SHEET>
 - 姓名：${setup.playerName}
-- 职业：${setup.playerClass}
+- 职业：${characterInfo?.playerClass || '未知'}
 - 世界观：${config.title} - ${config.backstoryPrompt}
 - 拥有天赋：
 ${talentsText || '无'}
@@ -317,11 +320,12 @@ export async function generateEnding(
     return `${def?.name || attr.id}=${attr.value}`;
   }).join('、');
 
+  const characterInfo = useGameStore.getState().characterInfo;
   const prompt = `你是文字RPG游戏的结局生成器。
 
 玩家信息：
 - 姓名：${setup.playerName}
-- 职业：${setup.playerClass}
+- 职业：${characterInfo?.playerClass || '未知'}
 - 世界：${config.title}
 - 天赋：${talentNames.join('、') || '无'}
 

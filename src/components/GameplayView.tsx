@@ -89,6 +89,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     setPendingOptions,
     pendingEvent,
     setPendingEvent,
+    characterInfo,
   } = useGameStore();
 
   const config = getWorldConfig(setup.worldType, customWorldConfig);
@@ -328,9 +329,8 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
 
             <div className="flex justify-between items-center mb-3 relative z-10">
               <div className="flex gap-1.5 overflow-x-auto no-scrollbar scroll-smooth pr-4">
-                <span className="px-2 py-0.5 rounded bg-white/10 text-white text-[10px] font-bold border border-white/10 whitespace-nowrap">{setup.playerClass}</span>
-                {setup.age && <span className="px-2 py-0.5 rounded bg-white/10 text-gray-300 text-[10px] whitespace-nowrap">{setup.age}岁</span>}
-                {setup.gender && <span className="px-2 py-0.5 rounded bg-white/10 text-gray-300 text-[10px] whitespace-nowrap">{setup.gender}</span>}
+                <span className="px-2 py-0.5 rounded bg-white/10 text-white text-[10px] font-bold border border-white/10 whitespace-nowrap">{characterInfo?.playerClass || '冒险者'}</span>
+                {characterInfo?.gender && <span className="px-2 py-0.5 rounded bg-white/10 text-gray-300 text-[10px] whitespace-nowrap">{characterInfo.gender}</span>}
                 <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[10px] border border-purple-500/20 whitespace-nowrap font-bold uppercase">{setup.playerName}</span>
               </div>
               <div className="flex items-center gap-3 shrink-0">

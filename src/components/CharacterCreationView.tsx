@@ -1,18 +1,18 @@
 import { useState, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
-import type { WorldType } from '../types';
+import type { WorldType, CharacterInfo } from '../types';
 import { getWorldConfig, drawTalentWithPity, hexToRgbStr, getAttrRank, getAttrDesc, type TalentDef, type TalentRarity, RARITY_CONFIG, PITY_CONFIG } from '../worldConfigs';
 import { useGameStore } from '../store/useGameStore';
 
 interface SetupData {
   name: string;
-  playerClass: string;
   worldType: WorldType;
-  playerBio: string;
+  backstory: string;
 }
 
 interface CharacterCreationViewProps {
   setupData: SetupData;
+  characterInfo: CharacterInfo | null;
   onConfirm: (attributes: { id: string; value: number }[], talentIds: string[]) => void;
   onBack: () => void;
 }
@@ -25,10 +25,15 @@ function getRarityLabel(rarity: TalentRarity) {
   return RARITY_CONFIG[rarity].label;
 }
 
-export function CharacterCreationView({ setupData, onConfirm, onBack }: CharacterCreationViewProps) {
-  const { customWorldConfig, isLoading } = useGameStore();
+export function CharacterCreationView({ setupData, characterInfo, onConfirm, onBack }: CharacterCreationViewProps) {
+  const { customWorldConfig, isLoading, setCharacterInfo } = useGameStore();
 
   const config = getWorldConfig(setupData.worldType, customWorldConfig);
+
+  // Character info local state
+  const [playerClass, setPlayerClass] = useState(characterInfo?.playerClass || '');
+  const [appearance, setAppearance] = useState(characterInfo?.appearance || '');
+  const [gender, setGender] = useState(characterInfo?.gender || '');
 
   const [attributeValues, setAttributeValues] = useState<Record<string, number>>(
       Object.fromEntries(config.attributes.map(attr => [attr.id, INITIAL_PER_ATTR]))
@@ -162,6 +167,7 @@ export function CharacterCreationView({ setupData, onConfirm, onBack }: Characte
       id: attr.id,
       value: attributeValues[attr.id],
     }));
+    setCharacterInfo({ playerClass, appearance, gender });
     onConfirm(attrs, Array.from(activeTalentIds));
   };
 
@@ -185,9 +191,43 @@ export function CharacterCreationView({ setupData, onConfirm, onBack }: Characte
               {setupData.name}
             </div>
             <div className="text-xs sm:text-sm text-gray-400 mt-2 tracking-widest uppercase">
-              <span className="text-blue-400">{setupData.playerClass}</span>
+              <span className="text-blue-400">{playerClass || '未设置职业'}</span>
               <span className="mx-2 text-gray-600">|</span>
               <span className="text-purple-400">{config.title}</span>
+            </div>
+          </div>
+
+          {/* 角色信息 */}
+          <div className="mb-6 grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[10px] sm:text-xs font-medium text-gray-400 mb-1">职业</label>
+              <input
+                  type="text"
+                  value={playerClass}
+                  onChange={(e) => setPlayerClass(e.target.value)}
+                  placeholder="如：骑士"
+                  className="w-full px-2 py-1.5 rounded-lg bg-gray-800/50 border border-transparent focus:bg-gray-800/80 focus:outline-none text-white text-xs sm:text-sm transition-all shadow-inner"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] sm:text-xs font-medium text-gray-400 mb-1">性别</label>
+              <input
+                  type="text"
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  placeholder="如：男"
+                  className="w-full px-2 py-1.5 rounded-lg bg-gray-800/50 border border-transparent focus:bg-gray-800/80 focus:outline-none text-white text-xs sm:text-sm transition-all shadow-inner"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] sm:text-xs font-medium text-gray-400 mb-1">外貌</label>
+              <input
+                  type="text"
+                  value={appearance}
+                  onChange={(e) => setAppearance(e.target.value)}
+                  placeholder="如：身材高大..."
+                  className="w-full px-2 py-1.5 rounded-lg bg-gray-800/50 border border-transparent focus:bg-gray-800/80 focus:outline-none text-white text-xs sm:text-sm transition-all shadow-inner"
+              />
             </div>
           </div>
 
