@@ -1,27 +1,23 @@
 const ACCESS_TOKEN_STORAGE_KEY = 'intavern.accessToken';
-const REFRESH_TOKEN_STORAGE_KEY = 'intavern.refreshToken';
 
 export function readStoredAuthTokens() {
   if (typeof window === 'undefined') {
     return {
-      accessToken: null,
-      refreshToken: null
+      accessToken: null
     };
   }
 
   return {
-    accessToken: window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY),
-    refreshToken: window.localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)
+    accessToken: window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
   };
 }
 
-export function persistAuthTokens(accessToken: string, refreshToken: string) {
+export function persistAuthTokens(accessToken: string) {
   if (typeof window === 'undefined') {
     return;
   }
 
   window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, accessToken);
-  window.localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken);
 }
 
 export function clearStoredAuthTokens() {
@@ -30,7 +26,6 @@ export function clearStoredAuthTokens() {
   }
 
   window.localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
-  window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
 }
 
 // ── ApiError ────────────────────────────────────────────────────────
@@ -139,6 +134,7 @@ export async function apiRequest<T>(path: string, init?: ApiRequestOptions): Pro
       try {
         const response = await fetch(path, {
           ...fetchInit,
+          credentials: 'include',
           headers: userHeaders,
           signal: controller.signal,
         });

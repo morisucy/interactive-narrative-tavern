@@ -22,6 +22,7 @@ export interface AppEnv {
   llmBaseUrl: string;
   llmModel: string;
   llmApiKey: string;
+  llmMaxConcurrency: number;
 }
 
 function requireEnv(name: string): string {
@@ -56,6 +57,7 @@ export function loadEnv(): AppEnv {
     ollamaBaseUrl: process.env.OLLAMA_BASE_URL,
     llmBaseUrl: process.env.LLM_BASE_URL || 'http://localhost:1234/v1',
     llmModel: process.env.LLM_MODEL || 'deepseek-r1',
-    llmApiKey: process.env.LLM_API_KEY || 'lm-studio'
+    llmApiKey: process.env.LLM_API_KEY || 'lm-studio',
+    llmMaxConcurrency: parseInt(process.env.LLM_MAX_CONCURRENCY || '5', 10)
   };
 }

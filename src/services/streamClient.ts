@@ -11,7 +11,12 @@ export interface StreamEvent {
  */
 export async function* streamGenerateTurn(
   sessionId: string,
-  body: { userActionType: string; userActionText: string }
+  body: {
+    userActionType: string;
+    userActionText: string;
+    narrativeLength?: 'concise' | 'balanced' | 'detailed';
+    thinkEnabled?: boolean;
+  }
 ): AsyncGenerator<StreamEvent> {
   const { accessToken } = readStoredAuthTokens();
 
@@ -30,6 +35,7 @@ export async function* streamGenerateTurn(
     response = await fetch(`/api/sessions/${sessionId}/generate-turn-stream`, {
       method: 'POST',
       headers,
+      credentials: 'include',
       body: JSON.stringify(body),
       signal: controller.signal,
     });

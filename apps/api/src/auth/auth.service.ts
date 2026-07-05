@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   UnauthorizedException
 } from '@nestjs/common';
@@ -48,16 +50,34 @@ type AuthenticatedUser = User & {
 
 @Injectable()
 export class AuthService {
+  // 登录失败锁定：key=email, value={ count, lockedUntil }
+  private readonly loginAttempts = new Map<string, { count: number; lockedUntil: Date | null }>();
+  private static readonly MAX_FAILED_ATTEMPTS = 5;
+  private static readonly LOCK_DURATION_MS = 15 * 60 * 1000; // 15分钟
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService
   ) {}
 
   async login(dto: LoginDto, requestMeta: RequestMeta) {
-    const user = await this.loadUserByEmail(dto.email);
-    this.assertCanAuthenticate(user, dto.password);
-    await this.auditService.log({ action: 'USER_LOGIN', targetType: 'User', targetId: user.id, operatorUserId: user.id });
-    return this.issueSession(user, requestMeta);
+    this.checkLoginLockout(dto.email);
+
+    try {
+      const user = await this.loadUserByEmail(dto.email);
+      this.assertCanAuthenticate(user, dto.password);
+
+      // 登录成功，清除失败记录
+      this.loginAttempts.delete(dto.email);
+
+      await this.auditService.log({ action: 'USER_LOGIN', targetType: 'User', targetId: user.id, operatorUserId: user.id });
+      return this.issueSession(user, requestMeta);
+    } catch (err) {
+      if (err instanceof UnauthorizedException) {
+        this.recordFailedLogin(dto.email);
+      }
+      throw err;
+    }
   }
 
   async register(dto: RegisterDto, requestMeta: RequestMeta) {
@@ -181,7 +201,7 @@ export class AuthService {
   }
 
   private async issueSession(user: AuthenticatedUser, requestMeta: RequestMeta) {
-    const { accessToken, refreshToken, accessTokenHash, refreshTokenHash, expiresAt } = createSessionTokens();
+    const { accessToken, refreshToken, accessTokenHash, refreshTokenHash, accessTokenExpiresAt, refreshTokenExpiresAt, expiresAt } = createSessionTokens();
 
     const session = await this.prisma.authSession.create({
       data: {
@@ -196,6 +216,7 @@ export class AuthService {
         userAgent: requestMeta.userAgent,
         status: 'ACTIVE',
         expiresAt,
+        accessTokenExpiresAt,
         lastActiveAt: new Date()
       }
     });
@@ -204,7 +225,7 @@ export class AuthService {
   }
 
   private async rotateSession(user: AuthenticatedUser, sessionId: string, requestMeta: RequestMeta) {
-    const { accessToken, refreshToken, accessTokenHash, refreshTokenHash, expiresAt } = createSessionTokens();
+    const { accessToken, refreshToken, accessTokenHash, refreshTokenHash, accessTokenExpiresAt, refreshTokenExpiresAt, expiresAt } = createSessionTokens();
 
     const session = await this.prisma.authSession.update({
       where: {
@@ -214,6 +235,7 @@ export class AuthService {
         sessionTokenHash: accessTokenHash,
         refreshTokenHash,
         expiresAt,
+        accessTokenExpiresAt,
         lastActiveAt: new Date(),
         ipAddress: requestMeta.ipAddress,
         userAgent: requestMeta.userAgent,
@@ -341,7 +363,7 @@ export class AuthService {
       }
     });
 
-    if (!session || session.status !== 'ACTIVE' || session.expiresAt <= new Date()) {
+    if (!session || session.status !== 'ACTIVE' || session.accessTokenExpiresAt <= new Date()) {
       throw new UnauthorizedException('Access token is invalid or expired.');
     }
 
@@ -382,12 +404,51 @@ export class AuthService {
     if (!dto.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dto.email)) {
       throw new BadRequestException('Invalid email format.');
     }
-    if (!dto.password || dto.password.length < 8) {
-      throw new BadRequestException('Password must be at least 8 characters.');
-    }
+    this.assertPasswordComplexity(dto.password);
     if (!dto.nickname || dto.nickname.length < 2 || dto.nickname.length > 30) {
       throw new BadRequestException('Nickname must be between 2 and 30 characters.');
     }
+  }
+
+  private assertPasswordComplexity(password: string) {
+    const errors: string[] = [];
+    if (!password || password.length < 8) {
+      errors.push('at least 8 characters');
+    }
+    if (!/[A-Z]/.test(password)) {
+      errors.push('at least 1 uppercase letter');
+    }
+    if (!/\d/.test(password)) {
+      errors.push('at least 1 digit');
+    }
+    if (!/[!@#$%^&*]/.test(password)) {
+      errors.push('at least 1 special character (!@#$%^&*)');
+    }
+    if (errors.length > 0) {
+      throw new BadRequestException(`Password does not meet requirements: ${errors.join('; ')}.`);
+    }
+  }
+
+  private checkLoginLockout(email: string) {
+    const record = this.loginAttempts.get(email);
+    if (!record) return;
+    if (record.lockedUntil && record.lockedUntil > new Date()) {
+      const remainingSec = Math.ceil((record.lockedUntil.getTime() - Date.now()) / 1000);
+      throw new HttpException(`Too many failed attempts. Account locked for ${remainingSec} seconds.`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    // 锁定已过期，清除记录
+    if (record.lockedUntil && record.lockedUntil <= new Date()) {
+      this.loginAttempts.delete(email);
+    }
+  }
+
+  private recordFailedLogin(email: string) {
+    const record = this.loginAttempts.get(email) ?? { count: 0, lockedUntil: null };
+    record.count += 1;
+    if (record.count >= AuthService.MAX_FAILED_ATTEMPTS) {
+      record.lockedUntil = new Date(Date.now() + AuthService.LOCK_DURATION_MS);
+    }
+    this.loginAttempts.set(email, record);
   }
 
   private assertCanAuthenticate(user: AuthenticatedUser, password: string) {
@@ -473,14 +534,17 @@ function verifyPassword(password: string, storedHash: string) {
 function createSessionTokens() {
   const accessToken = randomBytes(32).toString('base64url');
   const refreshToken = randomBytes(48).toString('base64url');
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  const accessTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);   // 24 hours
+  const refreshTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
   return {
     accessToken,
     refreshToken,
     accessTokenHash: hashToken(accessToken),
     refreshTokenHash: hashToken(refreshToken),
-    expiresAt
+    accessTokenExpiresAt,
+    refreshTokenExpiresAt,
+    expiresAt: refreshTokenExpiresAt
   };
 }
 

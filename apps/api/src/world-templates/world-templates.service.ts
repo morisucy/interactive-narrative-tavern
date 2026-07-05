@@ -6,17 +6,34 @@ import {
 } from '@nestjs/common';
 import { Prisma, WorldVisibility } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from '../redis/redis.service';
 import type { CreateWorldTemplateDto } from './dto/create-world-template.dto';
 import type { QueryWorldTemplatesDto } from './dto/query-world-templates.dto';
 import type { UpdateWorldTemplateDto } from './dto/update-world-template.dto';
 
+const PUBLIC_LIST_TTL_SECONDS = 10 * 60; // 10 minutes
+
 @Injectable()
 export class WorldTemplatesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService
+  ) {}
 
   async list(query: QueryWorldTemplatesDto) {
     const page = Math.max(1, query.page ?? 1);
     const limit = Math.min(100, Math.max(1, query.limit ?? 20));
+
+    const hasFilters = Boolean(query.type || query.search);
+    const cacheKey = `world-templates:public:page${page}:limit${limit}`;
+
+    if (!hasFilters) {
+      const cached = await this.redis.get<ReturnType<typeof this.buildListResult>>(cacheKey).catch(() => null);
+      if (cached) {
+        return cached;
+      }
+    }
+
     const skip = (page - 1) * limit;
 
     const where: Prisma.WorldTemplateWhereInput = {
@@ -71,6 +88,23 @@ export class WorldTemplatesService {
       this.prisma.worldTemplate.count({ where })
     ]);
 
+    const result = this.buildListResult(items, page, limit, total);
+
+    if (!hasFilters) {
+      await this.redis.set(cacheKey, result, PUBLIC_LIST_TTL_SECONDS).catch(() => {
+        // Ignore cache write errors
+      });
+    }
+
+    return result;
+  }
+
+  private buildListResult(
+    items: unknown[],
+    page: number,
+    limit: number,
+    total: number
+  ) {
     return {
       items,
       pagination: {
@@ -138,6 +172,8 @@ export class WorldTemplatesService {
       }
     });
 
+    await this.invalidatePublicListCache();
+
     return template;
   }
 
@@ -176,6 +212,8 @@ export class WorldTemplatesService {
       }
     });
 
+    await this.invalidatePublicListCache();
+
     return updated;
   }
 
@@ -196,7 +234,15 @@ export class WorldTemplatesService {
       data: { status: 'ARCHIVED' }
     });
 
+    await this.invalidatePublicListCache();
+
     return { ok: true, id };
+  }
+
+  private invalidatePublicListCache(): Promise<void> {
+    return this.redis.delPattern('world-templates:public:*').catch(() => {
+      // Ignore cache invalidation errors
+    });
   }
 
   private async assertOwnerOrAdmin(

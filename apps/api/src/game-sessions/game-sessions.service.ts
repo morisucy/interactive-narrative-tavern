@@ -23,6 +23,11 @@ import type { GenerateTurnDto } from './dto/generate-turn.dto';
 
 type JsonRecord = Record<string, unknown>;
 
+/** 建议最大回合数，超过后向 LLM 注入收束引导 */
+const MAX_ROUND = 50;
+/** 倒计时引导起始（剩余 N 轮时开始注入收束指令） */
+const ENDING_COUNTDOWN = 5;
+
 const WORLD_LABELS: Record<string, string> = {
   fantasy: '古典奇幻',
   cyberpunk: '赛博朋克',
@@ -66,21 +71,61 @@ export class GameSessionsService {
     }
   }
 
-  async listUserSessions(userId: string) {
+  async listUserSessions(userId: string, options?: { page?: number; limit?: number }) {
     if (!userId) {
       throw new BadRequestException('userId is required');
     }
 
-    const sessions = await this.prisma.gameSession.findMany({
-      where: { userId },
-      include: {
-        character: true,
-        worldTemplate: true
-      },
-      orderBy: {
-        updatedAt: 'desc'
-      }
-    });
+    const page = Math.max(1, Number(options?.page) || 1);
+    const limit = Math.max(1, Math.min(Number(options?.limit) || 20, 100));
+    const skip = (page - 1) * limit;
+
+    const [total, sessions] = await Promise.all([
+      this.prisma.gameSession.count({ where: { userId } }),
+      this.prisma.gameSession.findMany({
+        where: { userId },
+        select: {
+          id: true,
+          status: true,
+          roundCount: true,
+          finalTitle: true,
+          finalComment: true,
+          pendingEvent: true,
+          pendingOptionsJson: true,
+          currentAttributesJson: true,
+          startedAt: true,
+          updatedAt: true,
+          characterId: true,
+          character: {
+            select: {
+              id: true,
+              name: true,
+              className: true,
+              bio: true,
+              age: true,
+              gender: true,
+              personality: true,
+              origin: true,
+              talentsJson: true,
+              worldSnapshotJson: true
+            }
+          },
+          worldTemplate: {
+            select: {
+              id: true,
+              type: true,
+              name: true,
+              theme: true
+            }
+          }
+        },
+        orderBy: {
+          updatedAt: 'desc'
+        },
+        skip,
+        take: limit
+      })
+    ]);
 
     return {
       items: sessions.map((session) => ({
@@ -108,20 +153,49 @@ export class GameSessionsService {
         currentAttributes: this.toAttributes(session.currentAttributesJson),
         talents: this.toStringArray(session.character.talentsJson),
         customWorldConfig: session.character.worldSnapshotJson
-      }))
+      })),
+      total,
+      page,
+      limit
     };
   }
 
-  async getSession(sessionId: string) {
+  async getSession(sessionId: string, options?: { turnPage?: number; turnLimit?: number }) {
+    let turnTotalFromCount: number | undefined;
+    const turnArgs: Prisma.GameTurnFindManyArgs = {
+      orderBy: { turnNo: 'asc' }
+    };
+    const turnSelect: Prisma.GameTurnSelect = {
+      id: true,
+      turnNo: true,
+      userActionType: true,
+      userActionText: true,
+      storyText: true,
+      optionsJson: true,
+      randomEventJson: true,
+      scoreChangesJson: true,
+      breakthroughFlagsJson: true,
+      attributesBeforeJson: true,
+      attributesAfterJson: true,
+      createdAt: true
+    };
+
+    if (options) {
+      const turnPage = Math.max(1, Number(options.turnPage) || 1);
+      const turnLimit = Math.max(1, Math.min(Number(options.turnLimit) || 50, 200));
+      turnArgs.skip = (turnPage - 1) * turnLimit;
+      turnArgs.take = turnLimit;
+      turnTotalFromCount = await this.prisma.gameTurn.count({ where: { sessionId } });
+    }
+
     const session = await this.prisma.gameSession.findUnique({
       where: { id: sessionId },
       include: {
         character: true,
         worldTemplate: true,
         turns: {
-          orderBy: {
-            turnNo: 'asc'
-          }
+          ...turnArgs,
+          select: turnSelect
         }
       }
     });
@@ -130,7 +204,8 @@ export class GameSessionsService {
       throw new NotFoundException(`Session ${sessionId} not found`);
     }
 
-    return this.mapSessionDetail(session);
+    const turnTotal = turnTotalFromCount ?? session.turns.length;
+    return this.mapSessionDetail(session, turnTotal);
   }
 
   async createSession(dto: CreateSessionDto) {
@@ -212,7 +287,7 @@ export class GameSessionsService {
       });
     });
 
-    return this.mapSessionDetail(created);
+    return this.mapSessionDetail(created, created.turns.length);
   }
 
   async appendTurn(sessionId: string, dto: CreateTurnDto) {
@@ -299,7 +374,10 @@ export class GameSessionsService {
     return this.getSession(sessionId);
   }
 
-  async prepareGenerationContext(sessionId: string, userAction: { type: string; text: string }) {
+  async prepareGenerationContext(
+    sessionId: string,
+    userAction: { type: string; text: string; narrativeLength?: GenerateTurnDto['narrativeLength'] }
+  ) {
     if (!userAction.text) {
       throw new BadRequestException('userActionText is required');
     }
@@ -311,7 +389,8 @@ export class GameSessionsService {
         worldTemplate: true,
         turns: {
           orderBy: { turnNo: 'desc' },
-          take: 6
+          // 上下文截断策略：最多取最近 10 轮，避免 token 超限
+          take: 10
         }
       }
     });
@@ -331,10 +410,18 @@ export class GameSessionsService {
 
     const talentsList = this.toStringArray(character.talentsJson).join(', ') || '无';
 
+    const narrativeLength = userAction.narrativeLength ?? 'balanced';
+    const lengthInstruction =
+      narrativeLength === 'concise'
+        ? '回复保持简洁，每段叙事不超过3句话'
+        : narrativeLength === 'detailed'
+          ? '提供丰富的细节描写，包括环境、感官、人物表情等'
+          : '叙事要有细节描写，分 2-3 个自然段，控制在 250 字左右';
+
     const systemPrompt = `你是一个文字 RPG 游戏的叙述者。你正在为玩家续写他/她的冒险故事。
 
 【核心指令】
-1. **剧情推进**：基于玩家的最新行动，逻辑严密地描述结果。叙事要有细节描写，分 2-3 个自然段，控制在 250 字左右。
+1. **剧情推进**：基于玩家的最新行动，逻辑严密地描述结果。${lengthInstruction}
 2. **状态感知**：时刻注意属性变化。
 3. **随机性**：如果玩家的行为存在风险，请根据其对应的属性值判定成功或失败，并在 random_event 中体现。
 
@@ -348,8 +435,10 @@ export class GameSessionsService {
 <GAME_RULES>
 1. 【绝对忠诚设定】：故事的展开、判定必须 100% 依据 <CHARACTER_SHEET>。
 2. 【被动天赋生效】：如果玩家当前的危机恰好被其拥有的天赋克制，必须在剧情中主动提及该天赋。
-3. 【选项生成强制规则】：返回的 3 个 next_options 中，必须至少有 1 个选项是直接利用玩家当前拥有的某个天赋的，该选项必须以 "[天赋名称]" 作为前缀。
-4. 【严禁思考】：禁止输出思考过程（Think），必须直接返回纯净 JSON。
+3. 【选项生成强制规则】：返回的 next_options 必须至少有 2 个选项，且至少有 1 个选项是直接利用玩家当前拥有的某个天赋的，该选项必须以 "[天赋名称]" 作为前缀。
+4. 【数值变动规则】：score_changes 中每个属性变动值必须在 -3 到 +3 之间（含）。
+5. 【输出格式规则】：输出必须为合法 JSON，严禁任何解释性文字或思考过程，必须严格包含 story_text、next_options、score_changes 字段。
+6. 【严禁思考】：禁止输出思考过程（Think），必须直接返回纯净 JSON。
 </GAME_RULES>
 
 请严格按照以下 JSON 格式输出：
@@ -363,6 +452,18 @@ export class GameSessionsService {
     { "text": "选项文本", "impact": { "属性ID": 预计变动 } }
   ]
 }`;
+
+    // 终局收束引导：当剩余轮数 <= ENDING_COUNTDOWN 时注入
+    const currentRound = session.roundCount;
+    let endGuidance: string | null = null;
+    if (currentRound >= MAX_ROUND - ENDING_COUNTDOWN) {
+      const remaining = MAX_ROUND - currentRound;
+      if (remaining <= 0) {
+        endGuidance = '冒险已到达最终回合，请为旅程画上句号';
+      } else {
+        endGuidance = `冒险即将在 ${remaining} 轮后结束`;
+      }
+    }
 
     // Build history messages
     const historyMessages: Array<{ role: 'user' | 'assistant'; content: string }> = recentTurns.map((turn) => ({
@@ -382,7 +483,16 @@ export class GameSessionsService {
     const nextTurnNo = lastTurnNo + 1;
     const currentAttrs = this.toAttributes(session.currentAttributesJson);
 
-    return { session, messages, nextTurnNo, currentAttrs, userId: session.userId };
+    // 将终局收束指令追加到 system message 中
+    if (endGuidance) {
+      const endingInstruction = currentRound >= MAX_ROUND
+        ? `\n\n【重要】冒险已到达最终回合。请为角色的旅程画上史诗般的句号，将 is_dead_end 设为 true。`
+        : `\n\n【重要】${endGuidance}。请逐步收束故事线，为角色的冒险旅程铺垫结局。在最后一轮，将 is_dead_end 设为 true。`;
+      const sysMsg = messages.find((m) => m.role === 'system');
+      if (sysMsg) sysMsg.content += endingInstruction;
+    }
+
+    return { session, messages, nextTurnNo, currentAttrs, userId: session.userId, endGuidance };
   }
 
   async finalizeStreamTurn(params: {
@@ -392,8 +502,9 @@ export class GameSessionsService {
     currentAttrs: SessionAttributeDto[];
     nextTurnNo: number;
     userId: string;
+    endGuidance?: string | null;
   }) {
-    const { sessionId, dto, fullContent, currentAttrs, nextTurnNo, userId } = params;
+    const { sessionId, dto, fullContent, currentAttrs, nextTurnNo, userId, endGuidance } = params;
 
     const parsed = this.llmService.parseLlmResponse(fullContent);
     if (!parsed) {
@@ -403,10 +514,19 @@ export class GameSessionsService {
     const session = await this.prisma.gameSession.findUnique({ where: { id: sessionId } });
     const nextRoundCount = (session?.roundCount ?? 0) + 1;
 
-    const newAttrs = currentAttrs.map((attr) => ({
-      ...attr,
-      value: attr.value + (parsed.score_changes[attr.id] || 0)
-    }));
+    const clampedChanges = clampScoreChanges(parsed.score_changes);
+    const breakthroughFlags = parsed.breakthrough_flags || {};
+    const newAttrs = currentAttrs.map((attr: any) => {
+      const delta = clampedChanges[attr.id] ?? 0;
+      const raw = attr.value + delta;
+      const isBreakthrough = breakthroughFlags[attr.id];
+      const normalMax = 10;
+      const breakthroughMax = 15;
+      const value = (isBreakthrough && raw > normalMax)
+        ? Math.min(breakthroughMax, raw)
+        : Math.max(0, Math.min(normalMax, raw));
+      return { ...attr, value };
+    });
 
     const created = await this.prisma.$transaction(async (tx) => {
       const turn = await tx.gameTurn.create({
@@ -417,7 +537,7 @@ export class GameSessionsService {
           userActionText: dto.userActionText,
           storyText: parsed.story_text,
           randomEventJson: toNullableJson(parsed.random_event as object),
-          scoreChangesJson: toNullableJson(parsed.score_changes as object),
+          scoreChangesJson: toNullableJson(clampedChanges as object),
           breakthroughFlagsJson: toNullableJson(parsed.breakthrough_flags as object),
           optionsJson: parsed.next_options as unknown as object,
           attributesBeforeJson: toNullableJson(currentAttrs as unknown as object),
@@ -450,10 +570,11 @@ export class GameSessionsService {
       storyText: created.storyText,
       options: parsed.next_options,
       randomEvent: parsed.random_event,
-      scoreChanges: parsed.score_changes,
+      scoreChanges: clampedChanges,
       breakthroughFlags: parsed.breakthrough_flags,
       attributesBefore: currentAttrs,
       attributesAfter: newAttrs,
+      endGuidance: endGuidance ?? null,
       createdAt: created.createdAt
     };
   }
@@ -463,17 +584,23 @@ export class GameSessionsService {
       throw new BadRequestException('userActionText is required');
     }
 
-    const { session, messages, nextTurnNo } = await this.prepareGenerationContext(sessionId, {
+    const { session, messages, nextTurnNo, endGuidance } = await this.prepareGenerationContext(sessionId, {
       type: dto.userActionType,
-      text: dto.userActionText
+      text: dto.userActionText,
+      narrativeLength: dto.narrativeLength
     });
+
+    // Resolve model from session or fall back to env default
+    const model = session.llmModelName || undefined;
 
     // Call LLM
     const llmResult = await this.llmService.chatCompletion({
       messages,
+      model,
       temperature: 1.2,
       max_tokens: 2048,
-      sessionId
+      sessionId,
+      thinkEnabled: dto.thinkEnabled
     });
 
     // Parse response
@@ -482,13 +609,22 @@ export class GameSessionsService {
       throw new InternalServerErrorException('Failed to parse LLM response');
     }
 
-    // Compute new attributes
+    // Compute new attributes with clamping
     const currentAttrs = this.toAttributes(session.currentAttributesJson);
     const nextRoundCount = session.roundCount + 1;
-    const newAttrs = currentAttrs.map((attr) => ({
-      ...attr,
-      value: attr.value + (parsed.score_changes[attr.id] || 0)
-    }));
+    const clampedChanges = clampScoreChanges(parsed.score_changes);
+    const breakthroughFlags = parsed.breakthrough_flags || {};
+    const newAttrs = currentAttrs.map((attr: any) => {
+      const delta = clampedChanges[attr.id] ?? 0;
+      const raw = attr.value + delta;
+      const isBreakthrough = breakthroughFlags[attr.id];
+      const normalMax = 10;
+      const breakthroughMax = 15;
+      const value = (isBreakthrough && raw > normalMax)
+        ? Math.min(breakthroughMax, raw)
+        : Math.max(0, Math.min(normalMax, raw));
+      return { ...attr, value };
+    });
 
     // Create turn + update session in transaction
     const created = await this.prisma.$transaction(async (tx) => {
@@ -500,7 +636,7 @@ export class GameSessionsService {
           userActionText: dto.userActionText,
           storyText: parsed.story_text,
           randomEventJson: toNullableJson(parsed.random_event as object),
-          scoreChangesJson: toNullableJson(parsed.score_changes as object),
+          scoreChangesJson: toNullableJson(clampedChanges as object),
           breakthroughFlagsJson: toNullableJson(parsed.breakthrough_flags as object),
           optionsJson: parsed.next_options as unknown as object,
           attributesBeforeJson: toNullableJson(currentAttrs as unknown as object),
@@ -538,7 +674,7 @@ export class GameSessionsService {
       storyText: created.storyText,
       options: parsed.next_options,
       randomEvent: parsed.random_event,
-      scoreChanges: parsed.score_changes,
+      scoreChanges: clampedChanges,
       breakthroughFlags: parsed.breakthrough_flags,
       attributesBefore: currentAttrs,
       attributesAfter: newAttrs,
@@ -547,6 +683,7 @@ export class GameSessionsService {
         completionTokens: llmResult.completionTokens,
         latencyMs: llmResult.latencyMs
       },
+      endGuidance,
       createdAt: created.createdAt
     };
   }
@@ -610,55 +747,58 @@ export class GameSessionsService {
     return customTitle || WORLD_LABELS[dto.setup.worldType] || dto.setup.worldType;
   }
 
-  private mapSessionDetail(session: {
-    id: string;
-    status: SessionStatus;
-    roundCount: number;
-    currentAttributesJson: unknown;
-    pendingOptionsJson: unknown;
-    pendingEvent: string | null;
-    finalTitle: string | null;
-    finalComment: string | null;
-    llmProvider: string | null;
-    llmModelName: string | null;
-    startedAt: Date;
-    endedAt: Date | null;
-    updatedAt: Date;
-    character: {
+  private mapSessionDetail(
+    session: {
       id: string;
-      name: string;
-      className: string;
-      bio: string | null;
-      age: string | null;
-      gender: string | null;
-      personality: string | null;
-      origin: string | null;
-      attributesJson: unknown;
-      talentsJson: unknown;
-      worldSnapshotJson: unknown;
-    };
-    worldTemplate: {
-      id: string;
-      type: WorldTemplateType;
-      name: string;
-      theme: string;
-      configJson: unknown;
-    };
-    turns: Array<{
-      id: string;
-      turnNo: number;
-      userActionType: TurnActionType;
-      userActionText: string | null;
-      storyText: string;
-      optionsJson: unknown;
-      randomEventJson: unknown;
-      scoreChangesJson: unknown;
-      breakthroughFlagsJson: unknown;
-      attributesBeforeJson: unknown;
-      attributesAfterJson: unknown;
-      createdAt: Date;
-    }>;
-  }) {
+      status: SessionStatus;
+      roundCount: number;
+      currentAttributesJson: unknown;
+      pendingOptionsJson: unknown;
+      pendingEvent: string | null;
+      finalTitle: string | null;
+      finalComment: string | null;
+      llmProvider: string | null;
+      llmModelName: string | null;
+      startedAt: Date;
+      endedAt: Date | null;
+      updatedAt: Date;
+      character: {
+        id: string;
+        name: string;
+        className: string;
+        bio: string | null;
+        age: string | null;
+        gender: string | null;
+        personality: string | null;
+        origin: string | null;
+        attributesJson: unknown;
+        talentsJson: unknown;
+        worldSnapshotJson: unknown;
+      };
+      worldTemplate: {
+        id: string;
+        type: WorldTemplateType;
+        name: string;
+        theme: string;
+        configJson: unknown;
+      };
+      turns: Array<{
+        id: string;
+        turnNo: number;
+        userActionType: TurnActionType;
+        userActionText: string | null;
+        storyText: string;
+        optionsJson: unknown;
+        randomEventJson: unknown;
+        scoreChangesJson: unknown;
+        breakthroughFlagsJson: unknown;
+        attributesBeforeJson?: unknown;
+        attributesAfterJson: unknown;
+        createdAt: Date;
+      }>;
+    },
+    turnTotal: number
+  ) {
     return {
       sessionId: session.id,
       status: session.status,
@@ -673,6 +813,7 @@ export class GameSessionsService {
       startedAt: session.startedAt,
       endedAt: session.endedAt,
       updatedAt: session.updatedAt,
+      turnTotal,
       character: {
         id: session.character.id,
         name: session.character.name,
@@ -703,7 +844,7 @@ export class GameSessionsService {
         randomEvent: turn.randomEventJson,
         scoreChanges: turn.scoreChangesJson,
         breakthroughFlags: turn.breakthroughFlagsJson,
-        attributesBefore: this.toAttributes(turn.attributesBeforeJson),
+        attributesBefore: this.toAttributes(turn.attributesBeforeJson ?? []),
         attributesAfter: this.toAttributes(turn.attributesAfterJson),
         createdAt: turn.createdAt
       }))
@@ -725,4 +866,13 @@ export class GameSessionsService {
 
 function toNullableJson(value: object | null) {
   return value === null ? Prisma.JsonNull : (value as Prisma.InputJsonValue);
+}
+
+function clampScoreChanges(scoreChanges: Record<string, number>): Record<string, number> {
+  const clamped: Record<string, number> = {};
+  for (const [key, value] of Object.entries(scoreChanges)) {
+    if (typeof value !== 'number' || isNaN(value)) continue;
+    clamped[key] = Math.max(-3, Math.min(3, Math.round(value)));
+  }
+  return clamped;
 }

@@ -1,6 +1,7 @@
-import type { CustomWorldConfig, CustomWorldTalent, LLMResponsePayload, ChatMessage, GameSetup, DynamicAttribute, ModelConfig, TalentRarity, WorldType } from '../types';
+import type { CustomWorldConfig, CustomWorldTalent, LLMResponsePayload, ChatMessage, GameSetup, DynamicAttribute, EndingRoute, ModelConfig, TalentRarity, WorldType } from '../types';
 import { getWorldConfig, type TalentDef } from '../worldConfigs';
-import { TIMEOUT_CONFIG } from '../config';
+import { ENDING_CONFIGS } from './endingService';
+import { MAX_ROUND, ENDING_COUNTDOWN, TIMEOUT_CONFIG } from '../config';
 import { useGameStore } from '../store/useGameStore';
 
 interface ChatCompletionPayload {
@@ -18,6 +19,22 @@ function getRequestTimeout(modelConfig: ModelConfig, kind: 'opening' | 'turn' | 
 
 function normalizeRarity(rarity: unknown): TalentRarity {
   return rarity === 'rare' || rarity === 'epic' || rarity === 'legendary' ? rarity : 'common';
+}
+
+/**
+ * 截断对话历史，保留第一条（开场）+ 最近 maxMessages-1 条，
+ * 避免 token 超限。
+ */
+function truncateHistory(
+  history: Array<{ role: string; content: string }>,
+  maxMessages: number = 20  // 保留最近20条消息（约10轮对话）
+): Array<{ role: string; content: string }> {
+  if (history.length <= maxMessages) return history;
+  return [history[0], ...history.slice(-(maxMessages - 1))];
+}
+
+function tryParseJson(text: string): unknown {
+  try { return JSON.parse(text); } catch { return null; }
 }
 
 function applyDeepSeekThinking(body: Record<string, unknown>, modelConfig: ModelConfig) {
@@ -139,7 +156,7 @@ ${setup.backstory ? `- 角色背景：${setup.backstory}` : ''}
   }
 }
 
-function buildSystemPrompt(setup: GameSetup, talentDefs: TalentDef[], customWorldConfig: CustomWorldConfig | null, modelConfig: ModelConfig): string {
+function buildSystemPrompt(setup: GameSetup, talentDefs: TalentDef[], customWorldConfig: CustomWorldConfig | null, modelConfig: ModelConfig, roundCount?: number): string {
   const config = getWorldConfig(setup.worldType, customWorldConfig);
   const characterInfo = useGameStore.getState().characterInfo;
 
@@ -150,7 +167,7 @@ function buildSystemPrompt(setup: GameSetup, talentDefs: TalentDef[], customWorl
   const lengthRequirement = modelConfig.narrativeLength === 'concise' ? '控制在 150 字以内' :
     modelConfig.narrativeLength === 'detailed' ? '控制在 400 字以上' : '控制在 250 字左右';
 
-  return `你是一个文字 RPG 游戏的叙述者。你正在为玩家续写他/她的冒险故事。
+  let prompt = `你是一个文字 RPG 游戏的叙述者。你正在为玩家续写他/她的冒险故事。
 
 【核心指令】
 1. **剧情推进**：基于玩家的最新行动，逻辑严密地描述结果。故事必须具有${narrativeStyle}，${lengthRequirement}。
@@ -183,6 +200,18 @@ ${talentsText || '无'}
     { "text": "选项文本", "impact": { "属性ID": 预计变动 } }
   ]
 }`;
+
+  // 终局收束引导：当剩余轮数 <= ENDING_COUNTDOWN 时注入
+  if (roundCount !== undefined && roundCount >= MAX_ROUND - ENDING_COUNTDOWN) {
+    const remaining = MAX_ROUND - roundCount;
+    if (remaining <= 0) {
+      prompt += `\n\n【重要】冒险已到达最终回合。请为角色的旅程画上史诗般的句号，将 is_dead_end 设为 true。`;
+    } else {
+      prompt += `\n\n【重要】冒险即将在 ${remaining} 轮后结束。请逐步收束故事线，为角色的冒险旅程铺垫结局。在最后一轮，将 is_dead_end 设为 true。`;
+    }
+  }
+
+  return prompt;
 }
 
 function buildPrompt(
@@ -192,7 +221,8 @@ function buildPrompt(
   history: ChatMessage[],
   lastUserInput: string,
   modelConfig: ModelConfig,
-  customWorldConfig: CustomWorldConfig | null
+  customWorldConfig: CustomWorldConfig | null,
+  roundCount?: number
 ): string {
   const config = getWorldConfig(setup.worldType, customWorldConfig);
 
@@ -201,54 +231,77 @@ function buildPrompt(
     return `${def?.name || attr.id}=${attr.value}`;
   }).join('、');
 
-  const historyText = history.length > 0
-    ? `对话历史：\n${history.map(m => `${m.role === 'user' ? '玩家' : '叙述者'}：${m.content}`).join('\n')}`
+  const truncatedHistory = truncateHistory(history);
+  const historyText = truncatedHistory.length > 0
+    ? `对话历史：\n${truncatedHistory.map(m => `${m.role === 'user' ? '玩家' : '叙述者'}：${m.content}`).join('\n')}`
     : '尚无对话历史';
 
-  const systemPrompt = buildSystemPrompt(setup, talentDefs, customWorldConfig, modelConfig);
+  const systemPrompt = buildSystemPrompt(setup, talentDefs, customWorldConfig, modelConfig, roundCount);
 
   return `${systemPrompt}\n\n<当前状态>\n${attrsText}\n</当前状态>\n\n${historyText}\n\n玩家行动：${lastUserInput}`;
 }
 
 export function parseLLMResponse(text: string): LLMResponsePayload | null {
-  try {
-    let jsonStr = text.trim();
-    jsonStr = jsonStr.replace(/<think>[\s\S]*?<\/think>/gi, '');
-    jsonStr = jsonStr.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
+  let jsonStr = text.trim();
+  // 1. 剥离 think/thinking 标签
+  jsonStr = jsonStr.replace(/<think>[\s\S]*?<\/think>/gi, '');
+  jsonStr = jsonStr.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
 
-    const firstBrace = jsonStr.indexOf('{');
-    const lastBrace = jsonStr.lastIndexOf('}');
-    if (firstBrace === -1 || lastBrace === -1) return null;
-    jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+  // 2. 尝试直接 JSON.parse
+  let parsed: Record<string, unknown> | null = tryParseJson(jsonStr) as Record<string, unknown> | null;
 
-    const parsed = JSON.parse(jsonStr) as LLMResponsePayload & {
-      next_options: Array<string | { text?: string; impact?: Record<string, number> }>;
-    };
+  // 3. 尝试提取 markdown 代码块中的 JSON
+  if (!parsed) {
+    const jsonMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch) parsed = tryParseJson(jsonMatch[1].trim()) as Record<string, unknown> | null;
+  }
 
-    if (
-      typeof parsed.story_text !== 'string' ||
-      !parsed.random_event ||
-      typeof parsed.random_event.triggered !== 'boolean' ||
-      !parsed.score_changes ||
-      !Array.isArray(parsed.next_options) ||
-      parsed.next_options.length === 0
-    ) {
-      return null;
+  // 4. 尝试提取第一个 { 到最后一个 } 之间的内容
+  if (!parsed) {
+    const start = jsonStr.indexOf('{');
+    const end = jsonStr.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      parsed = tryParseJson(jsonStr.slice(start, end + 1)) as Record<string, unknown> | null;
     }
+  }
 
-    // 兼容处理
-    const nextOptions = parsed.next_options.map((opt) => ({
-      text: typeof opt === 'string' ? opt : (opt.text || ''),
-      impact: typeof opt === 'string' ? {} : (opt.impact || {})
-    }));
-
-    return {
-      ...parsed,
-      next_options: nextOptions.slice(0, 3)
-    };
-  } catch {
+  if (!parsed) {
+    console.error(`[LLM Parse] Failed to parse response. First 500 chars: ${jsonStr.slice(0, 500)}`);
     return null;
   }
+
+  // 5. 字段验证和降级填充
+  const storyText = (parsed.story_text || parsed.narrative || parsed.text || '（叙事生成异常，请重试）') as string;
+
+  let rawOptions = Array.isArray(parsed.next_options) ? parsed.next_options :
+                   Array.isArray(parsed.options) ? parsed.options : [];
+  // 兼容字符串选项
+  let nextOptions = rawOptions
+    .map((opt: unknown) => {
+      if (typeof opt === 'string') return { text: opt, impact: {} };
+      if (opt && typeof opt === 'object' && 'text' in opt) {
+        return { text: (opt as { text: string }).text, impact: (opt as { impact?: Record<string, number> }).impact || {} };
+      }
+      return null;
+    })
+    .filter((opt: { text: string; impact: Record<string, number> } | null): opt is { text: string; impact: Record<string, number> } => opt !== null && !!opt.text);
+
+  if (nextOptions.length === 0) {
+    nextOptions = [{ text: '继续探索', impact: {} }];
+  }
+
+  const scoreChanges = (parsed.score_changes || parsed.attribute_changes || {}) as Record<string, number>;
+  const randomEvent = (parsed.random_event || parsed.event || { triggered: false, event_desc: '' }) as { triggered: boolean; event_desc: string };
+  const breakthroughFlags = (parsed.breakthrough_flags || parsed.breakthroughs || {}) as Record<string, boolean>;
+
+  return {
+    story_text: storyText,
+    random_event: randomEvent,
+    score_changes: scoreChanges,
+    breakthrough_flags: breakthroughFlags,
+    is_dead_end: Boolean(parsed.is_dead_end),
+    next_options: nextOptions.slice(0, 3)
+  };
 }
 
 export async function sendToLLM(
@@ -258,16 +311,23 @@ export async function sendToLLM(
   history: ChatMessage[],
   userInput: string,
   modelConfig: ModelConfig,
-  customWorldConfig: CustomWorldConfig | null = null
+  customWorldConfig: CustomWorldConfig | null = null,
+  eventInjection?: string
 ): Promise<LLMResponsePayload | null> {
   const config = getWorldConfig(setup.worldType, customWorldConfig);
   const talentDefs = config.talents.filter(t => talentIds.includes(t.id));
 
-  const prompt = buildPrompt(setup, attributes, talentDefs, history, userInput, modelConfig, customWorldConfig);
+  const roundCount = useGameStore.getState().roundCount;
+  const prompt = buildPrompt(setup, attributes, talentDefs, history, userInput, modelConfig, customWorldConfig, roundCount);
+
+  const messages: Array<{ role: string; content: string }> = [{ role: 'user', content: prompt }];
+  if (eventInjection) {
+    messages.push({ role: 'system', content: `【突发事件】${eventInjection}` });
+  }
 
   const requestBody: Record<string, unknown> = {
     model: modelConfig.modelName,
-    messages: [{ role: 'user', content: prompt }],
+    messages,
     stream: false,
     temperature: 1.2,
   };
@@ -309,7 +369,8 @@ export async function generateEnding(
   talentIds: string[],
   _history: ChatMessage[],
   modelConfig: ModelConfig,
-  customWorldConfig: CustomWorldConfig | null = null
+  customWorldConfig: CustomWorldConfig | null = null,
+  endingRoute: EndingRoute = 'wanderer'
 ): Promise<{ title: string; comment: string } | null> {
   const config = getWorldConfig(setup.worldType, customWorldConfig);
   const talentDefs = config.talents.filter(t => talentIds.includes(t.id));
@@ -331,7 +392,9 @@ export async function generateEnding(
 
 最终属性：${attrsText}
 
-请撰写一段史诗般的后记（约 200 字）。请像一位历史记录者一样，用深沉的语调总结玩家的这段旅程，重点描述他/她的最终数值是如何彻底改变了这个世界。
+结局方向：${ENDING_CONFIGS[endingRoute].promptHint}
+
+请撰写一段史诗般的后记（约 200 字）。请像一位历史记录者一样，用深沉的语调总结玩家的这段旅程，重点描述他/她的最终数值是如何彻底改变了这个世界。称号和后记必须符合上述结局方向的风格。
 
 输出有效的JSON格式：
 { "title": "称号", "comment": "后记" }`;

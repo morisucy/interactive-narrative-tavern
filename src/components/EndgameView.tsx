@@ -3,18 +3,23 @@ import { useGameStore } from '../store/useGameStore';
 import { generateEnding } from '../services/llmService';
 import { useEffect, useState } from 'react';
 import { getWorldConfig } from '../worldConfigs';
+import { ENDING_CONFIGS, determineEndingRoute } from '../services/endingService';
+import type { EndingRoute } from '../types';
 
 export function EndgameView({ onRestart }: { onRestart?: () => void }) {
-  const { setup, attributes, talents, resetGame, finalTitle, finalComment, setFinalResult, modelConfig, customWorldConfig } = useGameStore();
+  const { setup, attributes, talents, resetGame, startNewCycle, ngPlus, finalTitle, finalComment, endingRoute, setFinalResult, modelConfig, customWorldConfig } = useGameStore();
   const [isGenerating, setIsGenerating] = useState(!finalTitle);
   const [title, setTitle] = useState(finalTitle);
   const [comment, setComment] = useState(finalComment);
+
+  const route: EndingRoute = endingRoute || determineEndingRoute(attributes);
+  const routeConfig = ENDING_CONFIGS[route];
 
   const config = getWorldConfig(setup.worldType, customWorldConfig);
 
   useEffect(() => {
     if (!finalTitle) {
-      generateEnding(setup, attributes, talents, [], modelConfig, customWorldConfig).then((result) => {
+      generateEnding(setup, attributes, talents, [], modelConfig, customWorldConfig, route).then((result) => {
         if (result) {
           setTitle(result.title);
           setComment(result.comment);
@@ -79,6 +84,13 @@ export function EndgameView({ onRestart }: { onRestart?: () => void }) {
 
           <h2 className="text-xl sm:text-2xl font-bold mb-2">冒险结束</h2>
 
+          <div className={`mb-3 ${routeConfig.color}`}>
+            <div className="text-2xl sm:text-3xl font-bold mb-1">
+              {routeConfig.icon} {routeConfig.title}之路
+            </div>
+            <p className="text-xs sm:text-sm opacity-80">{routeConfig.description}</p>
+          </div>
+
           {isGenerating ? (
               <p className="text-gray-400 animate-pulse text-sm">命运结算中...</p>
           ) : (
@@ -130,12 +142,27 @@ export function EndgameView({ onRestart }: { onRestart?: () => void }) {
             </div>
           </div>
 
+          {/* 周目信息 */}
+          {ngPlus.cycleCount > 0 && (
+            <div className="mb-3 text-amber-400 text-sm font-medium">
+              ✨ 第 {ngPlus.cycleCount} 周目完成
+            </div>
+          )}
+
+          <motion.button
+              whileTap={{ scale: 0.98 }}
+              onClick={() => { startNewCycle(); }}
+              className="w-full py-3 sm:py-4 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 font-medium text-sm sm:text-base hover:shadow-lg hover:shadow-amber-500/30 transition-all mb-2 text-black"
+          >
+            ✨ 开始新周目 (NG+)
+          </motion.button>
+
           <motion.button
               whileTap={{ scale: 0.98 }}
               onClick={handleRestart}
               className="w-full py-3 sm:py-4 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 font-medium text-sm sm:text-base hover:shadow-lg hover:shadow-purple-500/30 transition-all"
           >
-            重新开始冒险 →
+            🔄 完全重新开始
           </motion.button>
         </motion.div>
       </div>

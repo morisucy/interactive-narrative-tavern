@@ -90,7 +90,9 @@ export async function finalizePersistedSession(sessionId: string, input: Finaliz
 }
 
 export async function listPersistedSaves(userId: string) {
-  return apiRequest<{ items: PersistedSessionSummary[] }>(`/api/users/${userId}/saves`);
+  return apiRequest<{ items: PersistedSessionSummary[]; total: number; page: number; limit: number }>(
+    `/api/users/${userId}/saves`
+  );
 }
 
 export async function loadPersistedSession(sessionId: string) {

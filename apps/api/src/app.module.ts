@@ -1,5 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { RequestLoggerMiddleware } from './common';
@@ -10,13 +12,23 @@ import { LlmModule } from './llm/llm.module';
 import { OpsConsoleModule } from './ops-console/ops-console.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QuotaModule } from './quota/quota.module';
+import { RedisModule } from './redis/redis.module';
 import { TasksModule } from './tasks/tasks.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 import { WorldTemplatesModule } from './world-templates/world-templates.module';
 
 @Module({
-  imports: [ScheduleModule.forRoot(), PrismaModule, HealthModule, UsersModule, GameSessionsModule, OpsConsoleModule, DevUsersModule, AuthModule, TasksModule, LlmModule, QuotaModule, WorldTemplatesModule, UploadsModule, AuditModule]
+  imports: [ScheduleModule.forRoot(), ThrottlerModule.forRoot([{
+    ttl: 60000,
+    limit: 60
+  }]), PrismaModule, RedisModule, HealthModule, UsersModule, GameSessionsModule, OpsConsoleModule, DevUsersModule, AuthModule, TasksModule, LlmModule, QuotaModule, WorldTemplatesModule, UploadsModule, AuditModule],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ]
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

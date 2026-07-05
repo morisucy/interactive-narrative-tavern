@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Headers, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Headers, Logger, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AuthService } from '../auth/auth.service';
 import { extractBearerToken } from '../auth/bearer-token';
@@ -12,6 +13,8 @@ import { LlmService } from '../llm/llm.service';
 
 @Controller('/api/sessions')
 export class GameSessionsController {
+  private readonly logger = new Logger(GameSessionsController.name);
+
   constructor(
     private readonly gameSessionsService: GameSessionsService,
     private readonly authService: AuthService,
@@ -19,20 +22,36 @@ export class GameSessionsController {
   ) {}
 
   @Get('/user/:userId')
-  async listSessions(@Param('userId') userId: string, @Headers('authorization') authorization?: string) {
+  async listSessions(
+    @Param('userId') userId: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Headers('authorization') authorization?: string
+  ) {
     const { user } = await this.authService.authenticateAccessToken(extractBearerToken(authorization));
     if (user.id !== userId) {
       throw new ForbiddenException('You can only access your own sessions.');
     }
 
-    return this.gameSessionsService.listUserSessions(userId);
+    return this.gameSessionsService.listUserSessions(userId, {
+      page: page ? parseInt(page, 10) : undefined,
+      limit: limit ? parseInt(limit, 10) : undefined
+    });
   }
 
   @Get('/:sessionId')
-  async getSession(@Param('sessionId') sessionId: string, @Headers('authorization') authorization?: string) {
+  async getSession(
+    @Param('sessionId') sessionId: string,
+    @Query('turnPage') turnPage?: string,
+    @Query('turnLimit') turnLimit?: string,
+    @Headers('authorization') authorization?: string
+  ) {
     const { user } = await this.authService.authenticateAccessToken(extractBearerToken(authorization));
     await this.gameSessionsService.assertSessionOwnership(sessionId, user.id);
-    return this.gameSessionsService.getSession(sessionId);
+    return this.gameSessionsService.getSession(sessionId, {
+      turnPage: turnPage ? parseInt(turnPage, 10) : undefined,
+      turnLimit: turnLimit ? parseInt(turnLimit, 10) : undefined
+    });
   }
 
   @Post()
@@ -66,6 +85,7 @@ export class GameSessionsController {
     return this.gameSessionsService.finalizeSession(sessionId, body);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('/:sessionId/generate-turn')
   @UseGuards(QuotaGuard)
   async generateTurn(
@@ -78,6 +98,7 @@ export class GameSessionsController {
     return this.gameSessionsService.generateTurn(sessionId, body);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('/:sessionId/generate-turn-stream')
   @UseGuards(QuotaGuard)
   async generateTurnStream(
@@ -100,20 +121,26 @@ export class GameSessionsController {
       const { user } = await this.authService.authenticateAccessToken(extractBearerToken(authorization));
       await this.gameSessionsService.assertSessionOwnership(sessionId, user.id);
 
-      const { messages, nextTurnNo, currentAttrs, userId } =
+      const { messages, nextTurnNo, currentAttrs, userId, session: genSession, endGuidance } =
         await this.gameSessionsService.prepareGenerationContext(sessionId, {
           type: body.userActionType,
-          text: body.userActionText
+          text: body.userActionText,
+          narrativeLength: body.narrativeLength
         });
 
       let fullContent = '';
       let hasError = false;
 
+      // Resolve model from session
+      const model = (genSession as { llmModelName?: string | null }).llmModelName || undefined;
+
       const stream = this.llmService.streamChatCompletion({
         messages,
+        model,
         temperature: 1.2,
         max_tokens: 2048,
-        sessionId
+        sessionId,
+        thinkEnabled: body.thinkEnabled
       });
 
       for await (const event of stream) {
@@ -128,22 +155,29 @@ export class GameSessionsController {
         // 'done' is handled below
       }
 
-      if (!hasError && fullContent) {
+      const MIN_CONTENT_LENGTH = 50;
+
+      if (!hasError && fullContent && fullContent.length >= MIN_CONTENT_LENGTH) {
         const turnData = await this.gameSessionsService.finalizeStreamTurn({
           sessionId,
           dto: body,
           fullContent,
           currentAttrs,
           nextTurnNo,
-          userId
+          userId,
+          endGuidance
         });
 
         res.write(`data: ${JSON.stringify({ type: 'done', data: turnData })}\n\n`);
+      } else if (!hasError && fullContent && fullContent.length < MIN_CONTENT_LENGTH) {
+        this.logger.warn(`[Stream] Content too short (${fullContent.length} chars), discarding`);
+        res.write(`data: ${JSON.stringify({ type: 'error', data: { message: 'Generation incomplete, please retry' } })}\n\n`);
       } else if (!hasError) {
         res.write(`data: ${JSON.stringify({ type: 'error', data: { message: 'LLM returned empty content' } })}\n\n`);
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`[Stream] Unexpected error: ${message}`);
       res.write(`data: ${JSON.stringify({ type: 'error', data: { message } })}\n\n`);
     } finally {
       res.end();

@@ -1,6 +1,9 @@
 import 'dotenv/config';
 import 'reflect-metadata';
+import compression from 'compression';
 import { NestFactory } from '@nestjs/core';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { loadEnv } from './config/env';
 import { PrismaService } from './prisma/prisma.service';
@@ -15,6 +18,10 @@ async function bootstrap() {
     }
   });
 
+  app.use(helmet());
+  app.use(compression());
+
+  app.use(cookieParser());
   app.useGlobalFilters(new AllExceptionsFilter());
 
   const prisma = app.get(PrismaService);

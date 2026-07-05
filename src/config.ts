@@ -34,7 +34,7 @@ export const DEEPSEEK_CONFIG = {
   /** DeepSeek API 地址 */
   baseUrl: 'https://api.deepseek.com/v1',
   /** DeepSeek API Key（留空则需要用户在 UI 中填写） */
-  apiKey: 'sk-31cdcee49ed944528e3d64b56e6e2019',
+  apiKey: '',  // 由用户在设置界面输入
   /** 默认模型名称 */
   modelName: 'deepseek-v4-flash',
 };
@@ -71,6 +71,23 @@ export const DEFAULT_MODEL_CONFIGS: Record<ModelProvider, ModelConfig> = {
 // 默认启动时使用的 Provider
 // ============================================================
 export const DEFAULT_PROVIDER: ModelProvider = 'lmstudio';
+
+// ============================================================
+// 新游+（NG+）配置
+// ============================================================
+export const NG_PLUS = {
+  ATTR_BONUS_PER_CYCLE: 1,     // 每周目属性初始值 +1
+  MAX_BONUS: 3,                // 最大继承加成
+  TALENT_UNLOCK_CYCLE: 2,      // 第2周目解锁 epic/legendary 天赋
+};
+
+// ============================================================
+// 回合引导配置
+// ============================================================
+/** 建议最大回合数，超过后向 LLM 注入收束引导 */
+export const MAX_ROUND = 50;
+/** 倒计时引导起始（剩余 N 轮时开始注入收束指令） */
+export const ENDING_COUNTDOWN = 5;
 
 // ============================================================
 // 请求超时配置（毫秒）

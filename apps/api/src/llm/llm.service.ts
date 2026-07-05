@@ -1,7 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { LlmRequestStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { loadEnv } from '../config/env';
+import { LlmConcurrencyService } from './llm-concurrency.service';
+import { LlmCircuitBreakerService } from './llm-circuit-breaker.service';
 
 const REQUEST_TIMEOUT_MS = 120_000;
 
@@ -16,6 +18,9 @@ interface ChatCompletionParams {
   max_tokens?: number;
   sessionId: string;
   turnId?: string;
+  baseUrl?: string;
+  model?: string;
+  thinkEnabled?: boolean;
 }
 
 interface ChatCompletionResult {
@@ -36,19 +41,36 @@ export class LlmService {
   private readonly logger = new Logger(LlmService.name);
   private readonly env = loadEnv();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly concurrency: LlmConcurrencyService,
+    private readonly circuitBreaker: LlmCircuitBreakerService
+  ) {}
 
   async chatCompletion(params: ChatCompletionParams): Promise<ChatCompletionResult> {
-    const { messages, temperature = 1.0, max_tokens = 2048, sessionId, turnId } = params;
-    const url = `${this.env.llmBaseUrl}/chat/completions`;
+    if (this.circuitBreaker.isOpen()) {
+      throw new ServiceUnavailableException('LLM service temporarily unavailable');
+    }
+    if (!this.concurrency.acquire()) {
+      throw new ServiceUnavailableException('LLM service at capacity');
+    }
 
-    const body = {
-      model: this.env.llmModel,
+    const { messages, temperature = 1.0, max_tokens = 2048, sessionId, turnId, baseUrl, model, thinkEnabled } = params;
+    const safeMaxTokens = Math.min(max_tokens || 2048, 4096);
+    const effectiveModel = model || this.env.llmModel;
+    const url = `${baseUrl || this.env.llmBaseUrl}/chat/completions`;
+
+    const body: Record<string, unknown> = {
+      model: effectiveModel,
       messages,
       stream: false,
       temperature,
-      max_tokens
+      max_tokens: safeMaxTokens
     };
+
+    if (thinkEnabled) {
+      body.thinking = { type: 'enabled', budget_tokens: 4096 };
+    }
 
     const startTime = Date.now();
     let status: LlmRequestStatus = 'SUCCESS';
@@ -98,6 +120,8 @@ export class LlmService {
         errorMessage = error.message || String(err);
       }
       this.logger.error(`[LLM] chatCompletion failed: ${errorMessage}`);
+    } finally {
+      this.concurrency.release();
     }
 
     const latencyMs = Date.now() - startTime;
@@ -108,8 +132,8 @@ export class LlmService {
         data: {
           sessionId,
           turnId: turnId || null,
-          provider: this.env.llmModel,
-          modelName: this.env.llmModel,
+          provider: effectiveModel,
+          modelName: effectiveModel,
           requestPayloadJson: body as unknown as object,
           responsePayloadJson: content ? ({ content } as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
           promptTokens,
@@ -124,23 +148,40 @@ export class LlmService {
     }
 
     if (status !== 'SUCCESS') {
+      this.circuitBreaker.recordFailure();
       throw new Error(`LLM request failed [${status}]: ${errorMessage}`);
     }
 
+    this.circuitBreaker.recordSuccess();
     return { content, promptTokens, completionTokens, latencyMs };
   }
 
   async *streamChatCompletion(params: ChatCompletionParams): AsyncGenerator<{ type: 'chunk' | 'done' | 'error'; data: string }> {
-    const { messages, temperature = 1.0, max_tokens = 2048, sessionId, turnId } = params;
-    const url = `${this.env.llmBaseUrl}/chat/completions`;
+    if (this.circuitBreaker.isOpen()) {
+      yield { type: 'error', data: 'LLM service temporarily unavailable' };
+      return;
+    }
+    if (!this.concurrency.acquire()) {
+      yield { type: 'error', data: 'LLM service at capacity' };
+      return;
+    }
 
-    const body = {
-      model: this.env.llmModel,
+    const { messages, temperature = 1.0, max_tokens = 2048, sessionId, turnId, baseUrl, model, thinkEnabled } = params;
+    const safeMaxTokens = Math.min(max_tokens || 2048, 4096);
+    const effectiveModel = model || this.env.llmModel;
+    const url = `${baseUrl || this.env.llmBaseUrl}/chat/completions`;
+
+    const body: Record<string, unknown> = {
+      model: effectiveModel,
       messages,
       stream: true,
       temperature,
-      max_tokens
+      max_tokens: safeMaxTokens
     };
+
+    if (thinkEnabled) {
+      body.thinking = { type: 'enabled', budget_tokens: 4096 };
+    }
 
     const startTime = Date.now();
     let status: LlmRequestStatus = 'SUCCESS';
@@ -231,6 +272,14 @@ export class LlmService {
       }
       this.logger.error(`[LLM] streamChatCompletion failed: ${errorMessage}`);
       yield { type: 'error', data: errorMessage };
+    } finally {
+      this.concurrency.release();
+    }
+
+    if (status === 'SUCCESS') {
+      this.circuitBreaker.recordSuccess();
+    } else {
+      this.circuitBreaker.recordFailure();
     }
 
     const latencyMs = Date.now() - startTime;
@@ -241,8 +290,8 @@ export class LlmService {
         data: {
           sessionId,
           turnId: turnId || null,
-          provider: this.env.llmModel,
-          modelName: this.env.llmModel,
+          provider: effectiveModel,
+          modelName: effectiveModel,
           requestPayloadJson: body as unknown as object,
           responsePayloadJson: fullContent ? ({ content: fullContent } as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
           promptTokens,
@@ -259,7 +308,7 @@ export class LlmService {
 
   /**
    * Parse LLM response text into structured JSON.
-   * Tries direct parse, then markdown code block extraction.
+   * 多层回退策略：直接解析 → markdown 代码块提取 → 花括号边界提取 → 字段降级填充。
    */
   parseLlmResponse(text: string): {
     story_text: string;
@@ -268,54 +317,75 @@ export class LlmService {
     random_event: { triggered: boolean; event_desc: string };
     breakthrough_flags: Record<string, boolean>;
   } | null {
-    try {
-      let jsonStr = text.trim();
-      // Strip think/thinking tags
-      jsonStr = jsonStr.replace(/<think>[\s\S]*?<\/think>/gi, '');
-      jsonStr = jsonStr.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
+    let jsonStr = text.trim();
+    // 1. 剥离 think/thinking 标签
+    jsonStr = jsonStr.replace(/<think>[\s\S]*?<\/think>/gi, '');
+    jsonStr = jsonStr.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
 
-      // Try to extract from markdown code block
+    // 2. 尝试直接 JSON.parse
+    let parsed: Record<string, unknown> | null = this.tryParseJson(jsonStr);
+
+    // 3. 尝试提取 markdown 代码块中的 JSON
+    if (!parsed) {
       const codeBlockMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
       if (codeBlockMatch) {
-        jsonStr = codeBlockMatch[1].trim();
+        parsed = this.tryParseJson(codeBlockMatch[1].trim());
       }
+    }
 
-      // Extract JSON object boundaries
-      const firstBrace = jsonStr.indexOf('{');
-      const lastBrace = jsonStr.lastIndexOf('}');
-      if (firstBrace === -1 || lastBrace === -1) return null;
-      jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
-
-      const parsed = JSON.parse(jsonStr);
-
-      if (
-        typeof parsed.story_text !== 'string' ||
-        !parsed.random_event ||
-        typeof parsed.random_event.triggered !== 'boolean' ||
-        !parsed.score_changes ||
-        !Array.isArray(parsed.next_options) ||
-        parsed.next_options.length === 0
-      ) {
-        return null;
+    // 4. 尝试提取第一个 { 到最后一个 } 之间的内容
+    if (!parsed) {
+      const start = jsonStr.indexOf('{');
+      const end = jsonStr.lastIndexOf('}');
+      if (start !== -1 && end > start) {
+        parsed = this.tryParseJson(jsonStr.slice(start, end + 1));
       }
+    }
 
-      const nextOptions = parsed.next_options.map(
-        (opt: string | { text?: string; impact?: Record<string, number> }) => ({
-          text: typeof opt === 'string' ? opt : (opt.text || ''),
-          impact: typeof opt === 'string' ? {} : (opt.impact || {})
-        })
-      );
-
-      return {
-        story_text: parsed.story_text,
-        next_options: nextOptions.slice(0, 3),
-        score_changes: parsed.score_changes || {},
-        random_event: parsed.random_event,
-        breakthrough_flags: parsed.breakthrough_flags || {}
-      };
-    } catch {
-      this.logger.warn('[LLM] parseLlmResponse failed — raw:', text.slice(0, 500));
+    if (!parsed) {
+      this.logger.error(`[LLM Parse] Failed to parse response. First 500 chars: ${jsonStr.slice(0, 500)}`);
       return null;
     }
+
+    // 5. 字段验证和降级填充
+    const storyText = (parsed.story_text || parsed.narrative || parsed.text || '（叙事生成异常，请重试）') as string;
+
+    const rawOptions = Array.isArray(parsed.next_options) ? parsed.next_options :
+                       Array.isArray(parsed.options) ? parsed.options : [];
+    let nextOptions = rawOptions
+      .map((opt: unknown) => {
+        if (typeof opt === 'string') return { text: opt, impact: {} };
+        if (opt && typeof opt === 'object' && 'text' in opt) {
+          return {
+            text: (opt as { text: string }).text,
+            impact: (opt as { impact?: Record<string, number> }).impact || {}
+          };
+        }
+        return null;
+      })
+      .filter(
+        (opt: { text: string; impact: Record<string, number> } | null): opt is { text: string; impact: Record<string, number> } =>
+          opt !== null && !!opt.text
+      );
+
+    if (nextOptions.length === 0) {
+      nextOptions = [{ text: '继续探索', impact: {} }];
+    }
+
+    const scoreChanges = (parsed.score_changes || parsed.attribute_changes || {}) as Record<string, number>;
+    const randomEvent = (parsed.random_event || parsed.event || { triggered: false, event_desc: '' }) as { triggered: boolean; event_desc: string };
+    const breakthroughFlags = (parsed.breakthrough_flags || parsed.breakthroughs || {}) as Record<string, boolean>;
+
+    return {
+      story_text: storyText,
+      next_options: nextOptions.slice(0, 3),
+      score_changes: scoreChanges,
+      random_event: randomEvent,
+      breakthrough_flags: breakthroughFlags
+    };
+  }
+
+  private tryParseJson(text: string): Record<string, unknown> | null {
+    try { return JSON.parse(text); } catch { return null; }
   }
 }

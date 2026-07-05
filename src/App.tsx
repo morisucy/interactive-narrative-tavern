@@ -40,6 +40,7 @@ function App() {
     setCustomWorldConfig,
     customWorldConfig,
     setPendingOptions,
+    endGame,
     refreshAdventureHistory,
     initializeAuth,
     isAuthReady,
@@ -229,6 +230,8 @@ function App() {
   };
 
   const handleEndGame = () => {
+    // 先由 store 判定结局路线并进入终局状态
+    endGame();
     // Bug 3 修复：只用 setupPhase 控制视图，不再设置 store phase
     setSetupPhase('endgame');
   };

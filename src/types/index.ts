@@ -19,6 +19,7 @@ export interface ChatMessage {
 export interface DynamicAttribute {
   id: string;
   value: number;
+  isBreakthrough?: boolean;
 }
 
 export type TalentRarity = 'common' | 'rare' | 'epic' | 'legendary';
@@ -67,7 +68,48 @@ export interface LLMResponsePayload {
   }>;
 }
 
+export interface NgPlusState {
+  cycleCount: number;           // 当前周目数（0=首周目）
+  inheritedBonuses: Record<string, number>;  // 属性ID → 继承加成值
+  unlockedTalentIds: string[];  // 解锁的高级天赋
+}
+
+export type EventTrigger = 'round_start' | 'low_attr' | 'high_attr' | 'random';
+export type EventSeverity = 'minor' | 'moderate' | 'major' | 'catastrophic';
+
+export interface GameEvent {
+  id: string;
+  name: string;
+  description: string;
+  trigger: EventTrigger;
+  severity: EventSeverity;
+  probability: number;        // 0-1 触发概率
+  conditions?: {
+    minRound?: number;
+    maxRound?: number;
+    attrBelow?: { id: string; threshold: number };
+    attrAbove?: { id: string; threshold: number };
+  };
+  effects: {
+    attrChanges?: Record<string, number>;
+    promptInjection?: string;
+    chainEventId?: string;
+  };
+  cooldownRounds?: number;
+}
+
 export type GamePhase = 'setup' | 'playing' | 'endgame';
+
+export type EndingRoute = 'hero' | 'shadow' | 'sage' | 'wanderer' | 'destroyer';
+
+export interface EndingConfig {
+  route: EndingRoute;
+  title: string;
+  color: string;
+  icon: string;
+  promptHint: string;
+  description: string;
+}
 
 export interface GameSetup {
   playerName: string;
@@ -103,6 +145,7 @@ export interface AdventureRecord {
   history: ChatMessage[];
   finalTitle?: string;
   finalComment?: string;
+  endingRoute?: EndingRoute;
   roundCount: number;
   isFinished: boolean;
   customWorldConfig?: CustomWorldConfig | null;
@@ -164,7 +207,6 @@ export interface AuthSessionPayload {
 
 export interface AuthResponse {
   accessToken: string;
-  refreshToken: string;
   session: AuthSessionPayload;
   user: PersistedUser;
   capabilities: UserCapabilities;
@@ -251,4 +293,5 @@ export interface PersistedSessionDetail {
     config?: Record<string, unknown> | null;
   };
   turns: PersistedSessionTurn[];
+  turnTotal?: number;
 }

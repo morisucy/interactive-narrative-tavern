@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
 import { sendToLLM } from '../services/llmService';
 import { getWorldConfig, hexToRgbStr } from '../worldConfigs';
-import type { LLMResponsePayload } from '../types';
+import type { LLMResponsePayload, GameEvent } from '../types';
+import { EventEngine } from '../services/eventSystem';
 
 interface GameplayViewProps {
   onEndGame: () => void;
@@ -90,9 +91,14 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     pendingEvent,
     setPendingEvent,
     characterInfo,
+    activeEvent,
+    setActiveEvent,
+    addEventToHistory,
+    setAttributes,
   } = useGameStore();
 
   const config = getWorldConfig(setup.worldType, customWorldConfig);
+  const engineRef = useRef(new EventEngine((config as { events?: GameEvent[] }).events || []));
 
   const toChatOptions = (nextOptions: LLMResponsePayload['next_options']) =>
       nextOptions.map((opt, idx) => ({
@@ -214,17 +220,34 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     addHistory({ role: 'user', content: option.text });
     setOptions([]);
     setCurrentEvent('');
+    setActiveEvent(null);
     setLoading(true);
+
+    // 独立随机事件引擎评估
+    const eventRound = useGameStore.getState().roundCount;
+    engineRef.current.setCurrentRound(eventRound);
+    const triggeredEvent = engineRef.current.evaluateEvents(eventRound, attributes);
+    let eventInjection: string | undefined;
+    let currentAttrs = attributes;
+    if (triggeredEvent) {
+      setActiveEvent(triggeredEvent);
+      addEventToHistory(triggeredEvent, eventRound);
+      currentAttrs = engineRef.current.applyEvent(triggeredEvent, attributes);
+      setAttributes(currentAttrs);
+      eventInjection = triggeredEvent.effects.promptInjection;
+      setTimeout(() => setActiveEvent(null), 3000);
+    }
 
     try {
       const result = await sendToLLM(
           setup,
-          attributes,
+          currentAttrs,
           talents,
           history.concat({ role: 'user', content: option.text }),
           `玩家选择了：${option.text}`,
           modelConfig,
-          customWorldConfig
+          customWorldConfig,
+          eventInjection
       );
 
       if (useGameStore.getState().sessionId !== currentSessionId) return;
@@ -258,17 +281,34 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     addHistory({ role: 'user', content: input });
     setOptions([]);
     setCurrentEvent('');
+    setActiveEvent(null);
     setLoading(true);
+
+    // 独立随机事件引擎评估
+    const eventRound = useGameStore.getState().roundCount;
+    engineRef.current.setCurrentRound(eventRound);
+    const triggeredEvent = engineRef.current.evaluateEvents(eventRound, attributes);
+    let eventInjection: string | undefined;
+    let currentAttrs = attributes;
+    if (triggeredEvent) {
+      setActiveEvent(triggeredEvent);
+      addEventToHistory(triggeredEvent, eventRound);
+      currentAttrs = engineRef.current.applyEvent(triggeredEvent, attributes);
+      setAttributes(currentAttrs);
+      eventInjection = triggeredEvent.effects.promptInjection;
+      setTimeout(() => setActiveEvent(null), 3000);
+    }
 
     try {
       const result = await sendToLLM(
           setup,
-          attributes,
+          currentAttrs,
           talents,
           history.concat({ role: 'user', content: input }),
           input,
           modelConfig,
-          customWorldConfig
+          customWorldConfig,
+          eventInjection
       );
 
       if (useGameStore.getState().sessionId !== currentSessionId) return;
@@ -307,6 +347,34 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
               style={{ background: `radial-gradient(circle at center, rgba(${hexToRgbStr(config.color)}, 0.16) 0%, transparent 72%)` }}
           />
         </div>
+
+        {/* 独立随机事件卡片 */}
+        <AnimatePresence>
+          {activeEvent && (
+            <motion.div
+                initial={{ opacity: 0, y: -20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -20 }}
+                className={`fixed inset-x-4 top-20 mx-auto max-w-md p-4 rounded-xl border backdrop-blur-md z-50
+                  ${activeEvent.severity === 'catastrophic' ? 'bg-red-900/80 border-red-500' :
+                    activeEvent.severity === 'major' ? 'bg-orange-900/80 border-orange-500' :
+                    activeEvent.severity === 'moderate' ? 'bg-yellow-900/80 border-yellow-500' :
+                    'bg-slate-800/80 border-slate-500'}`}
+            >
+              <div className="font-bold text-lg">{activeEvent.name}</div>
+              <div className="text-sm opacity-80 mt-1">{activeEvent.description}</div>
+              {activeEvent.effects.attrChanges && (
+                <div className="mt-2 text-xs flex gap-3">
+                  {Object.entries(activeEvent.effects.attrChanges).map(([id, delta]) => (
+                    <span key={id} className={delta > 0 ? 'text-green-400' : 'text-red-400'}>
+                      {id}: {delta > 0 ? '+' : ''}{delta}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* 顶部状态仪表盘 - 悬浮玻璃设计 */}
         <div className="z-20 px-3 py-4 sm:px-6 pointer-events-none">

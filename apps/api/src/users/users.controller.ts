@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UploadedFile,
   UseInterceptors
 } from '@nestjs/common';
@@ -83,12 +84,20 @@ export class UsersController {
   }
 
   @Get('/:userId/saves')
-  async listSaves(@Param('userId') userId: string, @Headers('authorization') authorization?: string) {
+  async listSaves(
+    @Param('userId') userId: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Headers('authorization') authorization?: string
+  ) {
     const { user } = await this.authService.authenticateAccessToken(extractBearerToken(authorization));
     if (user.id !== userId) {
       throw new ForbiddenException('You can only view your own saves.');
     }
 
-    return this.gameSessionsService.listUserSessions(userId);
+    return this.gameSessionsService.listUserSessions(userId, {
+      page: page ? parseInt(page, 10) : undefined,
+      limit: limit ? parseInt(limit, 10) : undefined
+    });
   }
 }

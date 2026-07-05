@@ -25,17 +25,21 @@ import type {
   CharacterInfo,
   CustomWorldConfig,
   DynamicAttribute,
+  EndingRoute,
+  GameEvent,
   GamePhase,
   GameSetup,
   LLMResponsePayload,
   ModelConfig,
   ModelProvider,
+  NgPlusState,
   PersistedUser,
   UserCapabilities,
   WorldType
 } from '../types';
-import { DEFAULT_MODEL_CONFIGS, DEFAULT_PROVIDER } from '../config';
+import { DEFAULT_MODEL_CONFIGS, DEFAULT_PROVIDER, NG_PLUS } from '../config';
 import { getWorldConfig } from '../worldConfigs';
+import { determineEndingRoute } from '../services/endingService';
 
 interface GameState {
   phase: GamePhase;
@@ -48,6 +52,7 @@ interface GameState {
   isLoading: boolean;
   finalTitle: string;
   finalComment: string;
+  endingRoute: EndingRoute | null;
   modelConfig: ModelConfig;
   showModelPanel: boolean;
   customWorldConfig: CustomWorldConfig | null;
@@ -64,6 +69,9 @@ interface GameState {
   persistedSessionId: string | null;
   persistedTurnCount: number;
   syncStatus: 'synced' | 'syncing' | 'error' | 'offline';
+  ngPlus: NgPlusState;
+  activeEvent: GameEvent | null;
+  eventHistory: Array<{ event: GameEvent; round: number }>;
 
   setPhase: (phase: GamePhase) => void;
   setSetup: (setup: Partial<GameSetup>) => void;
@@ -81,9 +89,12 @@ interface GameState {
   clearHistory: () => void;
   setLoading: (loading: boolean) => void;
   setFinalResult: (title: string, comment: string) => void;
+  setEndingRoute: (route: EndingRoute | null) => void;
+  endGame: () => void;
   setModelConfig: (config: Partial<ModelConfig>) => void;
   setShowModelPanel: (show: boolean) => void;
   resetGame: () => void;
+  startNewCycle: () => void;
   saveCurrentToHistory: () => Promise<void>;
   loadFromHistory: (record: AdventureRecord) => Promise<void>;
   deleteHistory: (id: string) => Promise<void>;
@@ -94,6 +105,9 @@ interface GameState {
   logout: () => Promise<void>;
   hasFeature: (featureCode: string) => boolean;
   getDefaultModelConfig: (provider: ModelProvider) => ModelConfig;
+  setActiveEvent: (event: GameEvent | null) => void;
+  addEventToHistory: (event: GameEvent, round: number) => void;
+  clearEventState: () => void;
 }
 
 export const useGameStore = create<GameState>()(
@@ -113,6 +127,7 @@ export const useGameStore = create<GameState>()(
       isLoading: false,
       finalTitle: '',
       finalComment: '',
+      endingRoute: null,
       modelConfig: { ...DEFAULT_MODEL_CONFIGS[DEFAULT_PROVIDER] },
       showModelPanel: false,
       customWorldConfig: null,
@@ -129,6 +144,9 @@ export const useGameStore = create<GameState>()(
       persistedSessionId: null,
       persistedTurnCount: 0,
       syncStatus: 'synced',
+      ngPlus: { cycleCount: 0, inheritedBonuses: {}, unlockedTalentIds: [] },
+      activeEvent: null,
+      eventHistory: [],
 
       setPhase: (phase) => set({ phase }),
 
@@ -153,10 +171,12 @@ export const useGameStore = create<GameState>()(
       initAttributesForWorld: (worldType) => {
         const state = get();
         const config = getWorldConfig(worldType, state.customWorldConfig);
-        const initialAttrs: DynamicAttribute[] = config.attributes.map((attr) => ({
-          id: attr.id,
-          value: 3
-        }));
+        const bonuses = state.ngPlus.inheritedBonuses;
+        const initialAttrs: DynamicAttribute[] = config.attributes.map((attr) => {
+          const bonus = bonuses[attr.id] || 0;
+          const value = Math.min(3 + bonus, attr.max);
+          return { id: attr.id, value, isBreakthrough: false };
+        });
         set({ attributes: initialAttrs });
       },
 
@@ -182,12 +202,12 @@ export const useGameStore = create<GameState>()(
             }
 
             const newValue = attr.value + change;
-            const isBreakthrough = breakthroughFlags[attr.id];
+            const isBreakthroughFlag = breakthroughFlags[attr.id];
             const normalMax = 10;
             const breakthroughMax = 15;
 
-            if (isBreakthrough && newValue > normalMax) {
-              return { ...attr, value: Math.min(breakthroughMax, newValue) };
+            if (isBreakthroughFlag && newValue > normalMax) {
+              return { ...attr, value: Math.min(breakthroughMax, newValue), isBreakthrough: true };
             }
 
             return { ...attr, value: Math.max(0, Math.min(normalMax, newValue)) };
@@ -208,8 +228,11 @@ export const useGameStore = create<GameState>()(
           persistedTurnCount: 0,
           finalTitle: '',
           finalComment: '',
+          endingRoute: null,
           pendingOptions: [],
           pendingEvent: '',
+          activeEvent: null,
+          eventHistory: [],
           syncStatus: 'synced'
         }),
 
@@ -217,6 +240,14 @@ export const useGameStore = create<GameState>()(
 
       setFinalResult: (title, comment) =>
         set({ finalTitle: title, finalComment: comment }),
+
+      setEndingRoute: (route) => set({ endingRoute: route }),
+
+      endGame: () =>
+        set((state) => ({
+          endingRoute: determineEndingRoute(state.attributes),
+          phase: 'endgame'
+        })),
 
       setModelConfig: (config) =>
         set((state) => ({
@@ -241,6 +272,7 @@ export const useGameStore = create<GameState>()(
           isLoading: false,
           finalTitle: '',
           finalComment: '',
+          endingRoute: null,
           showModelPanel: false,
           customWorldConfig: null,
           sessionId: Date.now(),
@@ -249,6 +281,9 @@ export const useGameStore = create<GameState>()(
           persistedSessionId: null,
           persistedTurnCount: 0,
           syncStatus: 'synced',
+          ngPlus: { cycleCount: 0, inheritedBonuses: {}, unlockedTalentIds: [] },
+          activeEvent: null,
+          eventHistory: [],
           currentUserId: state.currentUserId,
           currentUser: state.currentUser,
           capabilities: state.capabilities,
@@ -257,6 +292,55 @@ export const useGameStore = create<GameState>()(
           authError: state.authError,
           adventureHistory: state.adventureHistory
         })),
+
+      startNewCycle: () =>
+        set((state) => {
+          const newCycleCount = state.ngPlus.cycleCount + 1;
+          const newBonuses = calculateInheritedBonuses(
+            state.attributes,
+            state.ngPlus.inheritedBonuses,
+            NG_PLUS.MAX_BONUS
+          );
+          return {
+            phase: 'setup',
+            setup: {
+              playerName: '',
+              backstory: '',
+              worldType: 'fantasy',
+            },
+            characterInfo: null,
+            attributes: [],
+            talents: [],
+            history: [],
+            roundCount: 0,
+            isLoading: false,
+            finalTitle: '',
+            finalComment: '',
+            endingRoute: null,
+            showModelPanel: false,
+            customWorldConfig: null,
+            sessionId: Date.now(),
+            pendingOptions: [],
+            pendingEvent: '',
+            persistedSessionId: null,
+            persistedTurnCount: 0,
+            syncStatus: 'synced',
+            ngPlus: {
+              cycleCount: newCycleCount,
+              inheritedBonuses: newBonuses,
+              unlockedTalentIds: state.ngPlus.unlockedTalentIds,
+            },
+            activeEvent: null,
+            eventHistory: [],
+            currentUserId: state.currentUserId,
+            currentUser: state.currentUser,
+            capabilities: state.capabilities,
+            authSession: state.authSession,
+            isAuthReady: state.isAuthReady,
+            authError: state.authError,
+            adventureHistory: state.adventureHistory
+          };
+        }),
 
       saveCurrentToHistory: async () => {
         const state = get();
@@ -294,6 +378,7 @@ export const useGameStore = create<GameState>()(
               return;
             }
             const persistedRecord = mapPersistedDetailToAdventureRecord(detail);
+            persistedRecord.endingRoute = state.endingRoute || undefined;
             set((current) => ({
               currentUserId: userId,
               persistedSessionId: detail.sessionId,
@@ -317,6 +402,7 @@ export const useGameStore = create<GameState>()(
               return;
             }
             const persistedRecord = mapPersistedDetailToAdventureRecord(detail);
+            persistedRecord.endingRoute = state.endingRoute || undefined;
             set((current) => ({
               persistedTurnCount: detail.turns.length,
               adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord),
@@ -386,6 +472,7 @@ export const useGameStore = create<GameState>()(
           roundCount: nextRecord.roundCount,
           finalTitle: nextRecord.finalTitle || '',
           finalComment: nextRecord.finalComment || '',
+          endingRoute: nextRecord.endingRoute || null,
           customWorldConfig: nextRecord.customWorldConfig || null,
           pendingOptions: nextRecord.pendingOptions || [],
           pendingEvent: nextRecord.pendingEvent || '',
@@ -431,8 +518,8 @@ export const useGameStore = create<GameState>()(
       },
 
       initializeAuth: async () => {
-        const { accessToken, refreshToken } = readStoredAuthTokens();
-        if (!accessToken && !refreshToken) {
+        const { accessToken } = readStoredAuthTokens();
+        if (!accessToken) {
           set({
             currentUserId: null,
             currentUser: null,
@@ -555,18 +642,30 @@ export const useGameStore = create<GameState>()(
           isLoading: false,
           finalTitle: '',
           finalComment: '',
+          endingRoute: null,
           showModelPanel: false,
           customWorldConfig: null,
           sessionId: Date.now(),
           pendingOptions: [],
           pendingEvent: '',
+          activeEvent: null,
+          eventHistory: [],
           modelConfig: state.modelConfig
         }));
       },
 
       hasFeature: (featureCode) => Boolean(get().capabilities?.featureFlags?.[featureCode]),
 
-      getDefaultModelConfig: (provider: ModelProvider) => DEFAULT_MODEL_CONFIGS[provider]
+      getDefaultModelConfig: (provider: ModelProvider) => DEFAULT_MODEL_CONFIGS[provider],
+
+      setActiveEvent: (event) => set({ activeEvent: event }),
+
+      addEventToHistory: (event, round) =>
+        set((state) => ({
+          eventHistory: [...state.eventHistory, { event, round }]
+        })),
+
+      clearEventState: () => set({ activeEvent: null, eventHistory: [] })
     }),
     {
       name: 'tavern-game-storage',
@@ -576,6 +675,7 @@ export const useGameStore = create<GameState>()(
         persistedSessionId: state.persistedSessionId,
         persistedTurnCount: state.persistedTurnCount,
         modelConfig: state.modelConfig,
+        ngPlus: state.ngPlus,
       }),
       migrate: (persistedState: unknown) => {
         const old = persistedState as Record<string, unknown>;
@@ -589,6 +689,7 @@ export const useGameStore = create<GameState>()(
           'talents', 'roundCount', 'finalTitle', 'finalComment',
           'showModelPanel', 'customWorldConfig', 'sessionId',
           'pendingOptions', 'pendingEvent', 'adventureHistory',
+          'activeEvent', 'eventHistory',
         ];
         for (const key of staleKeys) {
           delete (old as Record<string, unknown>)[key];
@@ -637,6 +738,7 @@ function buildAdventureRecordFromState(state: GameState): AdventureRecord {
     history: [...state.history],
     finalTitle: state.finalTitle,
     finalComment: state.finalComment,
+    endingRoute: state.endingRoute || undefined,
     roundCount: state.roundCount,
     isFinished: Boolean(state.finalTitle),
     customWorldConfig: state.customWorldConfig ? { ...state.customWorldConfig } : null,
@@ -696,4 +798,18 @@ function findLastIndex<T>(items: T[], predicate: (item: T) => boolean) {
   }
 
   return -1;
+}
+
+function calculateInheritedBonuses(
+  attrs: DynamicAttribute[],
+  prevBonuses: Record<string, number>,
+  maxBonus: number
+): Record<string, number> {
+  const bonuses: Record<string, number> = {};
+  for (const attr of attrs) {
+    const prev = prevBonuses[attr.id] || 0;
+    const newBonus = attr.value >= 7 ? Math.min(prev + 1, maxBonus) : prev;
+    bonuses[attr.id] = newBonus;
+  }
+  return bonuses;
 }

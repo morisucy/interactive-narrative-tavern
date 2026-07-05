@@ -9,7 +9,7 @@ interface SetupViewProps {
 }
 
 export function SetupView({ onLoadHistory }: SetupViewProps) {
-  const { setup, setSetup, setWorldType, modelConfig, setModelConfig, getDefaultModelConfig, adventureHistory, deleteHistory, customWorldConfig } = useGameStore();
+  const { setup, setSetup, setWorldType, modelConfig, setModelConfig, getDefaultModelConfig, adventureHistory, deleteHistory, customWorldConfig, ngPlus } = useGameStore();
   const config = getWorldConfig(setup.worldType, customWorldConfig);
   const [name, setName] = useState(setup.playerName);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -262,6 +262,12 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                 ? `${customWorldConfig?.title || 'Custom World'} - 为这个新世界设定你的身份`
                 : 'Interactive Narrative Tavern'}
           </p>
+
+          {ngPlus.cycleCount > 0 && (
+            <div className="text-center text-amber-400 text-sm mb-3 font-medium">
+              ✨ 新游+ 第{ngPlus.cycleCount}周目 | 属性加成 +{Object.values(ngPlus.inheritedBonuses).reduce((s, v) => s + v, 0)}
+            </div>
+          )}
 
           {/* 世界类型选择 */}
           <div className="mb-4">
