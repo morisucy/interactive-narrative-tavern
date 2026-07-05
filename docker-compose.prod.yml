@@ -1,0 +1,150 @@
+# =============================================================================
+# docker-compose.prod.yml — Production stack
+# =============================================================================
+# Requires a .env file (or exported shell variables) with:
+#   POSTGRES_PASSWORD       (required)
+#   MINIO_ROOT_PASSWORD    (required)
+#   JWT_SECRET             (required)
+#   JWT_REFRESH_SECRET     (required)
+#   DEFAULT_ADMIN_PASSWORD (required)
+# Optional overrides:
+#   POSTGRES_DB, POSTGRES_USER, MINIO_ROOT_USER
+#   DEFAULT_ADMIN_EMAIL, FRONTEND_URL
+#   MODEL_ROUTE_MODE, OLLAMA_BASE_URL, LLM_BASE_URL, LLM_MODEL, LLM_API_KEY
+# =============================================================================
+
+name: interactive-narrative-tavern-prod
+
+services:
+  # ---------------------------------------------------------------------------
+  # Infrastructure
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: intavern-prod-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-intavern}
+      POSTGRES_USER: ${POSTGRES_USER:-intavern}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - tavern_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: intavern-prod-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - tavern_net
+
+  minio:
+    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
+    container_name: intavern-prod-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - tavern_net
+
+  # ---------------------------------------------------------------------------
+  # Application
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: intavern-prod-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-intavern}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-intavern}
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: interactive-narrative-tavern
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_USE_SSL: "false"
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@example.com}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:?DEFAULT_ADMIN_PASSWORD is required}
+      MODEL_ROUTE_MODE: ${MODEL_ROUTE_MODE:-ollama}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:1234/v1}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-r1}
+      LLM_API_KEY: ${LLM_API_KEY:-lm-studio}
+    networks:
+      - tavern_net
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: intavern-prod-web
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    networks:
+      - tavern_net
+
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile.admin
+    container_name: intavern-prod-admin
+    restart: unless-stopped
+    ports:
+      - "5174:80"
+    depends_on:
+      - api
+    networks:
+      - tavern_net
+
+# ---------------------------------------------------------------------------
+# Volumes & Network
+# ---------------------------------------------------------------------------
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+
+networks:
+  tavern_net:
+    driver: bridge

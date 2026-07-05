@@ -1,0 +1,45 @@
+# =============================================================================
+# Dockerfile.api — NestJS API (multi-stage build)
+# =============================================================================
+
+# ---- Stage 1: Builder ----
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copy lockfiles first for Docker layer caching
+COPY package*.json ./
+COPY apps/api/package*.json ./apps/api/
+COPY prisma/ ./prisma/
+
+# Install root + API dependencies
+RUN npm ci
+RUN cd apps/api && npm ci
+
+# Generate Prisma Client (output → apps/api/node_modules/.prisma/client)
+RUN npx prisma generate --schema prisma/schema.prisma
+
+# Copy full source tree (respects .dockerignore)
+COPY . .
+
+# Compile TypeScript → apps/api/dist
+RUN cd apps/api && npm run build
+
+# ---- Stage 2: Runner ----
+FROM node:20-alpine AS runner
+
+WORKDIR /app
+
+# Copy installed dependencies, compiled output, and Prisma schema
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
+COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+
+# Re-generate Prisma Client to guarantee it exists in the final image
+RUN npx prisma generate --schema prisma/schema.prisma
+
+EXPOSE 3000
+
+CMD ["node", "apps/api/dist/main.js"]

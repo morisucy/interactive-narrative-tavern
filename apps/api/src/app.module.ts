@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { RequestLoggerMiddleware } from './common';
@@ -22,7 +23,7 @@ import { WorldTemplatesModule } from './world-templates/world-templates.module';
   imports: [ScheduleModule.forRoot(), ThrottlerModule.forRoot([{
     ttl: 60000,
     limit: 60
-  }]), PrismaModule, RedisModule, HealthModule, UsersModule, GameSessionsModule, OpsConsoleModule, DevUsersModule, AuthModule, TasksModule, LlmModule, QuotaModule, WorldTemplatesModule, UploadsModule, AuditModule],
+  }]), PrismaModule, RedisModule, HealthModule, UsersModule, GameSessionsModule, OpsConsoleModule, DevUsersModule, AuthModule, AdminModule, TasksModule, LlmModule, QuotaModule, WorldTemplatesModule, UploadsModule, AuditModule],
   providers: [
     {
       provide: APP_GUARD,

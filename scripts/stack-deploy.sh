@@ -85,6 +85,10 @@ if [[ ! -d "$ROOT_DIR/node_modules" ]]; then
   npm install --prefix "$ROOT_DIR"
 fi
 
+if [[ -d "$ROOT_DIR/apps/admin" ]] && [[ ! -d "$ROOT_DIR/apps/admin/node_modules" ]]; then
+  npm install --prefix "$ROOT_DIR/apps/admin"
+fi
+
 npm run prisma:generate --prefix "$ROOT_DIR/apps/api"
 npm run prisma:push --prefix "$ROOT_DIR/apps/api"
 
@@ -96,8 +100,10 @@ npm run build:api --prefix "$ROOT_DIR" >/dev/null 2>&1 || npm run build:api --pr
 
 API_LOG="$LOG_DIR/api.log"
 WEB_LOG="$LOG_DIR/web.log"
+ADMIN_LOG="$LOG_DIR/admin.log"
 API_PID_FILE="$RUNTIME_DIR/api.pid"
 WEB_PID_FILE="$RUNTIME_DIR/web.pid"
+ADMIN_PID_FILE="$RUNTIME_DIR/admin.pid"
 
 if [[ -f "$API_PID_FILE" ]] && kill -0 "$(cat "$API_PID_FILE")" >/dev/null 2>&1; then
   kill "$(cat "$API_PID_FILE")" >/dev/null 2>&1 || true
@@ -107,8 +113,13 @@ if [[ -f "$WEB_PID_FILE" ]] && kill -0 "$(cat "$WEB_PID_FILE")" >/dev/null 2>&1;
   kill "$(cat "$WEB_PID_FILE")" >/dev/null 2>&1 || true
 fi
 
+if [[ -f "$ADMIN_PID_FILE" ]] && kill -0 "$(cat "$ADMIN_PID_FILE")" >/dev/null 2>&1; then
+  kill "$(cat "$ADMIN_PID_FILE")" >/dev/null 2>&1 || true
+fi
+
 kill_port "$API_PORT"
 kill_port "$WEB_PORT"
+kill_port "${ADMIN_PORT:-5174}"
 
 nohup bash -lc "cd \"$ROOT_DIR/apps/api\" && exec node dist/main.js" >"$API_LOG" 2>&1 < /dev/null &
 echo $! > "$API_PID_FILE"
@@ -118,11 +129,22 @@ nohup bash -lc "cd \"$ROOT_DIR\" && exec ./node_modules/.bin/vite --host \"$WEB_
 echo $! > "$WEB_PID_FILE"
 disown || true
 
+if [[ -d "$ROOT_DIR/apps/admin/node_modules" ]]; then
+  nohup bash -lc "cd \"$ROOT_DIR/apps/admin\" && exec ./node_modules/.bin/vite --host \"${ADMIN_HOST:-127.0.0.1}\" --port \"${ADMIN_PORT:-5174}\"" >"$ADMIN_LOG" 2>&1 < /dev/null &
+  echo $! > "$ADMIN_PID_FILE"
+  disown || true
+fi
+
 wait_for_http "$API_BASE_URL/api/health"
 wait_for_http "$WEB_BASE_URL"
+
+if [[ -n "${ADMIN_BASE_URL:-}" ]]; then
+  wait_for_http "$ADMIN_BASE_URL"
+fi
 
 echo "Stack deployed."
 echo "Config: $CONFIG_FILE"
 echo "Frontend: ${WEB_BASE_URL}"
 echo "API: ${API_BASE_URL}"
+echo "Admin: ${ADMIN_BASE_URL:-http://127.0.0.1:5174}"
 echo "Logs: $LOG_DIR"

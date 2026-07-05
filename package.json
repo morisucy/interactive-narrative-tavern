@@ -19,7 +19,11 @@
     "seed:commercial": "npm run seed:commercial --prefix apps/api",
     "stack:deploy": "bash scripts/stack-deploy.sh",
     "stack:stop": "bash scripts/stack-stop.sh",
-    "stack:status": "bash scripts/stack-status.sh"
+    "stack:status": "bash scripts/stack-status.sh",
+    "dev:admin": "cd apps/admin && npm run dev",
+    "build:admin": "cd apps/admin && npm run build",
+    "docker:build": "docker compose -f docker-compose.prod.yml build",
+    "docker:up": "docker compose -f docker-compose.prod.yml up -d"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
