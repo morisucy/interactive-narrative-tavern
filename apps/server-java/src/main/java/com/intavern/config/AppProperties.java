@@ -9,13 +9,47 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "intavern")
 public record AppProperties(
   @NotBlank String frontendUrl,
-  @Valid MinioProperties minio
+  @Valid MinioProperties minio,
+  @Valid AuthProperties auth,
+  @Valid CookieProperties cookie,
+  @Valid DevUserProperties devUser,
+  @Valid LlmProperties llm
 ) {
   public record MinioProperties(
     @NotBlank String endpoint,
     @NotBlank String accessKey,
     @NotBlank String secretKey,
     @NotBlank String bucket
+  ) {
+  }
+
+  public record AuthProperties(
+    long accessTokenTtlSeconds,
+    long refreshTokenTtlSeconds,
+    int failedLoginLimit,
+    long failedLoginWindowSeconds,
+    long failedLoginLockSeconds
+  ) {
+  }
+
+  public record CookieProperties(
+    boolean secure
+  ) {
+  }
+
+  public record DevUserProperties(
+    @NotBlank String email,
+    @NotBlank String displayName
+  ) {
+  }
+
+  public record LlmProperties(
+    @NotBlank String baseUrl,
+    @NotBlank String apiKey,
+    @NotBlank String model,
+    int maxConcurrency,
+    long requestTimeoutMs,
+    @NotBlank String ollamaBaseUrl
   ) {
   }
 }
