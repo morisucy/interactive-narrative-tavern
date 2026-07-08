@@ -19,6 +19,7 @@ source "$CONFIG_FILE"
 COMPOSE_FILE="${STACK_COMPOSE_FILE:-$ROOT_DIR/infra/docker-compose.yml}"
 RUNTIME_DIR="${STACK_RUNTIME_DIR:-$ROOT_DIR/.runtime}"
 LOG_DIR="${STACK_LOG_DIR:-$RUNTIME_DIR/logs}"
+API_RUNTIME="${API_RUNTIME:-nestjs}"
 
 mkdir -p "$LOG_DIR"
 
@@ -77,16 +78,16 @@ wait_for_tcp() {
 wait_for_tcp "$POSTGRES_HOST" "$POSTGRES_PORT"
 wait_for_http "http://$MINIO_HOST:$MINIO_PORT/minio/health/live"
 
-if [[ ! -d "$ROOT_DIR/apps/api/node_modules" ]]; then
-  npm install --prefix "$ROOT_DIR/apps/api"
-fi
-
 if [[ ! -d "$ROOT_DIR/node_modules" ]]; then
   npm install --prefix "$ROOT_DIR"
 fi
 
 if [[ -d "$ROOT_DIR/apps/admin" ]] && [[ ! -d "$ROOT_DIR/apps/admin/node_modules" ]]; then
   npm install --prefix "$ROOT_DIR/apps/admin"
+fi
+
+if [[ ! -d "$ROOT_DIR/apps/api/node_modules" ]]; then
+  npm install --prefix "$ROOT_DIR/apps/api"
 fi
 
 npm run prisma:generate --prefix "$ROOT_DIR/apps/api"
@@ -96,7 +97,18 @@ if [[ "${ENABLE_SEED_OPS_CONSOLE:-true}" == "true" ]]; then
   npm run seed:ops-console --prefix "$ROOT_DIR/apps/api"
 fi
 
-npm run build:api --prefix "$ROOT_DIR" >/dev/null 2>&1 || npm run build:api --prefix "$ROOT_DIR"
+case "$API_RUNTIME" in
+  nestjs)
+    npm run build:api --prefix "$ROOT_DIR" >/dev/null 2>&1 || npm run build:api --prefix "$ROOT_DIR"
+    ;;
+  java)
+    mvn -f "$ROOT_DIR/apps/server-java/pom.xml" -DskipTests package
+    ;;
+  *)
+    echo "Unsupported API_RUNTIME: $API_RUNTIME. Expected nestjs or java." >&2
+    exit 1
+    ;;
+esac
 
 API_LOG="$LOG_DIR/api.log"
 WEB_LOG="$LOG_DIR/web.log"
@@ -121,7 +133,14 @@ kill_port "$API_PORT"
 kill_port "$WEB_PORT"
 kill_port "${ADMIN_PORT:-5174}"
 
-nohup bash -lc "cd \"$ROOT_DIR/apps/api\" && exec node dist/main.js" >"$API_LOG" 2>&1 < /dev/null &
+case "$API_RUNTIME" in
+  nestjs)
+    nohup bash -lc "cd \"$ROOT_DIR/apps/api\" && exec node dist/main.js" >"$API_LOG" 2>&1 < /dev/null &
+    ;;
+  java)
+    nohup bash -lc "cd \"$ROOT_DIR/apps/server-java\" && set -a && source .env && set +a && exec java -jar target/interactive-narrative-tavern-server.jar" >"$API_LOG" 2>&1 < /dev/null &
+    ;;
+esac
 echo $! > "$API_PID_FILE"
 disown || true
 
@@ -145,6 +164,6 @@ fi
 echo "Stack deployed."
 echo "Config: $CONFIG_FILE"
 echo "Frontend: ${WEB_BASE_URL}"
-echo "API: ${API_BASE_URL}"
+echo "API (${API_RUNTIME}): ${API_BASE_URL}"
 echo "Admin: ${ADMIN_BASE_URL:-http://127.0.0.1:5174}"
 echo "Logs: $LOG_DIR"
