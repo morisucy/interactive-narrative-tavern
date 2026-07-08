@@ -1,0 +1,11 @@
+server:
+  port: ${SERVER_PORT:3000}
+
+spring:
+  application:
+    name: interactive-narrative-tavern-server
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+
+intavern:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
