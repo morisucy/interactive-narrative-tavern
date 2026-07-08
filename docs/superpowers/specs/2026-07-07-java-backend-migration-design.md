@@ -294,7 +294,7 @@ Java 后台应保留可读的错误消息，但前端逻辑必须根据 `code` �
 
 ## 认证和权限模型
 
-使用 Sa-Token 统一认证。
+认证迁移分两层处理：登录态事实源使用当前数据库 `"AuthSession"`，权限表达和后续注解能力可以接入 Sa-Token。Phase 1 不允许让 Sa-Token 签发、存储或校验本系统 token；具体边界见 `docs/migration/java-auth-session-decision.md`。
 
 必需能力：
 
@@ -346,6 +346,8 @@ Entity 映射当前数据库表。DTO 表示入参请求。VO 表示 API 响应�
 
 数据库迁移应逐步从 Prisma 管理假设转向由 Java 后台拥有的 SQL migration 脚本。在 NestJS 和 Java 重叠期间，每个新 schema 变更都必须明确归属。
 
+本方案在 Phase 0 后新增 Phase 0.5：用 Flyway 接管 baseline 和后续 schema 变更。Phase 1 之后的执行计划不得再用 Prisma push 修补数据库；本地和部署链路统一调用 `scripts/db-migrate-java.sh`。
+
 ## 模块迁移顺序
 
 ### Phase 0：Java 基础骨架
@@ -368,6 +370,22 @@ Entity 映射当前数据库表。DTO 表示入参请求。VO 表示 API 响应�
 - `/api/health` 验证应用和数据库可达。
 - `/api/ready` 报告依赖就绪状态。
 - `mvn test` 通过。
+
+### Phase 0.5：数据库迁移归属
+
+在认证迁移前完成：
+
+- Java/Flyway 依赖
+- `V1__baseline_from_prisma_schema.sql`
+- 必要增量 migration
+- `scripts/db-migrate-java.sh`
+- `stack-deploy.sh` 的 Java runtime migration 入口
+
+验收标准：
+
+- 空库可由 Java/Flyway 创建 schema。
+- 已有开发库可由 Flyway 接管且不删除数据。
+- Phase 1-7 不再要求执行 Prisma push。
 
 ### Phase 1：认证和用户
 

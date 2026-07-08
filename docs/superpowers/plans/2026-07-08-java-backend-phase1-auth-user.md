@@ -4,16 +4,19 @@
 
 **目标：** 在 Phase 0 的 Spring Boot 骨架上迁移 `/api/auth/*` 和用户基础资料能力，让 Java 后台能完成注册、登录、刷新、登出、当前用户查询、本地开发用户兜底和前端统一响应适配。
 
-**架构：** 本计划以现有 PostgreSQL/Prisma 数据结构为数据库契约，Java 使用 MyBatis XML 显式 SQL 访问带双引号的 PascalCase 表名和 camelCase 字段。认证外部契约保持不变：前端仍使用 Bearer access token，refresh token 仍放在 `refresh_token` httpOnly cookie 中；Java 内部用 Spring MVC 拦截器承接认证上下文，并引入 Sa-Token 依赖作为后续权限体系的统一认证基础。
+**架构：** 本计划以 Phase 0.5 固化后的 PostgreSQL schema 为数据库契约，Java 使用 MyBatis XML 显式 SQL 访问带双引号的 PascalCase 表名和 camelCase 字段。认证外部契约保持不变：前端仍使用 Bearer access token，refresh token 仍放在 `refresh_token` httpOnly cookie 中；Java 内部用 Spring MVC 拦截器承接认证上下文。Phase 1 的会话事实源只能是 `"AuthSession"`，Sa-Token 只作为后续权限体系的适配依赖，不签发、不存储、不校验本系统 token。
 
 **技术栈：** Java 21、Spring Boot 3、Maven、MyBatis Plus、PostgreSQL、Redis、Sa-Token、BouncyCastle SCrypt、React/Vite、TypeScript。
 
 ## 全局约束
 
-- 本计划必须在 Phase 0 已完成后执行。
+- 本计划必须在 Phase 0 和 Phase 0.5 已完成后执行。
 - 不删除 `apps/api`；NestJS 继续作为认证行为参考。
+- 数据库结构变更必须通过 Java/Flyway 迁移脚本进入，不允许再用 Prisma push 修补本地库。
 - Java 认证必须兼容现有密码格式：`scrypt$<hex-salt>$<hex-digest>`。
 - Java 认证必须兼容现有 token 存储：`AuthSession.sessionTokenHash` 和 `AuthSession.refreshTokenHash` 都是 SHA-256 hex。
+- `"AuthSession"` 是 Phase 1 唯一登录态事实源；业务代码禁止直接调用 `StpUtil.login()`、`StpUtil.logout()`、`StpUtil.checkLogin()` 或依赖 Sa-Token 内部 session 判断登录态。
+- Sa-Token 如需参与鉴权，只能通过 `docs/migration/java-auth-session-decision.md` 中定义的 AuthSession-backed adapter 读取当前用户和权限。
 - access token 原始值长度保持 32 bytes base64url。
 - refresh token 原始值长度保持 48 bytes base64url。
 - access token 有效期保持 24 小时。
@@ -39,7 +42,7 @@ Phase 0 必须已经提供以下文件和类型：
 - `apps/server-java/src/main/java/com/intavern/config/AppProperties.java`
 - `apps/server-java/src/main/resources/application.yml`
 
-本计划会复用 `ApiResponse.ok(data)`、`BusinessException(ErrorCode)`、`TraceIdFilter` 和 Phase 0 的健康检查。
+本计划会复用 `ApiResponse.ok(data)`、`BusinessException(ErrorCode)`、`TraceIdFilter`、Phase 0 的健康检查和 Phase 0.5 的 Java 数据库迁移脚本。
 
 ## 文件结构
 
@@ -180,14 +183,13 @@ Phase 0 必须已经提供以下文件和类型：
 ```yaml
 spring:
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://127.0.0.1:5432/intavern}
-    username: ${POSTGRES_USER:intavern}
-    password: ${POSTGRES_PASSWORD:intavern_local_dev}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/intavern}
+    username: ${SPRING_DATASOURCE_USERNAME:intavern}
+    password: ${SPRING_DATASOURCE_PASSWORD:intavern_local_dev}
     driver-class-name: org.postgresql.Driver
   data:
     redis:
-      host: ${REDIS_HOST:127.0.0.1}
-      port: ${REDIS_PORT:6379}
+      url: ${SPRING_DATA_REDIS_URL:redis://127.0.0.1:6379}
 
 mybatis-plus:
   mapper-locations: classpath*:mapper/**/*.xml
@@ -620,7 +622,7 @@ git commit -m "feat(java): add auth token and password primitives"
 
 **接口：**
 
-- 消费：当前 Prisma schema 的 `"User"`、`"PlayerProfile"`、`"UserAuthProvider"`、`"AuthSession"`、`"RoleDefinition"`、`"Permission"`、`"FeatureFlag"`、`"QuotaPlan"`、`"AdminMenu"`。
+- 消费：Phase 0.5 Java baseline schema 中的 `"User"`、`"PlayerProfile"`、`"UserAuthProvider"`、`"AuthSession"`、`"RoleDefinition"`、`"Permission"`、`"FeatureFlag"`、`"QuotaPlan"`、`"AdminMenu"`。
 - 产出：`AuthUserMapper` 和 `AuthSessionMapper` 供 `AuthService`、`UserService`、`DevBootstrapController` 使用。
 
 - [ ] **Step 1：定义 record 类型**
@@ -764,7 +766,7 @@ int touch(String id, Instant lastActiveAt);
 
 - [ ] **Step 4：实现 session SQL**
 
-`AuthSessionMapper.xml` 必须使用当前 Prisma schema 的 `accessTokenExpiresAt`。如果真实数据库缺少该列，执行阶段先运行 `npm run prisma:push --prefix apps/api`，让数据库与 `prisma/schema.prisma` 对齐。
+`AuthSessionMapper.xml` 必须使用 Phase 0.5 Java baseline schema 的 `accessTokenExpiresAt`。如果真实数据库缺少该列，停止执行本阶段，先回到 Phase 0.5 为该列补充 Flyway migration；不要运行 Prisma push 修补数据库。
 
 核心查询：
 
@@ -805,7 +807,7 @@ int touch(String id, Instant lastActiveAt);
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d postgres redis
-npm run prisma:push --prefix apps/api
+bash scripts/db-migrate-java.sh config/local-stack.env
 docker exec intavern-postgres psql -U intavern -d intavern -c "SELECT column_name FROM information_schema.columns WHERE table_name = 'AuthSession' AND column_name = 'accessTokenExpiresAt';"
 ```
 
@@ -1461,7 +1463,7 @@ mvn -f apps/server-java/pom.xml test
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d postgres redis minio create-bucket
-npm run prisma:push --prefix apps/api
+bash scripts/db-migrate-java.sh config/local-stack.env
 ```
 
 预期：PostgreSQL、Redis、MinIO healthy，数据库包含 `"AuthSession"."accessTokenExpiresAt"`。

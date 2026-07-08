@@ -11,11 +11,14 @@
 ## 全局约束
 
 - 本计划必须在 Phase 0 到 Phase 6 已完成后执行。
+- Phase 0.5 必须已完成，Java/Flyway 必须是当前唯一数据库迁移入口。
+- 执行最终切流前，`scripts/db-migrate-java.sh` 必须在空库和已有开发库两种场景验证通过。
 - 删除或停止维护 NestJS 运行链路前，必须完成 Java contract smoke。
 - `API_RUNTIME` 默认值从 `nestjs` 改为 `java`。
 - `stack-deploy.sh` 默认启动 Java 后台。
 - 前端和 admin 前端不得再依赖 NestJS 直出响应作为唯一契约。
-- Prisma schema 在最终清理前仍作为历史 schema 参考；数据库迁移工具替换需要单独确认。
+- Prisma schema 在最终清理前只作为历史 schema 参考；不得再作为本地或部署迁移工具。
+- Prisma push 命令不得出现在 Java runtime、smoke、cutover 或默认部署命令中。
 - 不删除业务数据。
 - 不执行 `git reset --hard`。
 - 如果 `.kiro/` 作为无关未跟踪目录存在，不要触碰它。
@@ -43,7 +46,7 @@
 
 可能删除或移动：
 
-- `apps/api`：最终确认后移到 `legacy/apps-api-nestjs` 或删除。
+- `apps/api`：在 Java/Flyway 迁移、Java seed、contract smoke 全部通过后，移到 `legacy/apps-api-nestjs` 或删除。
 - `apps/api/package.json`：随 NestJS 目录一起处理。
 - NestJS-only npm scripts：`dev:api`、`build:api`、`prisma:*` 中不再适用于 Java runtime 的脚本。
 
@@ -375,6 +378,13 @@ bash scripts/smoke-admin-api.sh
 mkdir -p legacy
 git mv apps/api legacy/apps-api-nestjs
 ```
+
+执行本步骤前必须确认：
+
+- `bash scripts/db-migrate-java.sh config/local-stack.env` 已通过。
+- Phase 0.5 的 Phase 1-7 文档红线扫描无输出。
+- `scripts/stack-deploy.sh` 的 Java runtime 分支不再调用 Prisma。
+- Java seed 已按 `docs/migration/java-seed-data-map.md` 验收。
 
 如果团队确认不再需要历史源码，可以在单独提交中删除 legacy 目录。
 

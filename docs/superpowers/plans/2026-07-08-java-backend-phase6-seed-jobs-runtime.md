@@ -14,7 +14,9 @@
 - 不删除 `apps/api`；NestJS seed 仍保留到最终切流阶段。
 - Java seed 必须幂等，多次运行不能创建重复权限、角色、菜单、quota、运维样例数据。
 - Java seed 必须覆盖当前 `seed-commercial-foundation.ts` 的核心数据：Permission、RoleDefinition、RolePermission、FeatureFlag、QuotaPlan、User、UserAuthProvider、PlayerProfile、UserRoleAssignment、UserFeatureAssignment、QuotaPlanAssignment、UserQuota、AdminMenu。
+- Java seed 数据明细以 `docs/migration/java-seed-data-map.md` 为验收清单，不能只迁移部分权限、菜单或默认账号。
 - Java seed 必须覆盖当前 `seed-ops-console.ts` 的核心数据：DeploymentTarget、ReleaseVersion、PipelineRun、DeploymentRecord。
+- Java seed 运行前必须先执行 `bash scripts/db-migrate-java.sh config/local-stack.env`，不能依赖 Prisma push 创建或修补表结构。
 - 默认 admin 账号使用 `DEFAULT_ADMIN_EMAIL` 和 `DEFAULT_ADMIN_PASSWORD`。
 - 默认 admin 密码必须使用 Phase 1 的 `PasswordHasher`。
 - session cleanup 每小时执行一次。
@@ -497,7 +499,7 @@ bash -n scripts/stack-deploy.sh
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d postgres redis minio create-bucket
-npm run prisma:push --prefix apps/api
+bash scripts/db-migrate-java.sh config/local-stack.env
 SEED_ENABLED=true SPRING_PROFILES_ACTIVE=local java -jar apps/server-java/target/interactive-narrative-tavern-server.jar --spring.main.web-application-type=none
 ```
 

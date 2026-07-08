@@ -236,7 +236,8 @@ git commit -m "feat: scaffold Java backend app"
 
 - 消费：`TavernServerApplication`。
 - 产出：
-  - `ApiResponse.success(T data, String traceId)`
+  - `ApiResponse.ok(T data)`
+  - `ApiResponse.ok(T data, String traceId)`
   - `ApiResponse.failure(String code, String message, String traceId)`
   - `BusinessException(ErrorCode errorCode)`
   - 响应头 `X-Trace-Id`
@@ -320,7 +321,11 @@ public record ApiResponse<T>(
   String traceId,
   long timestamp
 ) {
-  public static <T> ApiResponse<T> success(T data, String traceId) {
+  public static <T> ApiResponse<T> ok(T data) {
+    return ok(data, null);
+  }
+
+  public static <T> ApiResponse<T> ok(T data, String traceId) {
     return new ApiResponse<>("SUCCESS", "success", data, traceId, Instant.now().toEpochMilli());
   }
 
@@ -515,7 +520,7 @@ git commit -m "feat: add Java API error contract"
 **接口：**
 
 - 消费：
-  - `ApiResponse.success(T data, String traceId)`
+  - `ApiResponse.ok(T data, String traceId)`
   - `TraceIdFilter.MDC_KEY`
 - 产出：
   - `GET /api/health`
@@ -649,13 +654,13 @@ spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:local}
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://127.0.0.1:5432/intavern}
-    username: ${DATABASE_USERNAME:intavern}
-    password: ${DATABASE_PASSWORD:intavern_local_dev}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/intavern}
+    username: ${SPRING_DATASOURCE_USERNAME:intavern}
+    password: ${SPRING_DATASOURCE_PASSWORD:intavern_local_dev}
     driver-class-name: org.postgresql.Driver
   data:
     redis:
-      url: ${REDIS_URL:redis://127.0.0.1:6379}
+      url: ${SPRING_DATA_REDIS_URL:redis://127.0.0.1:6379}
 
 intavern:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
@@ -818,12 +823,12 @@ public class HealthController {
 
   @GetMapping("/api/health")
   public ApiResponse<Map<String, Object>> health(HttpServletRequest request) {
-    return ApiResponse.success(dependencyHealthService.health(), traceId(request));
+    return ApiResponse.ok(dependencyHealthService.health(), traceId(request));
   }
 
   @GetMapping("/api/ready")
   public ApiResponse<Map<String, Object>> ready(HttpServletRequest request) {
-    return ApiResponse.success(dependencyHealthService.ready(), traceId(request));
+    return ApiResponse.ok(dependencyHealthService.ready(), traceId(request));
   }
 
   private String traceId(HttpServletRequest request) {
@@ -1004,10 +1009,10 @@ cat > "$ROOT_DIR/apps/server-java/.env" <<EOF
 SERVER_PORT=$API_PORT
 SPRING_PROFILES_ACTIVE=$NODE_ENV
 FRONTEND_URL=$WEB_BASE_URL
-DATABASE_URL=jdbc:postgresql://$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB
-DATABASE_USERNAME=$POSTGRES_USER
-DATABASE_PASSWORD=$POSTGRES_PASSWORD
-REDIS_URL=redis://$REDIS_HOST:$REDIS_PORT
+SPRING_DATASOURCE_URL=jdbc:postgresql://$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB
+SPRING_DATASOURCE_USERNAME=$POSTGRES_USER
+SPRING_DATASOURCE_PASSWORD=$POSTGRES_PASSWORD
+SPRING_DATA_REDIS_URL=redis://$REDIS_HOST:$REDIS_PORT
 S3_ENDPOINT=http://$MINIO_HOST:$MINIO_PORT
 S3_ACCESS_KEY=$MINIO_ROOT_USER
 S3_SECRET_KEY=$MINIO_ROOT_PASSWORD
@@ -1054,7 +1059,7 @@ test -f apps/server-java/.env
 执行：
 
 ```bash
-rg -n "SERVER_PORT=3000|DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/intavern|S3_BUCKET=interactive-narrative-tavern" apps/server-java/.env
+rg -n "SERVER_PORT=3000|SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/intavern|S3_BUCKET=interactive-narrative-tavern" apps/server-java/.env
 ```
 
 预期：打印出这三个 key。

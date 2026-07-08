@@ -503,7 +503,7 @@ git commit -m "feat(java): add session dto and response mapping"
 
 **接口：**
 
-- 消费：当前 Prisma schema。
+- 消费：Phase 0.5 Java baseline schema。
 - 产出：`GameSessionMapper` 供 `WorldTemplateService` 和 `GameSessionService` 使用。
 
 - [ ] **Step 1：定义 mapper 接口**
@@ -1079,7 +1079,7 @@ npm run typecheck
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d postgres redis minio create-bucket
-npm run prisma:push --prefix apps/api
+bash scripts/db-migrate-java.sh config/local-stack.env
 SPRING_PROFILES_ACTIVE=local mvn -f apps/server-java/pom.xml spring-boot:run
 ```
 

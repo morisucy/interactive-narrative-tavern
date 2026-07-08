@@ -851,7 +851,7 @@ npm run typecheck
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d postgres redis minio create-bucket
-npm run prisma:push --prefix apps/api
+bash scripts/db-migrate-java.sh config/local-stack.env
 SPRING_PROFILES_ACTIVE=local mvn -f apps/server-java/pom.xml spring-boot:run
 ```
 
