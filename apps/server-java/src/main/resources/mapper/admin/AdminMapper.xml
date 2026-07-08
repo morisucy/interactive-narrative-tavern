@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.admin.persistence.AdminMapper">
+
+  <resultMap id="AdminUserRecordMap" type="com.intavern.admin.persistence.AdminUserRecord">
+    <constructor>
+      <arg column="id" javaType="java.lang.String"/>
+      <arg column="email" javaType="java.lang.String"/>
+      <arg column="nickname" javaType="java.lang.String"/>
+      <arg column="role" javaType="java.lang.String"/>
+      <arg column="createdAt" javaType="java.time.Instant"/>
+      <arg column="lastLoginAt" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="AdminSessionRecordMap" type="com.intavern.admin.persistence.AdminSessionRecord">
+    <constructor>
+      <arg column="id" javaType="java.lang.String"/>
+      <arg column="userId" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="turnCount" javaType="int"/>
+      <arg column="createdAt" javaType="java.time.Instant"/>
+      <arg column="updatedAt" javaType="java.time.Instant"/>
+      <arg column="worldType" javaType="java.lang.String"/>
+      <arg column="worldName" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <select id="countUsers" resultType="long">
+    SELECT COUNT(*) FROM "User"
+  </select>
+
+  <select id="listUsers" resultMap="AdminUserRecordMap">
+    SELECT
+      "id",
+      "email",
+      "nickname",
+      "role"::text AS "role",
+      "createdAt",
+      "lastLoginAt"
+    FROM "User"
+    ORDER BY "createdAt" DESC
+    LIMIT #{limit}
+    OFFSET #{offset}
+  </select>
+
+  <select id="findUserById" resultMap="AdminUserRecordMap">
+    SELECT
+      "id",
+      "email",
+      "nickname",
+      "role"::text AS "role",
+      "createdAt",
+      "lastLoginAt"
+    FROM "User"
+    WHERE "id" = #{userId}
+  </select>
+
+  <select id="countAdmins" resultType="long">
+    SELECT COUNT(*) FROM "User" WHERE "role" = 'ADMIN'
+  </select>
+
+  <update id="updateUserRole">
+    UPDATE "User"
+    SET "role" = CAST(#{role} AS "UserRole"), "updatedAt" = CURRENT_TIMESTAMP
+    WHERE "id" = #{userId}
+  </update>
+
+  <select id="countSessions" resultType="long">
+    SELECT COUNT(*) FROM "GameSession"
+  </select>
+
+  <select id="listSessions" resultMap="AdminSessionRecordMap">
+    SELECT
+      gs."id",
+      gs."userId",
+      gs."status"::text AS "status",
+      gs."roundCount" AS "turnCount",
+      gs."createdAt",
+      gs."updatedAt",
+      CASE WHEN wt."type"::text = 'CUSTOM' THEN 'custom_world' ELSE wt."theme" END AS "worldType",
+      wt."name" AS "worldName"
+    FROM "GameSession" gs
+    JOIN "WorldTemplate" wt ON wt."id" = gs."worldTemplateId"
+    ORDER BY gs."createdAt" DESC
+    LIMIT #{limit}
+    OFFSET #{offset}
+  </select>
+
+  <select id="sessionExists" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM "GameSession" WHERE "id" = #{sessionId})
+  </select>
+
+  <delete id="deleteSession">
+    DELETE FROM "GameSession" WHERE "id" = #{sessionId}
+  </delete>
+</mapper>

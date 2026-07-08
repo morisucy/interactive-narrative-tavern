@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.user.persistence.UserMapper">
+
+  <resultMap id="UserProfileRecordMap" type="com.intavern.user.persistence.UserProfileRecord">
+    <constructor>
+      <arg column="userId" javaType="java.lang.String"/>
+      <arg column="email" javaType="java.lang.String"/>
+      <arg column="nickname" javaType="java.lang.String"/>
+      <arg column="role" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="displayName" javaType="java.lang.String"/>
+      <arg column="locale" javaType="java.lang.String"/>
+      <arg column="timezone" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="UsageRecordMap" type="com.intavern.user.persistence.UsageRecord">
+    <constructor>
+      <arg column="turnCount" javaType="int"/>
+      <arg column="promptTokens" javaType="int"/>
+      <arg column="completionTokens" javaType="int"/>
+      <arg column="date" javaType="java.time.LocalDate"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="SaveSummaryRecordMap" type="com.intavern.user.persistence.SaveSummaryRecord">
+    <constructor>
+      <arg column="sessionId" javaType="java.lang.String"/>
+      <arg column="characterId" javaType="java.lang.String"/>
+      <arg column="characterName" javaType="java.lang.String"/>
+      <arg column="playerClass" javaType="java.lang.String"/>
+      <arg column="playerBio" javaType="java.lang.String"/>
+      <arg column="age" javaType="java.lang.String"/>
+      <arg column="gender" javaType="java.lang.String"/>
+      <arg column="personality" javaType="java.lang.String"/>
+      <arg column="origin" javaType="java.lang.String"/>
+      <arg column="worldName" javaType="java.lang.String"/>
+      <arg column="worldType" javaType="java.lang.String"/>
+      <arg column="updatedAt" javaType="java.time.Instant"/>
+      <arg column="roundCount" javaType="int"/>
+      <arg column="isFinished" javaType="boolean"/>
+      <arg column="finalTitle" javaType="java.lang.String"/>
+      <arg column="finalComment" javaType="java.lang.String"/>
+      <arg column="pendingEvent" javaType="java.lang.String"/>
+      <arg column="pendingOptionsJson" javaType="java.lang.String"/>
+      <arg column="currentAttributesJson" javaType="java.lang.String"/>
+      <arg column="talentsJson" javaType="java.lang.String"/>
+      <arg column="customWorldConfigJson" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <select id="findProfileByUserId" resultMap="UserProfileRecordMap">
+    SELECT
+      u."id" AS "userId",
+      u."email",
+      u."nickname",
+      u."role"::text AS "role",
+      u."status"::text AS "status",
+      p."displayName",
+      p."locale",
+      p."timezone"
+    FROM "User" u
+    LEFT JOIN "PlayerProfile" p ON p."userId" = u."id"
+    WHERE u."id" = #{userId}
+  </select>
+
+  <update id="updateUserNickname">
+    UPDATE "User"
+    SET "nickname" = #{nickname}, "updatedAt" = CURRENT_TIMESTAMP
+    WHERE "id" = #{userId}
+  </update>
+
+  <insert id="upsertProfile">
+    INSERT INTO "PlayerProfile" ("id", "userId", "displayName", "locale", "timezone", "createdAt", "updatedAt")
+    SELECT
+      #{userId} || '-profile',
+      u."id",
+      COALESCE(#{displayName}, u."nickname"),
+      COALESCE(#{locale}, 'zh-CN'),
+      COALESCE(#{timezone}, 'Asia/Shanghai'),
+      CURRENT_TIMESTAMP,
+      CURRENT_TIMESTAMP
+    FROM "User" u
+    WHERE u."id" = #{userId}
+    ON CONFLICT ("userId") DO UPDATE SET
+      "displayName" = COALESCE(EXCLUDED."displayName", "PlayerProfile"."displayName"),
+      "locale" = COALESCE(EXCLUDED."locale", "PlayerProfile"."locale"),
+      "timezone" = COALESCE(EXCLUDED."timezone", "PlayerProfile"."timezone"),
+      "updatedAt" = CURRENT_TIMESTAMP
+  </insert>
+
+  <select id="findTodayUsage" resultMap="UsageRecordMap">
+    SELECT
+      "turnCount",
+      "promptTokens",
+      "completionTokens",
+      CAST("usageDate" AS date) AS "date"
+    FROM "UserUsageDaily"
+    WHERE "userId" = #{userId}
+      AND CAST("usageDate" AS date) = #{usageDate}
+  </select>
+
+  <select id="countSaves" resultType="long">
+    SELECT COUNT(*)
+    FROM "GameSession"
+    WHERE "userId" = #{userId}
+  </select>
+
+  <select id="listSaves" resultMap="SaveSummaryRecordMap">
+    SELECT
+      gs."id" AS "sessionId",
+      c."id" AS "characterId",
+      c."name" AS "characterName",
+      c."className" AS "playerClass",
+      c."bio" AS "playerBio",
+      c."age",
+      c."gender",
+      c."personality",
+      c."origin",
+      wt."name" AS "worldName",
+      CASE WHEN wt."type"::text = 'CUSTOM' THEN 'custom_world' ELSE wt."theme" END AS "worldType",
+      gs."updatedAt",
+      gs."roundCount",
+      (gs."status"::text = 'FINISHED') AS "isFinished",
+      gs."finalTitle",
+      gs."finalComment",
+      gs."pendingEvent",
+      gs."pendingOptionsJson"::text AS "pendingOptionsJson",
+      gs."currentAttributesJson"::text AS "currentAttributesJson",
+      c."talentsJson"::text AS "talentsJson",
+      c."worldSnapshotJson"::text AS "customWorldConfigJson"
+    FROM "GameSession" gs
+    JOIN "Character" c ON c."id" = gs."characterId"
+    JOIN "WorldTemplate" wt ON wt."id" = gs."worldTemplateId"
+    WHERE gs."userId" = #{userId}
+    ORDER BY gs."updatedAt" DESC
+    LIMIT #{limit}
+    OFFSET #{offset}
+  </select>
+</mapper>
