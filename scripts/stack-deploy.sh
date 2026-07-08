@@ -19,7 +19,7 @@ source "$CONFIG_FILE"
 COMPOSE_FILE="${STACK_COMPOSE_FILE:-$ROOT_DIR/infra/docker-compose.yml}"
 RUNTIME_DIR="${STACK_RUNTIME_DIR:-$ROOT_DIR/.runtime}"
 LOG_DIR="${STACK_LOG_DIR:-$RUNTIME_DIR/logs}"
-API_RUNTIME="${API_RUNTIME:-nestjs}"
+API_RUNTIME="${API_RUNTIME:-java}"
 
 mkdir -p "$LOG_DIR"
 
@@ -86,19 +86,11 @@ if [[ -d "$ROOT_DIR/apps/admin" ]] && [[ ! -d "$ROOT_DIR/apps/admin/node_modules
   npm install --prefix "$ROOT_DIR/apps/admin"
 fi
 
-if [[ ! -d "$ROOT_DIR/apps/api/node_modules" ]]; then
-  npm install --prefix "$ROOT_DIR/apps/api"
-fi
-
-npm run prisma:generate --prefix "$ROOT_DIR/apps/api"
-npm run prisma:push --prefix "$ROOT_DIR/apps/api"
-
-if [[ "${ENABLE_SEED_OPS_CONSOLE:-true}" == "true" ]]; then
-  npm run seed:ops-console --prefix "$ROOT_DIR/apps/api"
-fi
-
 case "$API_RUNTIME" in
   nestjs)
+    if [[ ! -d "$ROOT_DIR/apps/api/node_modules" ]]; then
+      npm install --prefix "$ROOT_DIR/apps/api"
+    fi
     npm run build:api --prefix "$ROOT_DIR" >/dev/null 2>&1 || npm run build:api --prefix "$ROOT_DIR"
     ;;
   java)
