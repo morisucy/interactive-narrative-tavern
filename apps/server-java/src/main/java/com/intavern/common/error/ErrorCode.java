@@ -3,6 +3,10 @@ package com.intavern.common.error;
 import org.springframework.http.HttpStatus;
 
 public enum ErrorCode {
+  BAD_REQUEST("请求参数不合法", HttpStatus.BAD_REQUEST),
+  UNAUTHORIZED("未登录或登录已过期", HttpStatus.UNAUTHORIZED),
+  FORBIDDEN("无权访问该资源", HttpStatus.FORBIDDEN),
+  CONFLICT("资源状态冲突", HttpStatus.CONFLICT),
   VALIDATION_FAILED("请求参数不合法", HttpStatus.BAD_REQUEST),
   SYSTEM_INTERNAL_ERROR("系统内部错误", HttpStatus.INTERNAL_SERVER_ERROR);
 

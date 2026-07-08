@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.auth.persistence.AuthMapper">
+
+  <resultMap id="AuthUserRecordMap" type="com.intavern.auth.persistence.AuthUserRecord">
+    <constructor>
+      <arg column="id" javaType="java.lang.String"/>
+      <arg column="email" javaType="java.lang.String"/>
+      <arg column="nickname" javaType="java.lang.String"/>
+      <arg column="passwordHash" javaType="java.lang.String"/>
+      <arg column="role" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="profileDisplayName" javaType="java.lang.String"/>
+      <arg column="profileLocale" javaType="java.lang.String"/>
+      <arg column="profileTimezone" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="AuthSessionRecordMap" type="com.intavern.auth.persistence.AuthSessionRecord">
+    <constructor>
+      <arg column="id" javaType="java.lang.String"/>
+      <arg column="userId" javaType="java.lang.String"/>
+      <arg column="sessionTokenHash" javaType="java.lang.String"/>
+      <arg column="refreshTokenHash" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="expiresAt" javaType="java.time.Instant"/>
+      <arg column="accessTokenExpiresAt" javaType="java.time.Instant"/>
+      <arg column="lastActiveAt" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="FeatureFlagRecordMap" type="com.intavern.auth.persistence.FeatureFlagRecord">
+    <constructor>
+      <arg column="code" javaType="java.lang.String"/>
+      <arg column="enabled" javaType="boolean"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="QuotaPlanRecordMap" type="com.intavern.auth.persistence.QuotaPlanRecord">
+    <constructor>
+      <arg column="planCode" javaType="java.lang.String"/>
+      <arg column="planName" javaType="java.lang.String"/>
+      <arg column="dailyTurnLimit" javaType="int"/>
+      <arg column="dailyTokenLimit" javaType="int"/>
+      <arg column="maxCharacterCount" javaType="int"/>
+      <arg column="maxActiveSessionCount" javaType="int"/>
+      <arg column="canUploadCustomWorld" javaType="boolean"/>
+      <arg column="canUsePremiumModels" javaType="boolean"/>
+      <arg column="effectiveFrom" javaType="java.time.Instant"/>
+      <arg column="effectiveTo" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="AdminMenuRecordMap" type="com.intavern.auth.persistence.AdminMenuRecord">
+    <constructor>
+      <arg column="code" javaType="java.lang.String"/>
+      <arg column="name" javaType="java.lang.String"/>
+      <arg column="path" javaType="java.lang.String"/>
+      <arg column="icon" javaType="java.lang.String"/>
+      <arg column="parentId" javaType="java.lang.String"/>
+      <arg column="menuType" javaType="java.lang.String"/>
+      <arg column="sortNo" javaType="int"/>
+      <arg column="requiredPermissionCode" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="AuthUserSelect">
+    SELECT
+      u."id",
+      u."email",
+      u."nickname",
+      u."passwordHash",
+      u."role"::text AS "role",
+      u."status"::text AS "status",
+      p."displayName" AS "profileDisplayName",
+      p."locale" AS "profileLocale",
+      p."timezone" AS "profileTimezone"
+    FROM "User" u
+    LEFT JOIN "PlayerProfile" p ON p."userId" = u."id"
+  </sql>
+
+  <select id="findUserByEmail" resultMap="AuthUserRecordMap">
+    <include refid="AuthUserSelect"/>
+    WHERE u."email" = #{email}
+  </select>
+
+  <select id="findUserById" resultMap="AuthUserRecordMap">
+    <include refid="AuthUserSelect"/>
+    WHERE u."id" = #{userId}
+  </select>
+
+  <insert id="insertRegisteredUser">
+    INSERT INTO "User" (
+      "id", "email", "nickname", "passwordHash", "role", "status", "registerSource", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{email}, #{nickname}, #{passwordHash}, 'USER', 'ACTIVE', 'LOCAL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+    )
+  </insert>
+
+  <insert id="insertRegisteredProfile">
+    INSERT INTO "PlayerProfile" ("id", "userId", "displayName", "locale", "timezone", "createdAt", "updatedAt")
+    VALUES (#{id} || '-profile', #{id}, #{nickname}, 'zh-CN', 'Asia/Shanghai', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+  </insert>
+
+  <insert id="insertRegisteredAuthProvider">
+    INSERT INTO "UserAuthProvider" ("id", "userId", "provider", "providerUserId", "createdAt")
+    VALUES (#{id} || '-local-auth', #{id}, 'LOCAL', #{email}, CURRENT_TIMESTAMP)
+  </insert>
+
+  <insert id="assignRegisteredUserRole">
+    INSERT INTO "UserRoleAssignment" ("id", "userId", "roleId", "assignmentSource", "assignedAt")
+    SELECT #{userId} || '-role-user', #{userId}, r."id", 'SYSTEM', CURRENT_TIMESTAMP
+    FROM "RoleDefinition" r
+    WHERE r."code" = 'USER'
+    ON CONFLICT ("userId", "roleId") DO NOTHING
+  </insert>
+
+  <insert id="assignRegisteredUserQuota">
+    INSERT INTO "UserQuota" (
+      "id", "userId", "planCode", "dailyTurnLimit", "dailyTokenLimit",
+      "maxCharacterCount", "maxActiveSessionCount", "canUploadCustomWorld",
+      "canUsePremiumModels", "effectiveFrom", "createdAt", "updatedAt"
+    )
+    SELECT
+      #{userId} || '-quota',
+      #{userId},
+      q."code",
+      q."dailyTurnLimit",
+      q."dailyTokenLimit",
+      q."maxCharacterCount",
+      q."maxActiveSessionCount",
+      q."canUploadCustomWorld",
+      q."canUsePremiumModels",
+      CURRENT_TIMESTAMP,
+      CURRENT_TIMESTAMP,
+      CURRENT_TIMESTAMP
+    FROM "QuotaPlan" q
+    WHERE q."code" = 'FREE'
+  </insert>
+
+  <insert id="assignRegisteredQuotaPlan">
+    INSERT INTO "QuotaPlanAssignment" ("id", "userId", "quotaPlanId", "assignmentSource", "effectiveFrom", "createdAt", "updatedAt")
+    SELECT #{userId} || '-quota-plan', #{userId}, q."id", 'SYSTEM', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+    FROM "QuotaPlan" q
+    WHERE q."code" = 'FREE'
+  </insert>
+
+  <insert id="assignRegisteredDefaultFeatures">
+    INSERT INTO "UserFeatureAssignment" ("id", "userId", "featureId", "enabled", "assignmentSource", "assignedAt")
+    SELECT #{userId} || '-feature-' || f."code", #{userId}, f."id", true, 'SYSTEM', CURRENT_TIMESTAMP
+    FROM "FeatureFlag" f
+    WHERE f."defaultEnabled" = true
+    ON CONFLICT ("userId", "featureId") DO NOTHING
+  </insert>
+
+  <select id="findSessionByAccessTokenHash" resultMap="AuthSessionRecordMap">
+    SELECT
+      "id",
+      "userId",
+      "sessionTokenHash",
+      "refreshTokenHash",
+      "status"::text AS "status",
+      "expiresAt",
+      "accessTokenExpiresAt",
+      "lastActiveAt"
+    FROM "AuthSession"
+    WHERE "sessionTokenHash" = #{sessionTokenHash}
+  </select>
+
+  <select id="findSessionByRefreshTokenHash" resultMap="AuthSessionRecordMap">
+    SELECT
+      "id",
+      "userId",
+      "sessionTokenHash",
+      "refreshTokenHash",
+      "status"::text AS "status",
+      "expiresAt",
+      "accessTokenExpiresAt",
+      "lastActiveAt"
+    FROM "AuthSession"
+    WHERE "refreshTokenHash" = #{refreshTokenHash}
+  </select>
+
+  <insert id="insertSession">
+    INSERT INTO "AuthSession" (
+      "id", "userId", "sessionTokenHash", "refreshTokenHash", "deviceInfo",
+      "ipAddress", "userAgent", "status", "expiresAt", "accessTokenExpiresAt",
+      "lastActiveAt", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{userId}, #{sessionTokenHash}, #{refreshTokenHash}, CAST(#{deviceInfoJson} AS jsonb),
+      #{ipAddress}, #{userAgent}, 'ACTIVE', #{expiresAt}, #{accessTokenExpiresAt},
+      #{lastActiveAt}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+    )
+  </insert>
+
+  <update id="rotateSession">
+    UPDATE "AuthSession"
+    SET
+      "sessionTokenHash" = #{sessionTokenHash},
+      "refreshTokenHash" = #{refreshTokenHash},
+      "deviceInfo" = CAST(#{deviceInfoJson} AS jsonb),
+      "ipAddress" = #{ipAddress},
+      "userAgent" = #{userAgent},
+      "status" = 'ACTIVE',
+      "expiresAt" = #{expiresAt},
+      "accessTokenExpiresAt" = #{accessTokenExpiresAt},
+      "lastActiveAt" = #{lastActiveAt},
+      "updatedAt" = CURRENT_TIMESTAMP
+    WHERE "id" = #{id}
+  </update>
+
+  <update id="revokeSession">
+    UPDATE "AuthSession"
+    SET "status" = 'REVOKED', "lastActiveAt" = #{lastActiveAt}, "updatedAt" = CURRENT_TIMESTAMP
+    WHERE "id" = #{id}
+  </update>
+
+  <update id="touchSession">
+    UPDATE "AuthSession"
+    SET "lastActiveAt" = #{lastActiveAt}, "updatedAt" = CURRENT_TIMESTAMP
+    WHERE "id" = #{id}
+  </update>
+
+  <select id="findRoleCodesByUserId" resultType="java.lang.String">
+    SELECT role_code
+    FROM (
+      SELECT u."role"::text AS role_code
+      FROM "User" u
+      WHERE u."id" = #{userId}
+      UNION
+      SELECT r."code" AS role_code
+      FROM "UserRoleAssignment" ura
+      JOIN "RoleDefinition" r ON r."id" = ura."roleId"
+      WHERE ura."userId" = #{userId}
+    ) roles
+    ORDER BY role_code ASC
+  </select>
+
+  <select id="findPermissionCodesByUserId" resultType="java.lang.String">
+    SELECT DISTINCT p."code"
+    FROM "UserRoleAssignment" ura
+    JOIN "RoleDefinition" r ON r."id" = ura."roleId"
+    JOIN "RolePermission" rp ON rp."roleId" = r."id"
+    JOIN "Permission" p ON p."id" = rp."permissionId"
+    WHERE ura."userId" = #{userId}
+    ORDER BY p."code" ASC
+  </select>
+
+  <select id="findFeatureFlagsByUserId" resultMap="FeatureFlagRecordMap">
+    SELECT
+      f."code",
+      COALESCE(ufa."enabled", f."defaultEnabled") AS "enabled"
+    FROM "FeatureFlag" f
+    LEFT JOIN "UserFeatureAssignment" ufa ON ufa."featureId" = f."id" AND ufa."userId" = #{userId}
+    ORDER BY f."category"::text ASC, f."code" ASC
+  </select>
+
+  <select id="findCurrentQuotaByUserId" resultMap="QuotaPlanRecordMap">
+    SELECT
+      q."code" AS "planCode",
+      q."name" AS "planName",
+      q."dailyTurnLimit",
+      q."dailyTokenLimit",
+      q."maxCharacterCount",
+      q."maxActiveSessionCount",
+      q."canUploadCustomWorld",
+      q."canUsePremiumModels",
+      qpa."effectiveFrom",
+      qpa."effectiveTo"
+    FROM "QuotaPlanAssignment" qpa
+    JOIN "QuotaPlan" q ON q."id" = qpa."quotaPlanId"
+    WHERE qpa."userId" = #{userId}
+      AND qpa."effectiveFrom" &lt;= CURRENT_TIMESTAMP
+      AND (qpa."effectiveTo" IS NULL OR qpa."effectiveTo" &gt; CURRENT_TIMESTAMP)
+    ORDER BY qpa."effectiveFrom" DESC
+    LIMIT 1
+  </select>
+
+  <select id="findVisibleMenus" resultMap="AdminMenuRecordMap">
+    SELECT
+      "code",
+      "name",
+      "path",
+      "icon",
+      "parentId",
+      "menuType"::text AS "menuType",
+      "sortNo",
+      "requiredPermissionCode"
+    FROM "AdminMenu"
+    WHERE "isVisible" = true
+    ORDER BY "sortNo" ASC, "createdAt" ASC
+  </select>
+</mapper>
