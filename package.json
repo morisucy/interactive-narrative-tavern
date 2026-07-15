@@ -19,6 +19,10 @@
     "stack:status": "bash scripts/stack-status.sh",
     "dev:admin": "cd apps/admin && npm run dev",
     "build:admin": "cd apps/admin && npm run build",
+    "typecheck:api-client": "tsc -p packages/api-client/tsconfig.json",
+    "openapi:generate": "tools/openapi/node_modules/.bin/openapi-typescript packages/api-client/openapi/java-api.json -o packages/api-client/src/generated/api-schema.ts",
+    "openapi:update": "bash scripts/update-java-openapi.sh",
+    "openapi:check": "bash scripts/check-java-openapi.sh",
     "docker:build": "docker compose -f docker-compose.prod.yml build",
     "docker:up": "docker compose -f docker-compose.prod.yml up -d"
   },
@@ -30,6 +34,7 @@
     "framer-motion": "^12.38.0",
     "gsap": "^3.15.0",
     "lottie-react": "^2.4.1",
+    "openapi-fetch": "^0.14.0",
     "puppeteer": "^24.43.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",

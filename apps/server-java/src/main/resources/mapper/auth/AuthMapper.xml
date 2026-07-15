@@ -34,7 +34,7 @@
   <resultMap id="FeatureFlagRecordMap" type="com.intavern.auth.persistence.FeatureFlagRecord">
     <constructor>
       <arg column="code" javaType="java.lang.String"/>
-      <arg column="enabled" javaType="boolean"/>
+      <arg column="enabled" javaType="_boolean"/>
     </constructor>
   </resultMap>
 
@@ -42,12 +42,12 @@
     <constructor>
       <arg column="planCode" javaType="java.lang.String"/>
       <arg column="planName" javaType="java.lang.String"/>
-      <arg column="dailyTurnLimit" javaType="int"/>
-      <arg column="dailyTokenLimit" javaType="int"/>
-      <arg column="maxCharacterCount" javaType="int"/>
-      <arg column="maxActiveSessionCount" javaType="int"/>
-      <arg column="canUploadCustomWorld" javaType="boolean"/>
-      <arg column="canUsePremiumModels" javaType="boolean"/>
+      <arg column="dailyTurnLimit" javaType="_int"/>
+      <arg column="dailyTokenLimit" javaType="_int"/>
+      <arg column="maxCharacterCount" javaType="_int"/>
+      <arg column="maxActiveSessionCount" javaType="_int"/>
+      <arg column="canUploadCustomWorld" javaType="_boolean"/>
+      <arg column="canUsePremiumModels" javaType="_boolean"/>
       <arg column="effectiveFrom" javaType="java.time.Instant"/>
       <arg column="effectiveTo" javaType="java.time.Instant"/>
     </constructor>
@@ -61,7 +61,7 @@
       <arg column="icon" javaType="java.lang.String"/>
       <arg column="parentId" javaType="java.lang.String"/>
       <arg column="menuType" javaType="java.lang.String"/>
-      <arg column="sortNo" javaType="int"/>
+      <arg column="sortNo" javaType="_int"/>
       <arg column="requiredPermissionCode" javaType="java.lang.String"/>
     </constructor>
   </resultMap>
@@ -95,23 +95,23 @@
     INSERT INTO "User" (
       "id", "email", "nickname", "passwordHash", "role", "status", "registerSource", "createdAt", "updatedAt"
     ) VALUES (
-      #{id}, #{email}, #{nickname}, #{passwordHash}, 'USER', 'ACTIVE', 'LOCAL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+      #{id}, #{email}, #{nickname}, #{passwordHash}, 'USER', 'ACTIVE', 'LOCAL', #{registeredAt}, #{registeredAt}
     )
   </insert>
 
   <insert id="insertRegisteredProfile">
     INSERT INTO "PlayerProfile" ("id", "userId", "displayName", "locale", "timezone", "createdAt", "updatedAt")
-    VALUES (#{id} || '-profile', #{id}, #{nickname}, 'zh-CN', 'Asia/Shanghai', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    VALUES (#{id} || '-profile', #{id}, #{nickname}, 'zh-CN', 'Asia/Shanghai', #{registeredAt}, #{registeredAt})
   </insert>
 
   <insert id="insertRegisteredAuthProvider">
     INSERT INTO "UserAuthProvider" ("id", "userId", "provider", "providerUserId", "createdAt")
-    VALUES (#{id} || '-local-auth', #{id}, 'LOCAL', #{email}, CURRENT_TIMESTAMP)
+    VALUES (#{id} || '-local-auth', #{id}, 'LOCAL', #{email}, #{registeredAt})
   </insert>
 
   <insert id="assignRegisteredUserRole">
     INSERT INTO "UserRoleAssignment" ("id", "userId", "roleId", "assignmentSource", "assignedAt")
-    SELECT #{userId} || '-role-user', #{userId}, r."id", 'SYSTEM', CURRENT_TIMESTAMP
+    SELECT #{userId} || '-role-user', #{userId}, r."id", 'SYSTEM', #{assignedAt}
     FROM "RoleDefinition" r
     WHERE r."code" = 'USER'
     ON CONFLICT ("userId", "roleId") DO NOTHING
@@ -133,23 +133,23 @@
       q."maxActiveSessionCount",
       q."canUploadCustomWorld",
       q."canUsePremiumModels",
-      CURRENT_TIMESTAMP,
-      CURRENT_TIMESTAMP,
-      CURRENT_TIMESTAMP
+      #{assignedAt},
+      #{assignedAt},
+      #{assignedAt}
     FROM "QuotaPlan" q
     WHERE q."code" = 'FREE'
   </insert>
 
   <insert id="assignRegisteredQuotaPlan">
     INSERT INTO "QuotaPlanAssignment" ("id", "userId", "quotaPlanId", "assignmentSource", "effectiveFrom", "createdAt", "updatedAt")
-    SELECT #{userId} || '-quota-plan', #{userId}, q."id", 'SYSTEM', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+    SELECT #{userId} || '-quota-plan', #{userId}, q."id", 'SYSTEM', #{assignedAt}, #{assignedAt}, #{assignedAt}
     FROM "QuotaPlan" q
     WHERE q."code" = 'FREE'
   </insert>
 
   <insert id="assignRegisteredDefaultFeatures">
     INSERT INTO "UserFeatureAssignment" ("id", "userId", "featureId", "enabled", "assignmentSource", "assignedAt")
-    SELECT #{userId} || '-feature-' || f."code", #{userId}, f."id", true, 'SYSTEM', CURRENT_TIMESTAMP
+    SELECT #{userId} || '-feature-' || f."code", #{userId}, f."id", true, 'SYSTEM', #{assignedAt}
     FROM "FeatureFlag" f
     WHERE f."defaultEnabled" = true
     ON CONFLICT ("userId", "featureId") DO NOTHING
@@ -191,7 +191,7 @@
     ) VALUES (
       #{id}, #{userId}, #{sessionTokenHash}, #{refreshTokenHash}, CAST(#{deviceInfoJson} AS jsonb),
       #{ipAddress}, #{userAgent}, 'ACTIVE', #{expiresAt}, #{accessTokenExpiresAt},
-      #{lastActiveAt}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+      #{lastActiveAt}, #{lastActiveAt}, #{lastActiveAt}
     )
   </insert>
 
@@ -207,19 +207,19 @@
       "expiresAt" = #{expiresAt},
       "accessTokenExpiresAt" = #{accessTokenExpiresAt},
       "lastActiveAt" = #{lastActiveAt},
-      "updatedAt" = CURRENT_TIMESTAMP
+      "updatedAt" = #{lastActiveAt}
     WHERE "id" = #{id}
   </update>
 
   <update id="revokeSession">
     UPDATE "AuthSession"
-    SET "status" = 'REVOKED', "lastActiveAt" = #{lastActiveAt}, "updatedAt" = CURRENT_TIMESTAMP
+    SET "status" = 'REVOKED', "lastActiveAt" = #{lastActiveAt}, "updatedAt" = #{lastActiveAt}
     WHERE "id" = #{id}
   </update>
 
   <update id="touchSession">
     UPDATE "AuthSession"
-    SET "lastActiveAt" = #{lastActiveAt}, "updatedAt" = CURRENT_TIMESTAMP
+    SET "lastActiveAt" = #{lastActiveAt}, "updatedAt" = #{lastActiveAt}
     WHERE "id" = #{id}
   </update>
 
@@ -272,8 +272,8 @@
     FROM "QuotaPlanAssignment" qpa
     JOIN "QuotaPlan" q ON q."id" = qpa."quotaPlanId"
     WHERE qpa."userId" = #{userId}
-      AND qpa."effectiveFrom" &lt;= CURRENT_TIMESTAMP
-      AND (qpa."effectiveTo" IS NULL OR qpa."effectiveTo" &gt; CURRENT_TIMESTAMP)
+      AND qpa."effectiveFrom" &lt;= #{evaluatedAt}
+      AND (qpa."effectiveTo" IS NULL OR qpa."effectiveTo" &gt; #{evaluatedAt})
     ORDER BY qpa."effectiveFrom" DESC
     LIMIT 1
   </select>

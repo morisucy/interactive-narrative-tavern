@@ -10,6 +10,8 @@ import com.intavern.user.persistence.SaveSummaryRecord;
 import com.intavern.user.persistence.UsageRecord;
 import com.intavern.user.persistence.UserMapper;
 import com.intavern.user.persistence.UserProfileRecord;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -19,10 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserService {
 
   private final UserMapper userMapper;
+  private final Clock clock;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
-  public UserService(UserMapper userMapper) {
+  public UserService(UserMapper userMapper, Clock clock) {
     this.userMapper = userMapper;
+    this.clock = clock;
   }
 
   public UserPayload getMe(String userId) {
@@ -31,22 +35,23 @@ public class UserService {
 
   @Transactional
   public UserPayload updateProfile(String userId, UpdateProfileRequest request) {
+    Instant updatedAt = clock.instant();
     if (request.nickname() != null) {
       if (request.nickname().length() < 2 || request.nickname().length() > 30) {
         throw new BusinessException(ErrorCode.BAD_REQUEST);
       }
-      userMapper.updateUserNickname(userId, request.nickname());
+      userMapper.updateUserNickname(userId, request.nickname(), updatedAt);
     }
 
     if (request.displayName() != null || request.locale() != null || request.timezone() != null) {
-      userMapper.upsertProfile(userId, request.displayName(), request.locale(), request.timezone());
+      userMapper.upsertProfile(userId, request.displayName(), request.locale(), request.timezone(), updatedAt);
     }
 
     return toUserPayload(requireProfile(userId));
   }
 
   public UsagePayload todayUsage(String userId) {
-    LocalDate today = LocalDate.now();
+    LocalDate today = LocalDate.now(clock);
     UsageRecord usage = userMapper.findTodayUsage(userId, today);
     if (usage == null) {
       return new UsagePayload(0, 0, 0, today.toString());

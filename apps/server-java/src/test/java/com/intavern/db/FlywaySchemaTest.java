@@ -2,17 +2,20 @@ package com.intavern.db;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.intavern.security.PermissionCatalog;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.testcontainers.containers.PostgreSQLContainer;
 
 class FlywaySchemaTest {
 
@@ -98,32 +101,94 @@ class FlywaySchemaTest {
   }
 
   @Test
-  void flywayCreatesRequiredTablesInPostgresWhenConfigured() throws Exception {
-    String databaseUrl = System.getenv("FLYWAY_SCHEMA_TEST_DATABASE_URL");
-    Assumptions.assumeTrue(databaseUrl != null && !databaseUrl.isBlank());
+  void flywayCreatesRequiredTablesInPostgres() throws Exception {
+    try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+      postgres.start();
 
-    String user = System.getenv().getOrDefault("FLYWAY_SCHEMA_TEST_DATABASE_USER", "intavern");
-    String password = System.getenv().getOrDefault("FLYWAY_SCHEMA_TEST_DATABASE_PASSWORD", "intavern_local_dev");
+      Flyway.configure()
+        .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+        .locations("classpath:db/migration")
+        .load()
+        .migrate();
 
-    Flyway.configure()
-      .dataSource(databaseUrl, user, password)
-      .cleanDisabled(false)
-      .locations("classpath:db/migration")
-      .load()
-      .clean();
-
-    Flyway.configure()
-      .dataSource(databaseUrl, user, password)
-      .locations("classpath:db/migration")
-      .load()
-      .migrate();
-
-    try (Connection connection = DriverManager.getConnection(databaseUrl, user, password)) {
-      for (String tableName : REQUIRED_TABLES) {
-        try (ResultSet tables = connection.getMetaData().getTables(null, "public", tableName, new String[] { "TABLE" })) {
-          assertThat(tables.next()).as("table %s exists", tableName).isTrue();
+      try (Connection connection = DriverManager.getConnection(
+        postgres.getJdbcUrl(),
+        postgres.getUsername(),
+        postgres.getPassword()
+      )) {
+        for (String tableName : REQUIRED_TABLES) {
+          try (ResultSet tables = connection.getMetaData().getTables(null, "public", tableName, new String[] { "TABLE" })) {
+            assertThat(tables.next()).as("table %s exists", tableName).isTrue();
+          }
         }
+        assertThat(queryString(connection, "SELECT \"email\" FROM \"User\" WHERE \"id\" = 'user-admin'"))
+          .isEqualTo("admin@example.com");
+        assertThat(queryString(connection, """
+          SELECT udt_name
+          FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'User' AND column_name = 'role'
+          """))
+          .isEqualTo("UserRole");
+        assertThat(queryString(connection, """
+          SELECT data_type
+          FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'GameSession' AND column_name = 'currentAttributesJson'
+          """))
+          .isEqualTo("jsonb");
+        assertThat(queryStrings(connection, "SELECT \"code\" FROM \"RoleDefinition\" ORDER BY \"code\""))
+          .containsExactly("ADMIN", "TESTER", "USER");
+        assertThat(queryStrings(connection, "SELECT \"code\" FROM \"QuotaPlan\" ORDER BY \"code\""))
+          .containsExactly("ADMIN_FULL", "FREE", "TESTER_FULL");
+        assertThat(queryStrings(connection, "SELECT \"code\" FROM \"Permission\" ORDER BY \"code\""))
+          .containsExactlyElementsOf(PermissionCatalog.codes());
+        assertThat(queryStrings(connection, "SELECT \"code\" FROM \"FeatureFlag\" ORDER BY \"code\""))
+          .containsExactly(
+            "admin.portal",
+            "gameplay.core",
+            "gameplay.custom-world",
+            "gameplay.history-export",
+            "gameplay.premium-models",
+            "ops.console"
+          );
+        assertThat(queryStrings(connection, """
+          SELECT "code" || ':' || "requiredPermissionCode"
+          FROM "AdminMenu"
+          ORDER BY "code"
+          """))
+          .containsExactly(
+            "dashboard:ops.console.read",
+            "ops:ops.console.read",
+            "ops-console:ops.console.read",
+            "releases:release.read",
+            "sessions:game.session.read",
+            "users:user.read"
+          );
+        assertThat(queryStrings(connection, """
+          SELECT r."code" || ':' || COUNT(*)::text
+          FROM "RolePermission" rp
+          JOIN "RoleDefinition" r ON r."id" = rp."roleId"
+          GROUP BY r."code"
+          ORDER BY r."code"
+          """))
+          .containsExactly("ADMIN:12", "TESTER:6", "USER:4");
       }
+    }
+  }
+
+  private static String queryString(Connection connection, String sql) throws Exception {
+    try (Statement statement = connection.createStatement(); ResultSet result = statement.executeQuery(sql)) {
+      assertThat(result.next()).as("query returned a row: %s", sql).isTrue();
+      return result.getString(1);
+    }
+  }
+
+  private static List<String> queryStrings(Connection connection, String sql) throws Exception {
+    try (Statement statement = connection.createStatement(); ResultSet result = statement.executeQuery(sql)) {
+      List<String> values = new ArrayList<>();
+      while (result.next()) {
+        values.add(result.getString(1));
+      }
+      return values;
     }
   }
 }

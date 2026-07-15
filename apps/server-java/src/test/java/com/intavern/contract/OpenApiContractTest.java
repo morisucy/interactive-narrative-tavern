@@ -1,0 +1,148 @@
+package com.intavern.contract;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.intavern.security.PermissionCatalog;
+import com.intavern.security.PublicEndpoint;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class OpenApiContractTest {
+
+  @Container
+  private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+  @LocalServerPort
+  private int port;
+
+  @Autowired
+  private JdbcTemplate jdbcTemplate;
+
+  @Autowired
+  private RequestMappingHandlerMapping handlerMapping;
+
+  @DynamicPropertySource
+  static void databaseProperties(DynamicPropertyRegistry registry) {
+    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+    registry.add("spring.datasource.username", POSTGRES::getUsername);
+    registry.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  @Test
+  void runningJavaApplicationMatchesCommittedOpenApiContract() throws Exception {
+    HttpResponse<String> response = HttpClient.newHttpClient().send(
+      HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v3/api-docs")).GET().build(),
+      HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
+    );
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    JsonNode actualContract = OBJECT_MAPPER.readTree(response.body());
+    assertThat(actualContract.at("/paths/~1api~1auth~1login/post").isMissingNode()).isFalse();
+    assertThat(actualContract.at("/paths/~1api~1health/get").isMissingNode()).isFalse();
+
+    String canonicalContract = canonicalJson(actualContract);
+    Path serverProject = Path.of(System.getProperty("intavern.project.basedir"));
+    Path generatedContract = serverProject.resolve("target/openapi/java-api.json");
+    Path committedContract = serverProject.resolve("../../packages/api-client/openapi/java-api.json").normalize();
+    Files.createDirectories(generatedContract.getParent());
+    Files.writeString(generatedContract, canonicalContract, StandardCharsets.UTF_8);
+
+    if (Boolean.getBoolean("intavern.openapi.update")) {
+      Files.createDirectories(committedContract.getParent());
+      Files.writeString(committedContract, canonicalContract, StandardCharsets.UTF_8);
+    }
+
+    assertThat(committedContract)
+      .as("Run scripts/update-java-openapi.sh after an intentional contract change")
+      .exists();
+    assertThat(canonicalJson(OBJECT_MAPPER.readTree(committedContract.toFile())))
+      .as("Committed Java OpenAPI contract has drifted")
+      .isEqualTo(canonicalContract);
+  }
+
+  @Test
+  void endpointPermissionAndMenuMetadataReferencesTheJavaCatalog() {
+    var databasePermissions = new TreeSet<>(
+      jdbcTemplate.queryForList("SELECT \"code\" FROM \"Permission\"", String.class)
+    );
+    assertThat(databasePermissions).containsExactlyElementsOf(PermissionCatalog.codes());
+
+    var unknownMenuPermissions = jdbcTemplate.queryForList(
+      """
+      SELECT DISTINCT m."requiredPermissionCode"
+      FROM "AdminMenu" m
+      LEFT JOIN "Permission" p ON p."code" = m."requiredPermissionCode"
+      WHERE m."requiredPermissionCode" IS NOT NULL AND p."id" IS NULL
+      """,
+      String.class
+    );
+    assertThat(unknownMenuPermissions).isEmpty();
+
+    var applicationHandlers = handlerMapping.getHandlerMethods().values().stream()
+      .filter(handler -> handler.getBeanType().getPackageName().startsWith("com.intavern"))
+      .toList();
+
+    assertThat(applicationHandlers)
+      .extracting(HandlerMethod::getMethod)
+      .allSatisfy(method -> {
+        PublicEndpoint publicEndpoint = AnnotatedElementUtils.findMergedAnnotation(method, PublicEndpoint.class);
+        SaCheckPermission protectedEndpoint = AnnotatedElementUtils.findMergedAnnotation(method, SaCheckPermission.class);
+        assertThat((publicEndpoint != null ? 1 : 0) + (protectedEndpoint != null ? 1 : 0))
+          .as("%s must declare exactly one access policy", method.toGenericString())
+          .isEqualTo(1);
+        if (protectedEndpoint != null) {
+          assertThat(protectedEndpoint.value()).isNotEmpty();
+          assertThat(protectedEndpoint.value())
+            .as("%s references known Permissions", method.toGenericString())
+            .allMatch(PermissionCatalog.codes()::contains);
+        }
+      });
+  }
+
+  private static String canonicalJson(JsonNode node) throws Exception {
+    return OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(sort(node)) + "\n";
+  }
+
+  private static JsonNode sort(JsonNode node) {
+    if (node.isObject()) {
+      ObjectNode sorted = OBJECT_MAPPER.createObjectNode();
+      new TreeSet<>(node.properties().stream().map(java.util.Map.Entry::getKey).toList())
+        .forEach(key -> sorted.set(key, sort(node.get(key))));
+      return sorted;
+    }
+    if (node.isArray()) {
+      ArrayNode sorted = OBJECT_MAPPER.createArrayNode();
+      node.forEach(item -> sorted.add(sort(item)));
+      return sorted;
+    }
+    return node;
+  }
+}

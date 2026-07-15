@@ -19,9 +19,9 @@
 
   <resultMap id="UsageRecordMap" type="com.intavern.user.persistence.UsageRecord">
     <constructor>
-      <arg column="turnCount" javaType="int"/>
-      <arg column="promptTokens" javaType="int"/>
-      <arg column="completionTokens" javaType="int"/>
+      <arg column="turnCount" javaType="_int"/>
+      <arg column="promptTokens" javaType="_int"/>
+      <arg column="completionTokens" javaType="_int"/>
       <arg column="date" javaType="java.time.LocalDate"/>
     </constructor>
   </resultMap>
@@ -40,8 +40,8 @@
       <arg column="worldName" javaType="java.lang.String"/>
       <arg column="worldType" javaType="java.lang.String"/>
       <arg column="updatedAt" javaType="java.time.Instant"/>
-      <arg column="roundCount" javaType="int"/>
-      <arg column="isFinished" javaType="boolean"/>
+      <arg column="roundCount" javaType="_int"/>
+      <arg column="isFinished" javaType="_boolean"/>
       <arg column="finalTitle" javaType="java.lang.String"/>
       <arg column="finalComment" javaType="java.lang.String"/>
       <arg column="pendingEvent" javaType="java.lang.String"/>
@@ -69,7 +69,7 @@
 
   <update id="updateUserNickname">
     UPDATE "User"
-    SET "nickname" = #{nickname}, "updatedAt" = CURRENT_TIMESTAMP
+    SET "nickname" = #{nickname}, "updatedAt" = #{updatedAt}
     WHERE "id" = #{userId}
   </update>
 
@@ -81,15 +81,15 @@
       COALESCE(#{displayName}, u."nickname"),
       COALESCE(#{locale}, 'zh-CN'),
       COALESCE(#{timezone}, 'Asia/Shanghai'),
-      CURRENT_TIMESTAMP,
-      CURRENT_TIMESTAMP
+      #{updatedAt},
+      #{updatedAt}
     FROM "User" u
     WHERE u."id" = #{userId}
     ON CONFLICT ("userId") DO UPDATE SET
       "displayName" = COALESCE(EXCLUDED."displayName", "PlayerProfile"."displayName"),
       "locale" = COALESCE(EXCLUDED."locale", "PlayerProfile"."locale"),
       "timezone" = COALESCE(EXCLUDED."timezone", "PlayerProfile"."timezone"),
-      "updatedAt" = CURRENT_TIMESTAMP
+      "updatedAt" = #{updatedAt}
   </insert>
 
   <select id="findTodayUsage" resultMap="UsageRecordMap">

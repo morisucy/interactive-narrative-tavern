@@ -7,6 +7,7 @@ import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.security.AuthenticatedPrincipal;
+import java.time.Clock;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,9 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminService {
 
   private final AdminMapper adminMapper;
+  private final Clock clock;
 
-  public AdminService(AdminMapper adminMapper) {
+  public AdminService(AdminMapper adminMapper, Clock clock) {
     this.adminMapper = adminMapper;
+    this.clock = clock;
   }
 
   public PageResponse<AdminUserRecord> listUsers(AuthenticatedPrincipal principal, int page, int limit) {
@@ -57,7 +60,7 @@ public class AdminService {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
 
-    adminMapper.updateUserRole(userId, role);
+    adminMapper.updateUserRole(userId, role, clock.instant());
     return adminMapper.findUserById(userId);
   }
 

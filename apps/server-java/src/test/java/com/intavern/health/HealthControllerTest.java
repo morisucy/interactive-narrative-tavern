@@ -5,8 +5,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.error.GlobalExceptionHandler;
 import com.intavern.common.web.TraceIdFilter;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,9 +23,12 @@ class HealthControllerTest {
 
   @BeforeEach
   void setUp() {
+    ApiResponseFactory responses = new ApiResponseFactory(
+      Clock.fixed(Instant.parse("2026-07-09T12:00:00Z"), ZoneOffset.UTC)
+    );
     this.mockMvc = MockMvcBuilders
-      .standaloneSetup(new HealthController(new FakeDependencyHealthService()))
-      .setControllerAdvice(new GlobalExceptionHandler())
+      .standaloneSetup(new HealthController(new FakeDependencyHealthService(), responses))
+      .setControllerAdvice(new GlobalExceptionHandler(responses))
       .addFilters(new TraceIdFilter())
       .build();
   }

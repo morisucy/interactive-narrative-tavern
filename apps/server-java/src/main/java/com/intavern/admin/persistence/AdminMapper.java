@@ -1,5 +1,6 @@
 package com.intavern.admin.persistence;
 
+import java.time.Instant;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -15,7 +16,11 @@ public interface AdminMapper {
 
   long countAdmins();
 
-  void updateUserRole(@Param("userId") String userId, @Param("role") String role);
+  void updateUserRole(
+    @Param("userId") String userId,
+    @Param("role") String role,
+    @Param("updatedAt") Instant updatedAt
+  );
 
   long countSessions();
 

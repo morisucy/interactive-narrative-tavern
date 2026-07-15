@@ -1,5 +1,6 @@
 package com.intavern.auth;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -18,10 +19,13 @@ import com.intavern.auth.persistence.AuthUserRecord;
 import com.intavern.auth.persistence.FeatureFlagRecord;
 import com.intavern.auth.persistence.QuotaPlanRecord;
 import com.intavern.common.error.GlobalExceptionHandler;
+import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
 import com.intavern.security.PasswordHasher;
 import com.intavern.security.TokenService;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,10 +47,12 @@ class AuthControllerTest {
   @BeforeEach
   void setUp() {
     authMapper = new InMemoryAuthMapper();
-    AuthService authService = new AuthService(authMapper, new PasswordHasher(), new TokenService(), 86_400, 604_800);
+    Clock clock = Clock.fixed(Instant.parse("2026-07-09T12:00:00Z"), ZoneOffset.UTC);
+    ApiResponseFactory responses = new ApiResponseFactory(clock);
+    AuthService authService = new AuthService(authMapper, new PasswordHasher(), new TokenService(), 86_400, 604_800, clock);
     mockMvc = MockMvcBuilders
-      .standaloneSetup(new AuthController(authService, false))
-      .setControllerAdvice(new GlobalExceptionHandler())
+      .standaloneSetup(new AuthController(authService, false, responses))
+      .setControllerAdvice(new GlobalExceptionHandler(responses))
       .addFilters(new TraceIdFilter())
       .build();
   }
@@ -73,6 +79,7 @@ class AuthControllerTest {
       .andExpect(jsonPath("$.data.capabilities.currentQuota.planCode").value("TESTER_FULL"))
       .andExpect(jsonPath("$.data.capabilities.menus[0].code").value("dashboard"))
       .andReturn();
+    assertThat(authMapper.lastQuotaEvaluationAt).isEqualTo(Instant.parse("2026-07-09T12:00:00Z"));
 
     JsonNode loginBody = objectMapper.readTree(login.getResponse().getContentAsString());
     String accessToken = loginBody.at("/data/accessToken").asText();
@@ -124,6 +131,8 @@ class AuthControllerTest {
   }
 
   private static final class InMemoryAuthMapper implements AuthMapper {
+    private Instant lastQuotaEvaluationAt;
+
     private final AuthUserRecord tester = new AuthUserRecord(
       "user-tester",
       "tester@example.com",
@@ -188,19 +197,19 @@ class AuthControllerTest {
     }
 
     @Override
-    public void assignRegisteredUserRole(String userId) {
+    public void assignRegisteredUserRole(String userId, Instant assignedAt) {
     }
 
     @Override
-    public void assignRegisteredUserQuota(String userId) {
+    public void assignRegisteredUserQuota(String userId, Instant assignedAt) {
     }
 
     @Override
-    public void assignRegisteredQuotaPlan(String userId) {
+    public void assignRegisteredQuotaPlan(String userId, Instant assignedAt) {
     }
 
     @Override
-    public void assignRegisteredDefaultFeatures(String userId) {
+    public void assignRegisteredDefaultFeatures(String userId, Instant assignedAt) {
     }
 
     @Override
@@ -298,7 +307,8 @@ class AuthControllerTest {
     }
 
     @Override
-    public Optional<QuotaPlanRecord> findCurrentQuotaByUserId(String userId) {
+    public Optional<QuotaPlanRecord> findCurrentQuotaByUserId(String userId, Instant evaluatedAt) {
+      lastQuotaEvaluationAt = evaluatedAt;
       if (!"user-tester".equals(userId)) {
         return Optional.of(new QuotaPlanRecord("FREE", "基础免费版", 30, 60_000, 3, 5, false, false, Instant.parse("2026-01-01T00:00:00Z"), null));
       }

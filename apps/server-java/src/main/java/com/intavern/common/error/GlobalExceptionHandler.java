@@ -1,8 +1,11 @@
 package com.intavern.common.error;
 
 import com.intavern.common.api.ApiResponse;
+import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -10,6 +13,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+  private final ApiResponseFactory responses;
+
+  public GlobalExceptionHandler(ApiResponseFactory responses) {
+    this.responses = responses;
+  }
 
   @ExceptionHandler(BusinessException.class)
   public ResponseEntity<ApiResponse<Void>> handleBusinessException(
@@ -19,7 +29,7 @@ public class GlobalExceptionHandler {
     ErrorCode code = exception.errorCode();
     return ResponseEntity
       .status(code.status())
-      .body(ApiResponse.failure(code.name(), code.message(), traceId(request)));
+      .body(responses.failure(code.name(), code.message(), traceId(request)));
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -30,7 +40,7 @@ public class GlobalExceptionHandler {
     ErrorCode code = ErrorCode.VALIDATION_FAILED;
     return ResponseEntity
       .status(code.status())
-      .body(ApiResponse.failure(code.name(), code.message(), traceId(request)));
+      .body(responses.failure(code.name(), code.message(), traceId(request)));
   }
 
   @ExceptionHandler(Exception.class)
@@ -39,9 +49,10 @@ public class GlobalExceptionHandler {
     HttpServletRequest request
   ) {
     ErrorCode code = ErrorCode.SYSTEM_INTERNAL_ERROR;
+    LOGGER.error("Unhandled request failure traceId={}", traceId(request), exception);
     return ResponseEntity
       .status(code.status())
-      .body(ApiResponse.failure(code.name(), code.message(), traceId(request)));
+      .body(responses.failure(code.name(), code.message(), traceId(request)));
   }
 
   private String traceId(HttpServletRequest request) {

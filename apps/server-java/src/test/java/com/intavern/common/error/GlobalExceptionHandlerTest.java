@@ -5,7 +5,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,9 +23,12 @@ class GlobalExceptionHandlerTest {
 
   @BeforeEach
   void setUp() {
+    ApiResponseFactory responses = new ApiResponseFactory(
+      Clock.fixed(Instant.parse("2026-07-09T12:00:00Z"), ZoneOffset.UTC)
+    );
     this.mockMvc = MockMvcBuilders
       .standaloneSetup(new ProbeController())
-      .setControllerAdvice(new GlobalExceptionHandler())
+      .setControllerAdvice(new GlobalExceptionHandler(responses))
       .addFilters(new TraceIdFilter())
       .build();
   }
@@ -35,7 +42,7 @@ class GlobalExceptionHandlerTest {
       .andExpect(jsonPath("$.message").value("请求参数不合法"))
       .andExpect(jsonPath("$.data").doesNotExist())
       .andExpect(jsonPath("$.traceId").value("trace-from-test"))
-      .andExpect(jsonPath("$.timestamp").isNumber());
+      .andExpect(jsonPath("$.timestamp").value(1_783_598_400_000L));
   }
 
   @RestController

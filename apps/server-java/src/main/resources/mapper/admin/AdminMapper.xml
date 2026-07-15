@@ -20,7 +20,7 @@
       <arg column="id" javaType="java.lang.String"/>
       <arg column="userId" javaType="java.lang.String"/>
       <arg column="status" javaType="java.lang.String"/>
-      <arg column="turnCount" javaType="int"/>
+      <arg column="turnCount" javaType="_int"/>
       <arg column="createdAt" javaType="java.time.Instant"/>
       <arg column="updatedAt" javaType="java.time.Instant"/>
       <arg column="worldType" javaType="java.lang.String"/>
@@ -64,7 +64,7 @@
 
   <update id="updateUserRole">
     UPDATE "User"
-    SET "role" = CAST(#{role} AS "UserRole"), "updatedAt" = CURRENT_TIMESTAMP
+    SET "role" = CAST(#{role} AS "UserRole"), "updatedAt" = #{updatedAt}
     WHERE "id" = #{userId}
   </update>
 

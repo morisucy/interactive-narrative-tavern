@@ -1,5 +1,6 @@
 package com.intavern.user.persistence;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -10,13 +11,18 @@ public interface UserMapper {
 
   UserProfileRecord findProfileByUserId(@Param("userId") String userId);
 
-  void updateUserNickname(@Param("userId") String userId, @Param("nickname") String nickname);
+  void updateUserNickname(
+    @Param("userId") String userId,
+    @Param("nickname") String nickname,
+    @Param("updatedAt") Instant updatedAt
+  );
 
   void upsertProfile(
     @Param("userId") String userId,
     @Param("displayName") String displayName,
     @Param("locale") String locale,
-    @Param("timezone") String timezone
+    @Param("timezone") String timezone,
+    @Param("updatedAt") Instant updatedAt
   );
 
   UsageRecord findTodayUsage(@Param("userId") String userId, @Param("usageDate") LocalDate usageDate);

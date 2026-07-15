@@ -26,6 +26,7 @@ import com.intavern.config.AppProperties;
 import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.security.PasswordHasher;
 import com.intavern.security.TokenService;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,6 +43,7 @@ public class AuthService {
   private final AuthMapper authMapper;
   private final PasswordHasher passwordHasher;
   private final TokenService tokenService;
+  private final Clock clock;
   private final long accessTokenTtlSeconds;
   private final long refreshTokenTtlSeconds;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -51,14 +53,16 @@ public class AuthService {
     AuthMapper authMapper,
     PasswordHasher passwordHasher,
     TokenService tokenService,
-    AppProperties appProperties
+    AppProperties appProperties,
+    Clock clock
   ) {
     this(
       authMapper,
       passwordHasher,
       tokenService,
       appProperties.auth().accessTokenTtlSeconds(),
-      appProperties.auth().refreshTokenTtlSeconds()
+      appProperties.auth().refreshTokenTtlSeconds(),
+      clock
     );
   }
 
@@ -67,11 +71,13 @@ public class AuthService {
     PasswordHasher passwordHasher,
     TokenService tokenService,
     long accessTokenTtlSeconds,
-    long refreshTokenTtlSeconds
+    long refreshTokenTtlSeconds,
+    Clock clock
   ) {
     this.authMapper = authMapper;
     this.passwordHasher = passwordHasher;
     this.tokenService = tokenService;
+    this.clock = clock;
     this.accessTokenTtlSeconds = accessTokenTtlSeconds;
     this.refreshTokenTtlSeconds = refreshTokenTtlSeconds;
   }
@@ -97,14 +103,21 @@ public class AuthService {
     }
 
     String userId = UUID.randomUUID().toString();
-    AuthRegistrationInsert registration = new AuthRegistrationInsert(userId, email, nickname, passwordHasher.hash(password));
+    Instant registeredAt = clock.instant();
+    AuthRegistrationInsert registration = new AuthRegistrationInsert(
+      userId,
+      email,
+      nickname,
+      passwordHasher.hash(password),
+      registeredAt
+    );
     authMapper.insertRegisteredUser(registration);
     authMapper.insertRegisteredProfile(registration);
     authMapper.insertRegisteredAuthProvider(registration);
-    authMapper.assignRegisteredUserRole(userId);
-    authMapper.assignRegisteredUserQuota(userId);
-    authMapper.assignRegisteredQuotaPlan(userId);
-    authMapper.assignRegisteredDefaultFeatures(userId);
+    authMapper.assignRegisteredUserRole(userId, registeredAt);
+    authMapper.assignRegisteredUserQuota(userId, registeredAt);
+    authMapper.assignRegisteredQuotaPlan(userId, registeredAt);
+    authMapper.assignRegisteredDefaultFeatures(userId, registeredAt);
 
     AuthUserRecord user = authMapper.findUserById(userId).orElseThrow(() -> new BusinessException(ErrorCode.SYSTEM_INTERNAL_ERROR));
     return issueSession(user, requestMeta);
@@ -122,7 +135,7 @@ public class AuthService {
 
     String accessToken = tokenService.newAccessToken();
     String rotatedRefreshToken = tokenService.newRefreshToken();
-    Instant now = Instant.now();
+    Instant now = clock.instant();
     Instant accessTokenExpiresAt = now.plusSeconds(accessTokenTtlSeconds);
     Instant expiresAt = now.plusSeconds(refreshTokenTtlSeconds);
 
@@ -144,14 +157,14 @@ public class AuthService {
   @Transactional
   public LogoutResponse logout(String accessToken) {
     AuthSessionRecord session = resolveAccessSession(accessToken);
-    authMapper.revokeSession(session.id(), Instant.now());
+    authMapper.revokeSession(session.id(), clock.instant());
     return new LogoutResponse(true);
   }
 
   @Transactional
   public MeResponse me(String accessToken) {
     AuthenticatedPrincipal principal = authenticateAccessToken(accessToken);
-    authMapper.touchSession(principal.session().sessionId(), Instant.now());
+    authMapper.touchSession(principal.session().sessionId(), clock.instant());
     return new MeResponse(true, principal.session(), principal.user(), principal.capabilities());
   }
 
@@ -170,7 +183,7 @@ public class AuthService {
   private AuthResponse issueSession(AuthUserRecord user, RequestMeta requestMeta) {
     String accessToken = tokenService.newAccessToken();
     String refreshToken = tokenService.newRefreshToken();
-    Instant now = Instant.now();
+    Instant now = clock.instant();
     Instant accessTokenExpiresAt = now.plusSeconds(accessTokenTtlSeconds);
     Instant expiresAt = now.plusSeconds(refreshTokenTtlSeconds);
     String sessionId = UUID.randomUUID().toString();
@@ -212,14 +225,14 @@ public class AuthService {
     AuthSessionRecord session = authMapper
       .findSessionByAccessTokenHash(tokenService.sha256Hex(accessToken))
       .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-    if (!"ACTIVE".equals(session.status()) || !session.accessTokenExpiresAt().isAfter(Instant.now())) {
+    if (!"ACTIVE".equals(session.status()) || !session.accessTokenExpiresAt().isAfter(clock.instant())) {
       throw new BusinessException(ErrorCode.UNAUTHORIZED);
     }
     return session;
   }
 
   private void assertRefreshSessionValid(AuthSessionRecord session) {
-    if (!"ACTIVE".equals(session.status()) || !session.expiresAt().isAfter(Instant.now())) {
+    if (!"ACTIVE".equals(session.status()) || !session.expiresAt().isAfter(clock.instant())) {
       throw new BusinessException(ErrorCode.UNAUTHORIZED);
     }
   }
@@ -251,7 +264,7 @@ public class AuthService {
       .map(Map.Entry::getKey)
       .sorted()
       .toList();
-    QuotaPayload quota = authMapper.findCurrentQuotaByUserId(userId).map(this::quotaPayload).orElse(null);
+    QuotaPayload quota = authMapper.findCurrentQuotaByUserId(userId, clock.instant()).map(this::quotaPayload).orElse(null);
     List<MenuPayload> menus = menus(permissions, featureFlags);
     return new CapabilitiesPayload(roles, permissions, featureFlags, enabledFeatures, quota, menus);
   }

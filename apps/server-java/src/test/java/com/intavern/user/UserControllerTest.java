@@ -10,6 +10,7 @@ import com.intavern.auth.model.AuthPayloads.ProfilePayload;
 import com.intavern.auth.model.AuthPayloads.SessionPayload;
 import com.intavern.auth.model.AuthPayloads.UserPayload;
 import com.intavern.common.error.GlobalExceptionHandler;
+import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
 import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.security.CurrentUserContext;
@@ -18,8 +19,10 @@ import com.intavern.user.persistence.UsageRecord;
 import com.intavern.user.persistence.UserMapper;
 import com.intavern.user.persistence.UserProfileRecord;
 import jakarta.servlet.Filter;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,10 +37,12 @@ class UserControllerTest {
 
   @BeforeEach
   void setUp() {
-    UserService userService = new UserService(new FakeUserMapper());
+    Clock clock = Clock.fixed(Instant.parse("2026-07-09T12:00:00Z"), ZoneOffset.UTC);
+    ApiResponseFactory responses = new ApiResponseFactory(clock);
+    UserService userService = new UserService(new FakeUserMapper(), clock);
     mockMvc = MockMvcBuilders
-      .standaloneSetup(new UserController(userService))
-      .setControllerAdvice(new GlobalExceptionHandler())
+      .standaloneSetup(new UserController(userService, responses))
+      .setControllerAdvice(new GlobalExceptionHandler(responses))
       .addFilters(new TraceIdFilter(), currentUserFilter("user-tester", "TESTER"))
       .build();
   }
@@ -106,12 +111,12 @@ class UserControllerTest {
     }
 
     @Override
-    public void updateUserNickname(String userId, String nickname) {
+    public void updateUserNickname(String userId, String nickname, Instant updatedAt) {
       profile = new UserProfileRecord(profile.userId(), profile.email(), nickname, profile.role(), profile.status(), profile.displayName(), profile.locale(), profile.timezone());
     }
 
     @Override
-    public void upsertProfile(String userId, String displayName, String locale, String timezone) {
+    public void upsertProfile(String userId, String displayName, String locale, String timezone, Instant updatedAt) {
       profile = new UserProfileRecord(profile.userId(), profile.email(), profile.nickname(), profile.role(), profile.status(), displayName, locale, timezone);
     }
 

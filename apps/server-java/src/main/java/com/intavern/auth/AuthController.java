@@ -1,14 +1,18 @@
 package com.intavern.auth;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.intavern.auth.dto.LoginRequest;
 import com.intavern.auth.dto.RegisterRequest;
 import com.intavern.auth.model.AuthPayloads.AuthResponse;
 import com.intavern.auth.model.AuthPayloads.LogoutResponse;
 import com.intavern.auth.model.AuthPayloads.MeResponse;
 import com.intavern.common.api.ApiResponse;
+import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
 import com.intavern.config.AppProperties;
 import com.intavern.security.BearerTokens;
+import com.intavern.security.PermissionCatalog;
+import com.intavern.security.PublicEndpoint;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,19 +31,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
   private final AuthService authService;
+  private final ApiResponseFactory responses;
   private final boolean secureCookie;
 
   @Autowired
-  public AuthController(AuthService authService, AppProperties appProperties) {
-    this(authService, appProperties.cookie().secure());
+  public AuthController(AuthService authService, AppProperties appProperties, ApiResponseFactory responses) {
+    this(authService, appProperties.cookie().secure(), responses);
   }
 
-  AuthController(AuthService authService, boolean secureCookie) {
+  AuthController(AuthService authService, boolean secureCookie, ApiResponseFactory responses) {
     this.authService = authService;
     this.secureCookie = secureCookie;
+    this.responses = responses;
   }
 
   @PostMapping("/register")
+  @PublicEndpoint
   public ApiResponse<AuthResponse> register(
     @Valid @RequestBody RegisterRequest request,
     HttpServletRequest servletRequest,
@@ -47,10 +54,11 @@ public class AuthController {
   ) {
     AuthResponse response = authService.register(request.email(), request.password(), request.nickname(), requestMeta(servletRequest));
     setRefreshCookie(servletResponse, response.refreshToken());
-    return ApiResponse.ok(response, traceId(servletRequest));
+    return responses.ok(response, traceId(servletRequest));
   }
 
   @PostMapping("/login")
+  @PublicEndpoint
   public ApiResponse<AuthResponse> login(
     @Valid @RequestBody LoginRequest request,
     HttpServletRequest servletRequest,
@@ -58,18 +66,20 @@ public class AuthController {
   ) {
     AuthResponse response = authService.login(request.email(), request.password(), requestMeta(servletRequest));
     setRefreshCookie(servletResponse, response.refreshToken());
-    return ApiResponse.ok(response, traceId(servletRequest));
+    return responses.ok(response, traceId(servletRequest));
   }
 
   @PostMapping("/refresh")
+  @PublicEndpoint
   public ApiResponse<AuthResponse> refresh(HttpServletRequest request, HttpServletResponse response) {
     String refreshToken = refreshToken(request);
     AuthResponse authResponse = authService.refresh(refreshToken, requestMeta(request));
     setRefreshCookie(response, authResponse.refreshToken());
-    return ApiResponse.ok(authResponse, traceId(request));
+    return responses.ok(authResponse, traceId(request));
   }
 
   @PostMapping("/logout")
+  @SaCheckPermission(PermissionCatalog.AUTH_SESSION_REVOKE_SELF)
   public ApiResponse<LogoutResponse> logout(
     @RequestHeader(name = "Authorization", required = false) String authorization,
     HttpServletRequest request,
@@ -77,15 +87,16 @@ public class AuthController {
   ) {
     LogoutResponse logoutResponse = authService.logout(BearerTokens.require(authorization));
     clearRefreshCookie(response);
-    return ApiResponse.ok(logoutResponse, traceId(request));
+    return responses.ok(logoutResponse, traceId(request));
   }
 
   @GetMapping("/me")
+  @SaCheckPermission(PermissionCatalog.AUTH_ME_READ)
   public ApiResponse<MeResponse> me(
     @RequestHeader(name = "Authorization", required = false) String authorization,
     HttpServletRequest request
   ) {
-    return ApiResponse.ok(authService.me(BearerTokens.require(authorization)), traceId(request));
+    return responses.ok(authService.me(BearerTokens.require(authorization)), traceId(request));
   }
 
   private void setRefreshCookie(HttpServletResponse response, String refreshToken) {

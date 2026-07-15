@@ -19,13 +19,13 @@ public interface AuthMapper {
 
   void insertRegisteredAuthProvider(AuthRegistrationInsert registration);
 
-  void assignRegisteredUserRole(@Param("userId") String userId);
+  void assignRegisteredUserRole(@Param("userId") String userId, @Param("assignedAt") Instant assignedAt);
 
-  void assignRegisteredUserQuota(@Param("userId") String userId);
+  void assignRegisteredUserQuota(@Param("userId") String userId, @Param("assignedAt") Instant assignedAt);
 
-  void assignRegisteredQuotaPlan(@Param("userId") String userId);
+  void assignRegisteredQuotaPlan(@Param("userId") String userId, @Param("assignedAt") Instant assignedAt);
 
-  void assignRegisteredDefaultFeatures(@Param("userId") String userId);
+  void assignRegisteredDefaultFeatures(@Param("userId") String userId, @Param("assignedAt") Instant assignedAt);
 
   Optional<AuthSessionRecord> findSessionByAccessTokenHash(@Param("sessionTokenHash") String sessionTokenHash);
 
@@ -45,7 +45,10 @@ public interface AuthMapper {
 
   List<FeatureFlagRecord> findFeatureFlagsByUserId(@Param("userId") String userId);
 
-  Optional<QuotaPlanRecord> findCurrentQuotaByUserId(@Param("userId") String userId);
+  Optional<QuotaPlanRecord> findCurrentQuotaByUserId(
+    @Param("userId") String userId,
+    @Param("evaluatedAt") Instant evaluatedAt
+  );
 
   List<AdminMenuRecord> findVisibleMenus();
 }

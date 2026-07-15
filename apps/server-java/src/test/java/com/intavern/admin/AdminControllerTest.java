@@ -14,11 +14,14 @@ import com.intavern.auth.model.AuthPayloads.ProfilePayload;
 import com.intavern.auth.model.AuthPayloads.SessionPayload;
 import com.intavern.auth.model.AuthPayloads.UserPayload;
 import com.intavern.common.error.GlobalExceptionHandler;
+import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
 import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.security.CurrentUserContext;
 import jakarta.servlet.Filter;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -71,10 +74,14 @@ class AdminControllerTest {
   }
 
   private MockMvc mockMvc(String userId, String role) {
-    AdminService adminService = new AdminService(new FakeAdminMapper());
+    Clock clock = Clock.fixed(Instant.parse("2026-07-09T12:00:00Z"), ZoneOffset.UTC);
+    AdminService adminService = new AdminService(new FakeAdminMapper(), clock);
+    ApiResponseFactory responses = new ApiResponseFactory(
+      clock
+    );
     return MockMvcBuilders
-      .standaloneSetup(new AdminController(adminService))
-      .setControllerAdvice(new GlobalExceptionHandler())
+      .standaloneSetup(new AdminController(adminService, responses))
+      .setControllerAdvice(new GlobalExceptionHandler(responses))
       .addFilters(new TraceIdFilter(), currentUserFilter(userId, role))
       .build();
   }
@@ -121,7 +128,7 @@ class AdminControllerTest {
     }
 
     @Override
-    public void updateUserRole(String userId, String role) {
+    public void updateUserRole(String userId, String role, Instant updatedAt) {
     }
 
     @Override
