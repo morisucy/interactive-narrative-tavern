@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intavern.local/schema/intavern.world.v1.schema.json",
+  "title": "Interactive Narrative Tavern World Revision v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "worldCode",
+    "worldName",
+    "revisionNo",
+    "schemaVersion",
+    "title",
+    "theme",
+    "premise",
+    "opening",
+    "rules"
+  ],
+  "properties": {
+    "worldCode": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+    },
+    "worldName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "revisionNo": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "schemaVersion": {
+      "const": "intavern.world.v1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "theme": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "premise": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "opening": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["location", "situation"],
+      "properties": {
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "situation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["initialAttributes", "maxTurns"],
+      "properties": {
+        "initialAttributes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resolve", "insight", "vitality"],
+          "properties": {
+            "resolve": { "type": "integer", "minimum": 0, "maximum": 10 },
+            "insight": { "type": "integer", "minimum": 0, "maximum": 10 },
+            "vitality": { "type": "integer", "minimum": 0, "maximum": 10 }
+          }
+        },
+        "maxTurns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    }
+  }
+}

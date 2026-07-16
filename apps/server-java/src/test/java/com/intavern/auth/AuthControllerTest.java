@@ -289,7 +289,8 @@ class AuthControllerTest {
         "ACTIVE",
         session.expiresAt(),
         session.accessTokenExpiresAt(),
-        session.lastActiveAt()
+        session.lastActiveAt(),
+        session.stepUpAuthenticatedAt()
       ));
     }
 
@@ -304,7 +305,8 @@ class AuthControllerTest {
         "ACTIVE",
         session.expiresAt(),
         session.accessTokenExpiresAt(),
-        session.lastActiveAt()
+        session.lastActiveAt(),
+        existing.stepUpAuthenticatedAt()
       ));
     }
 
@@ -319,7 +321,8 @@ class AuthControllerTest {
         "REVOKED",
         existing.expiresAt(),
         existing.accessTokenExpiresAt(),
-        lastActiveAt
+        lastActiveAt,
+        existing.stepUpAuthenticatedAt()
       ));
     }
 
@@ -334,7 +337,8 @@ class AuthControllerTest {
         existing.status(),
         existing.expiresAt(),
         existing.accessTokenExpiresAt(),
-        lastActiveAt
+        lastActiveAt,
+        existing.stepUpAuthenticatedAt()
       ));
     }
 

@@ -55,6 +55,7 @@ class AccountAccessIntegrationTest {
     registry.add("spring.datasource.username", POSTGRES::getUsername);
     registry.add("spring.datasource.password", POSTGRES::getPassword);
     registry.add("intavern.fixtures.enabled", () -> "true");
+    registry.add("intavern.test-console.enabled", () -> "true");
   }
 
   @Test

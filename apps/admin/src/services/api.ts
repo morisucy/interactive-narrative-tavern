@@ -22,6 +22,16 @@ export type AdminAccount = components['schemas']['AdminAccountPayload']
 export type AdminAccountPage = components['schemas']['PageResponseAdminAccountPayload']
 export type AdminAdventure = components['schemas']['AdminAdventureRecord']
 export type AdminAdventurePage = components['schemas']['PageResponseAdminAdventureRecord']
+export type ConfigurationRevision = components['schemas']['ConfigurationRevisionRecord']
+export type ConfigurationRevisionDetail = components['schemas']['ConfigurationRevisionDetail']
+export type TestConsoleStatus = components['schemas']['TestConsoleStatus']
+export type TestScenarioActivation = components['schemas']['TestScenarioActivation']
+export type TestScenarioDefinition = components['schemas']['TestScenarioDefinition']
+export type ActivateScenarioRequest = components['schemas']['ActivateScenarioRequest']
+export type ConfigureEphemeralProviderRequest = components['schemas']['ConfigureEphemeralProviderRequest']
+export type EphemeralModelProfile = components['schemas']['EphemeralModelProfile']
+export type EphemeralProviderProbe = components['schemas']['EphemeralProviderProbe']
+export type FixtureResult = components['schemas']['FixtureResult']
 
 export const AUTH_EXPIRED_EVENT = 'intavern:admin-auth-expired'
 
@@ -128,5 +138,79 @@ export function revokeAccountRole(accountId: string, roleCode: string): Promise<
 export function getAdventures(page = 1, limit = 20): Promise<AdminAdventurePage> {
   return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures', {
     params: { query: { page, limit } },
+  }))
+}
+
+export function getReferenceDataRevisions(): Promise<ConfigurationRevision[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/reference-data/revisions'))
+}
+
+export function getReferenceDataRevision(kind: string, id: string): Promise<ConfigurationRevisionDetail> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/reference-data/revisions/{kind}/{id}', {
+    params: { path: { kind, id } },
+  }))
+}
+
+export function transitionConfiguration(
+  kind: string,
+  id: string,
+  action: 'validate' | 'activate' | 'retire',
+): Promise<ConfigurationRevision> {
+  if (action === 'validate') {
+    return requestWithRefresh(() => javaApi.POST('/api/v1/admin/reference-data/revisions/{kind}/{id}/validate', {
+      params: { path: { kind, id } },
+    }))
+  }
+  if (action === 'activate') {
+    return requestWithRefresh(() => javaApi.POST('/api/v1/admin/reference-data/revisions/{kind}/{id}/activate', {
+      params: { path: { kind, id } },
+    }))
+  }
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/reference-data/revisions/{kind}/{id}/retire', {
+    params: { path: { kind, id } },
+  }))
+}
+
+export function getTestConsoleStatus(): Promise<TestConsoleStatus> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/test-console'))
+}
+
+export function activateTestScenario(
+  code: string,
+  body: ActivateScenarioRequest,
+): Promise<TestScenarioActivation> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/test-console/scenarios/{code}', {
+    params: { path: { code } },
+    body,
+  }))
+}
+
+export function deactivateTestScenario(code: string, scope: string): Promise<Record<string, boolean>> {
+  return requestWithRefresh(() => javaApi.DELETE('/api/v1/admin/test-console/scenarios/{code}', {
+    params: { path: { code }, query: { scope } },
+  }))
+}
+
+export function applyTestFixture(code: string): Promise<FixtureResult> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/test-console/fixtures/{code}', {
+    params: { path: { code } },
+  }))
+}
+
+export function configureEphemeralProvider(
+  body: ConfigureEphemeralProviderRequest,
+): Promise<EphemeralModelProfile> {
+  return requestWithRefresh(() => javaApi.PUT('/api/v1/admin/test-console/ephemeral-provider', { body }))
+}
+
+export function disableEphemeralProvider(scope: string): Promise<Record<string, boolean>> {
+  return requestWithRefresh(() => javaApi.DELETE('/api/v1/admin/test-console/ephemeral-provider', {
+    params: { query: { scope } },
+  }))
+}
+
+export function probeEphemeralProvider(scope: string): Promise<EphemeralProviderProbe> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/test-console/ephemeral-provider/probe', {
+    params: { query: { scope } },
   }))
 }

@@ -31,6 +31,9 @@ import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.security.AccessTokenLoginState;
 import com.intavern.security.PasswordHasher;
 import com.intavern.security.TokenService;
+import com.intavern.testconsole.TestConsoleAvailability;
+import com.intavern.testconsole.TestScenarioCode;
+import com.intavern.testconsole.TestScenarioRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +55,8 @@ public class AuthService {
   private final TokenService tokenService;
   private final Clock clock;
   private final AccessTokenLoginState accessTokenLoginState;
-  private final boolean emailVerificationBypass;
+  private final BooleanSupplier emailVerificationBypass;
+  private final boolean testConsoleAvailable;
   private final long emailVerificationTokenTtlSeconds;
   private final VerificationDelivery verificationDelivery;
   private final long accessTokenTtlSeconds;
@@ -67,7 +72,9 @@ public class AuthService {
     Clock clock,
     AccessTokenLoginState accessTokenLoginState,
     EmailVerificationProperties emailVerificationProperties,
-    VerificationDelivery verificationDelivery
+    VerificationDelivery verificationDelivery,
+    TestScenarioRegistry testScenarios,
+    TestConsoleAvailability testConsoleAvailability
   ) {
     this(
       authMapper,
@@ -77,9 +84,10 @@ public class AuthService {
       appProperties.auth().refreshTokenTtlSeconds(),
       clock,
       accessTokenLoginState,
-      emailVerificationProperties.bypassEnabled(),
+      () -> testScenarios.isActive(TestScenarioCode.EMAIL_VERIFICATION_BYPASS, "global"),
       emailVerificationProperties.tokenTtlSeconds(),
-      verificationDelivery
+      verificationDelivery,
+      testConsoleAvailability.available()
     );
   }
 
@@ -95,12 +103,41 @@ public class AuthService {
     long emailVerificationTokenTtlSeconds,
     VerificationDelivery verificationDelivery
   ) {
+    this(
+      authMapper,
+      passwordHasher,
+      tokenService,
+      accessTokenTtlSeconds,
+      refreshTokenTtlSeconds,
+      clock,
+      accessTokenLoginState,
+      () -> emailVerificationBypass,
+      emailVerificationTokenTtlSeconds,
+      verificationDelivery,
+      true
+    );
+  }
+
+  private AuthService(
+    AuthMapper authMapper,
+    PasswordHasher passwordHasher,
+    TokenService tokenService,
+    long accessTokenTtlSeconds,
+    long refreshTokenTtlSeconds,
+    Clock clock,
+    AccessTokenLoginState accessTokenLoginState,
+    BooleanSupplier emailVerificationBypass,
+    long emailVerificationTokenTtlSeconds,
+    VerificationDelivery verificationDelivery,
+    boolean testConsoleAvailable
+  ) {
     this.authMapper = authMapper;
     this.passwordHasher = passwordHasher;
     this.tokenService = tokenService;
     this.clock = clock;
     this.accessTokenLoginState = accessTokenLoginState;
     this.emailVerificationBypass = emailVerificationBypass;
+    this.testConsoleAvailable = testConsoleAvailable;
     this.emailVerificationTokenTtlSeconds = emailVerificationTokenTtlSeconds;
     this.verificationDelivery = verificationDelivery;
     this.accessTokenTtlSeconds = accessTokenTtlSeconds;
@@ -119,11 +156,12 @@ public class AuthService {
     if (!passwordHasher.matches(password, account.passwordHash())) {
       throw new BusinessException(ErrorCode.UNAUTHORIZED);
     }
-    return issueSession(account, requestMeta);
+    return issueSession(account, requestMeta, true);
   }
 
   @Transactional
   public RegistrationResponse register(String email, String password, String nickname, RequestMeta requestMeta) {
+    boolean emailVerificationBypass = this.emailVerificationBypass.getAsBoolean();
     String passwordHash = passwordHasher.hash(password);
     if (authMapper.findAccountByEmail(email).isPresent()) {
       if (emailVerificationBypass) {
@@ -169,7 +207,7 @@ public class AuthService {
 
     AuthAccountRecord account = authMapper.findAccountById(accountId)
       .orElseThrow(() -> new BusinessException(ErrorCode.SYSTEM_INTERNAL_ERROR));
-    AuthResponse authentication = emailVerificationBypass ? issueSession(account, requestMeta) : null;
+    AuthResponse authentication = emailVerificationBypass ? issueSession(account, requestMeta, true) : null;
     return emailVerificationBypass
       ? new RegistrationResponse(accountPayload(account), false, authentication)
       : pendingRegistrationResponse();
@@ -200,7 +238,7 @@ public class AuthService {
     AuthAccountRecord activeAccount = authMapper
       .findAccountById(token.accountId())
       .orElseThrow(() -> new BusinessException(ErrorCode.SYSTEM_INTERNAL_ERROR));
-    return issueSession(activeAccount, requestMeta);
+    return issueSession(activeAccount, requestMeta, false);
   }
 
   @Transactional
@@ -288,7 +326,11 @@ public class AuthService {
     );
   }
 
-  private AuthResponse issueSession(AuthAccountRecord account, RequestMeta requestMeta) {
+  private AuthResponse issueSession(
+    AuthAccountRecord account,
+    RequestMeta requestMeta,
+    boolean passwordAuthenticated
+  ) {
     String accessToken = tokenService.newAccessToken();
     String refreshToken = tokenService.newRefreshToken();
     Instant now = clock.instant();
@@ -306,7 +348,8 @@ public class AuthService {
       deviceInfoJson(requestMeta),
       expiresAt,
       accessTokenExpiresAt,
-      now
+      now,
+      passwordAuthenticated ? now : null
     ));
     accessTokenLoginState.bind(accessToken, account.id(), accessTokenExpiresAt);
 
@@ -395,6 +438,7 @@ public class AuthService {
     return authMapper
       .findVisibleMenus(accountId)
       .stream()
+      .filter(menu -> testConsoleAvailable || !"test-console".equals(menu.code()))
       .map(this::menuPayload)
       .toList();
   }

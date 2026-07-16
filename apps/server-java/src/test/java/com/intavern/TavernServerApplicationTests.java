@@ -17,6 +17,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
   "spring.datasource.password=",
   "spring.flyway.locations=classpath:db/test-empty",
   "spring.flyway.fail-on-missing-locations=false",
+  "intavern.reference-data.import-enabled=false",
   "spring.data.redis.url=redis://127.0.0.1:6379",
   "intavern.minio.endpoint=http://127.0.0.1:9000",
   "intavern.minio.access-key=minioadmin",

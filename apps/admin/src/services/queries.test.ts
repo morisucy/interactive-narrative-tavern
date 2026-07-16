@@ -1,17 +1,29 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAccounts } from './api'
+import { getAccounts, getTestConsoleStatus } from './api'
 import {
   accountsQueryOptions,
   adminQueryKeys,
   invalidateAccountQueries,
+  invalidateTestConsoleQueries,
+  testConsoleQueryOptions,
 } from './queries'
 
 vi.mock('./api', () => ({
   assignAccountRole: vi.fn(),
+  applyTestFixture: vi.fn(),
   getAccounts: vi.fn(),
   getAdventures: vi.fn(),
+  getReferenceDataRevisions: vi.fn(),
+  getReferenceDataRevision: vi.fn(),
+  getTestConsoleStatus: vi.fn(),
+  activateTestScenario: vi.fn(),
+  configureEphemeralProvider: vi.fn(),
+  deactivateTestScenario: vi.fn(),
+  disableEphemeralProvider: vi.fn(),
+  probeEphemeralProvider: vi.fn(),
   revokeAccountRole: vi.fn(),
+  transitionConfiguration: vi.fn(),
 }))
 
 describe('admin queries', () => {
@@ -39,5 +51,17 @@ describe('admin queries', () => {
 
     expect(queryClient.getQueryState(accountKey)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(adventureKey)?.isInvalidated).toBe(false)
+  })
+
+  it('keeps Test Console data in its own query boundary', async () => {
+    vi.mocked(getTestConsoleStatus).mockResolvedValue({ activeScenarios: [], catalog: [] })
+    await queryClient.fetchQuery(testConsoleQueryOptions())
+    const accountKey = [...adminQueryKeys.accounts, 1, 20] as const
+    queryClient.setQueryData(accountKey, { items: [] })
+
+    await invalidateTestConsoleQueries(queryClient)
+
+    expect(queryClient.getQueryState(adminQueryKeys.testConsole)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(accountKey)?.isInvalidated).toBe(false)
   })
 })

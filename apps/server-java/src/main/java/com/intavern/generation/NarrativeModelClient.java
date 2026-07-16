@@ -13,8 +13,12 @@ public interface NarrativeModelClient {
   record GenerationRequest(
     String attemptId,
     String modelProfileRevisionId,
-    String prompt
+    String prompt,
+    String scenarioScope
   ) {
+    public GenerationRequest(String attemptId, String modelProfileRevisionId, String prompt) {
+      this(attemptId, modelProfileRevisionId, prompt, "global");
+    }
   }
 
   record GenerationResponse(

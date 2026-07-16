@@ -12,6 +12,7 @@ public record AuthSessionInsert(
   String deviceInfoJson,
   Instant expiresAt,
   Instant accessTokenExpiresAt,
-  Instant lastActiveAt
+  Instant lastActiveAt,
+  Instant stepUpAuthenticatedAt
 ) {
 }

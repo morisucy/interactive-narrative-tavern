@@ -26,6 +26,7 @@
     <bcprov.version>1.78.1</bcprov.version>
     <testcontainers.version>1.19.8</testcontainers.version>
     <docker.test.api.version>1.44</docker.test.api.version>
+    <json-schema-validator.version>1.5.3</json-schema-validator.version>
   </properties>
 
   <dependencies>
@@ -84,6 +85,15 @@
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcprov-jdk18on</artifactId>
       <version>${bcprov.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>${json-schema-validator.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.httpcomponents.client5</groupId>
+      <artifactId>httpclient5</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>

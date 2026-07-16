@@ -23,36 +23,53 @@ public class AccountProvisioningService {
   }
 
   @Transactional
-  public boolean provisionActiveAccount(
-    String id,
-    String email,
-    String nickname,
-    String password,
-    String roleCode,
-    String quotaPlanCode,
-    List<String> featureCodes
-  ) {
-    if (mapper.countByEmail(email) > 0) {
+  public boolean provisionActiveAccount(AccountProvisioningSpec account) {
+    if (mapper.countByEmail(account.email()) > 0) {
       return false;
     }
     Instant now = clock.instant();
-    AccountProvisioningInsert account = new AccountProvisioningInsert(
-      id,
-      email,
-      nickname,
-      passwordHasher.hash(password),
+    AccountProvisioningInsert insert = new AccountProvisioningInsert(
+      account.id(),
+      account.email(),
+      account.nickname(),
+      passwordHasher.hash(account.password()),
       "ACTIVE",
       "LOCAL",
       now,
       now
     );
-    mapper.insertAccount(account);
-    mapper.insertProfile(account);
-    mapper.insertLocalAuthProvider(account);
-    mapper.assignRole(id, roleCode, now);
-    mapper.assignQuotaPlan(id, quotaPlanCode, now);
-    featureCodes.forEach(featureCode -> mapper.enableFeature(id, featureCode, now));
+    mapper.insertAccount(insert);
+    mapper.insertProfile(insert);
+    mapper.insertLocalAuthProvider(insert);
+    mapper.assignRole(account.id(), account.roleCode(), now);
+    mapper.assignQuotaPlan(account.id(), account.quotaPlanCode(), now);
+    account.featureCodes().forEach(featureCode -> mapper.enableFeature(account.id(), featureCode, now));
     return true;
+  }
+
+  @Transactional
+  public FixtureAccountResult restoreFixtureAccount(AccountProvisioningSpec account) {
+    String accountIdByEmail = mapper.findIdByEmail(account.email());
+    String emailByAccountId = mapper.findEmailById(account.id());
+    if (accountIdByEmail == null && emailByAccountId == null) {
+      provisionActiveAccount(account);
+      return FixtureAccountResult.CREATED;
+    }
+    if (!account.id().equals(accountIdByEmail) || !account.email().equals(emailByAccountId)) {
+      throw new IllegalStateException("Fixture Account identity conflicts with existing data");
+    }
+
+    Instant now = clock.instant();
+    mapper.resetFixtureAccount(account.id(), account.nickname(), passwordHasher.hash(account.password()), now);
+    mapper.resetFixtureProfile(account.id(), account.nickname(), now);
+    mapper.revokeSessions(account.id(), now);
+    mapper.clearRoleAssignments(account.id());
+    mapper.clearQuotaAssignments(account.id());
+    mapper.clearFeatureAssignments(account.id());
+    mapper.assignRole(account.id(), account.roleCode(), now);
+    mapper.assignQuotaPlan(account.id(), account.quotaPlanCode(), now);
+    account.featureCodes().forEach(featureCode -> mapper.enableFeature(account.id(), featureCode, now));
+    return FixtureAccountResult.RESTORED;
   }
 
   @Transactional
@@ -63,7 +80,7 @@ public class AccountProvisioningService {
     if (mapper.countByEmail(email) > 0) {
       throw new IllegalStateException("First-admin bootstrap refuses to overwrite an existing Account");
     }
-    return provisionActiveAccount(
+    return provisionActiveAccount(new AccountProvisioningSpec(
       "bootstrap-admin",
       email,
       nickname,
@@ -71,7 +88,7 @@ public class AccountProvisioningService {
       "ADMIN",
       "ADMIN_FULL",
       allFeatures()
-    );
+    ));
   }
 
   public static List<String> allFeatures() {
@@ -83,5 +100,10 @@ public class AccountProvisioningService {
       "gameplay.premium-models",
       "ops.console"
     );
+  }
+
+  public enum FixtureAccountResult {
+    CREATED,
+    RESTORED
   }
 }

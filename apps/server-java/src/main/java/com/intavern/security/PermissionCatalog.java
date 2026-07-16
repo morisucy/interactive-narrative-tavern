@@ -12,6 +12,12 @@ public final class PermissionCatalog {
   public static final String AUTH_ME_READ = "auth.me.read";
   public static final String ADVENTURE_READ = "adventure.read";
   public static final String QUOTA_USAGE_READ = "quota.usage.read";
+  public static final String REFERENCE_CONFIG_READ = "reference.config.read";
+  public static final String REFERENCE_CONFIG_VALIDATE = "reference.config.validate";
+  public static final String REFERENCE_CONFIG_ACTIVATE = "reference.config.activate";
+  public static final String REFERENCE_CONFIG_RETIRE = "reference.config.retire";
+  public static final String TEST_CONSOLE_READ = "test-console.read";
+  public static final String TEST_CONSOLE_MANAGE = "test-console.manage";
 
   private static final SortedSet<String> CODES = Collections.unmodifiableSortedSet(new TreeSet<>(java.util.Set.of(
     ACCOUNT_PROFILE_UPDATE,
@@ -19,7 +25,13 @@ public final class PermissionCatalog {
     ACCESS_ROLE_ASSIGN,
     AUTH_ME_READ,
     ADVENTURE_READ,
-    QUOTA_USAGE_READ
+    QUOTA_USAGE_READ,
+    REFERENCE_CONFIG_READ,
+    REFERENCE_CONFIG_VALIDATE,
+    REFERENCE_CONFIG_ACTIVATE,
+    REFERENCE_CONFIG_RETIRE,
+    TEST_CONSOLE_READ,
+    TEST_CONSOLE_MANAGE
   )));
 
   private PermissionCatalog() {

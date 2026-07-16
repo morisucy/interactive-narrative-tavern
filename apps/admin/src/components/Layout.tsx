@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { useAdminAuth } from './LoginGate'
 import Sidebar from './Sidebar'
+import { LogOut, Menu } from 'lucide-react'
 
 export default function Layout() {
   const [navigationOpen, setNavigationOpen] = useState(false)
@@ -18,9 +19,9 @@ export default function Layout() {
             aria-label="打开导航"
             title="打开导航"
             onClick={() => setNavigationOpen(true)}
-            className="flex h-10 w-10 items-center justify-center rounded text-xl text-neutral-700 hover:bg-neutral-100 md:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded text-neutral-700 hover:bg-neutral-100 md:hidden"
           >
-            ☰
+            <Menu size={20} />
           </button>
           <div className="ml-auto flex min-w-0 items-center gap-3">
             <div className="min-w-0 text-right">
@@ -30,9 +31,9 @@ export default function Layout() {
             <button
               type="button"
               onClick={() => void logout()}
-              className="rounded px-3 py-2 text-sm text-red-700 hover:bg-red-50"
+              className="inline-flex min-h-9 items-center gap-2 rounded px-3 py-2 text-sm text-red-700 hover:bg-red-50"
             >
-              退出
+              <LogOut size={15} />退出
             </button>
           </div>
         </header>

@@ -1,9 +1,12 @@
 import { NavLink } from 'react-router-dom'
 import { useAdminAuth } from './LoginGate'
+import { X } from 'lucide-react'
 
 const items = [
   { to: '/accounts', label: '账号管理', menuCode: 'accounts' },
   { to: '/adventures', label: '冒险观察', menuCode: 'adventures' },
+  { to: '/reference-data', label: '版本化配置', menuCode: 'reference-data' },
+  { to: '/test-console', label: '测试控制台', menuCode: 'test-console' },
 ]
 
 export default function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -35,9 +38,9 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
             aria-label="关闭导航"
             title="关闭导航"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded text-xl text-neutral-400 hover:bg-neutral-800 hover:text-white md:hidden"
+            className="flex h-9 w-9 items-center justify-center rounded text-neutral-400 hover:bg-neutral-800 hover:text-white md:hidden"
           >
-            ×
+            <X size={19} />
           </button>
         </div>
         <nav className="flex-1 space-y-1 p-3">

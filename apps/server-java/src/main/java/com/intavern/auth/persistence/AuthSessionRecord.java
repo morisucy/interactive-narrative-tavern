@@ -10,6 +10,7 @@ public record AuthSessionRecord(
   String status,
   Instant expiresAt,
   Instant accessTokenExpiresAt,
-  Instant lastActiveAt
+  Instant lastActiveAt,
+  Instant stepUpAuthenticatedAt
 ) {
 }

@@ -8,6 +8,14 @@
     SELECT COUNT(*) FROM "User" WHERE "email" = #{email}
   </select>
 
+  <select id="findIdByEmail" resultType="string">
+    SELECT "id" FROM "User" WHERE "email" = #{email}
+  </select>
+
+  <select id="findEmailById" resultType="string">
+    SELECT "email" FROM "User" WHERE "id" = #{accountId}
+  </select>
+
   <select id="countAdminAssignments" resultType="int">
     SELECT COUNT(*)
     FROM "UserRoleAssignment" ura
@@ -66,4 +74,39 @@
     WHERE f."code" = #{featureCode}
     ON CONFLICT ("userId", "featureId") DO UPDATE SET "enabled" = true
   </insert>
+
+  <update id="resetFixtureAccount">
+    UPDATE "User"
+    SET "nickname" = #{nickname},
+      "passwordHash" = #{passwordHash},
+      "status" = 'ACTIVE',
+      "emailVerifiedAt" = #{resetAt},
+      "bannedReason" = NULL,
+      "updatedAt" = #{resetAt}
+    WHERE "id" = #{accountId}
+  </update>
+
+  <update id="resetFixtureProfile">
+    UPDATE "PlayerProfile"
+    SET "displayName" = #{nickname}, "updatedAt" = #{resetAt}
+    WHERE "userId" = #{accountId}
+  </update>
+
+  <update id="revokeSessions">
+    UPDATE "AuthSession"
+    SET "status" = 'REVOKED', "updatedAt" = #{revokedAt}
+    WHERE "userId" = #{accountId} AND "status" = 'ACTIVE'
+  </update>
+
+  <delete id="clearRoleAssignments">
+    DELETE FROM "UserRoleAssignment" WHERE "userId" = #{accountId}
+  </delete>
+
+  <delete id="clearQuotaAssignments">
+    DELETE FROM "QuotaPlanAssignment" WHERE "userId" = #{accountId}
+  </delete>
+
+  <delete id="clearFeatureAssignments">
+    DELETE FROM "UserFeatureAssignment" WHERE "userId" = #{accountId}
+  </delete>
 </mapper>

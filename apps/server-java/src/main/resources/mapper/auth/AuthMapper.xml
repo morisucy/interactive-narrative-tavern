@@ -28,6 +28,7 @@
       <arg column="expiresAt" javaType="java.time.Instant"/>
       <arg column="accessTokenExpiresAt" javaType="java.time.Instant"/>
       <arg column="lastActiveAt" javaType="java.time.Instant"/>
+      <arg column="stepUpAuthenticatedAt" javaType="java.time.Instant"/>
     </constructor>
   </resultMap>
 
@@ -199,7 +200,8 @@
       "status"::text AS "status",
       "expiresAt",
       "accessTokenExpiresAt",
-      "lastActiveAt"
+      "lastActiveAt",
+      "stepUpAuthenticatedAt"
     FROM "AuthSession"
     WHERE "sessionTokenHash" = #{sessionTokenHash}
   </select>
@@ -213,7 +215,8 @@
       "status"::text AS "status",
       "expiresAt",
       "accessTokenExpiresAt",
-      "lastActiveAt"
+      "lastActiveAt",
+      "stepUpAuthenticatedAt"
     FROM "AuthSession"
     WHERE "refreshTokenHash" = #{refreshTokenHash}
   </select>
@@ -227,7 +230,8 @@
       "status"::text AS "status",
       "expiresAt",
       "accessTokenExpiresAt",
-      "lastActiveAt"
+      "lastActiveAt",
+      "stepUpAuthenticatedAt"
     FROM "AuthSession"
     WHERE "refreshTokenHash" = #{refreshTokenHash}
     FOR UPDATE
@@ -237,11 +241,11 @@
     INSERT INTO "AuthSession" (
       "id", "userId", "sessionTokenHash", "refreshTokenHash", "deviceInfo",
       "ipAddress", "userAgent", "status", "expiresAt", "accessTokenExpiresAt",
-      "lastActiveAt", "createdAt", "updatedAt"
+      "lastActiveAt", "stepUpAuthenticatedAt", "createdAt", "updatedAt"
     ) VALUES (
       #{id}, #{accountId}, #{sessionTokenHash}, #{refreshTokenHash}, CAST(#{deviceInfoJson} AS jsonb),
       #{ipAddress}, #{userAgent}, 'ACTIVE', #{expiresAt}, #{accessTokenExpiresAt},
-      #{lastActiveAt}, #{lastActiveAt}, #{lastActiveAt}
+      #{lastActiveAt}, #{stepUpAuthenticatedAt}, #{lastActiveAt}, #{lastActiveAt}
     )
   </insert>
 

@@ -21,17 +21,20 @@ public class ProductionSafetyValidator implements ApplicationRunner {
   private final AppProperties appProperties;
   private final EmailVerificationProperties emailVerification;
   private final LocalFixtureProperties fixtures;
+  private final TestConsoleProperties testConsole;
 
   public ProductionSafetyValidator(
     Environment environment,
     AppProperties appProperties,
     EmailVerificationProperties emailVerification,
-    LocalFixtureProperties fixtures
+    LocalFixtureProperties fixtures,
+    TestConsoleProperties testConsole
   ) {
     this.environment = environment;
     this.appProperties = appProperties;
     this.emailVerification = emailVerification;
     this.fixtures = fixtures;
+    this.testConsole = testConsole;
   }
 
   @Override
@@ -40,6 +43,9 @@ public class ProductionSafetyValidator implements ApplicationRunner {
     boolean productionLike = Arrays.stream(activeProfiles)
       .anyMatch(PRODUCTION_LIKE_PROFILES::contains);
     boolean nonProductionControlsEnabled = emailVerification.bypassEnabled() || fixtures.enabled();
+    if (productionLike && testConsole.enabled()) {
+      throw new IllegalStateException("Production-like profile forbids Test Console and non-production controls");
+    }
     if (productionLike && nonProductionControlsEnabled) {
       throw new IllegalStateException(
         "Production-like profile forbids email verification bypass and local fixtures"
@@ -50,6 +56,12 @@ public class ProductionSafetyValidator implements ApplicationRunner {
       throw new IllegalStateException(
         "Email verification bypass and local fixtures require a local or test profile"
       );
+    }
+    if (nonProductionControlsEnabled && !testConsole.enabled()) {
+      throw new IllegalStateException("Non-production controls require the Test Console startup gate");
+    }
+    if (testConsole.enabled() && !localOrTest) {
+      throw new IllegalStateException("Test Console requires a local or test profile");
     }
     if (productionLike && !appProperties.cookie().secure()) {
       throw new IllegalStateException("Production-like profile requires Secure authentication cookies");

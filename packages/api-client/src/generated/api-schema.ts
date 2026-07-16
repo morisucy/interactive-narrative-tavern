@@ -116,6 +116,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reference-data/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["active"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reference-data/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reference-data/revisions/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["revision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reference-data/revisions/{kind}/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["activate_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reference-data/revisions/{kind}/{id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reference-data/revisions/{kind}/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/test-console": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/test-console/ephemeral-provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["configureProvider"];
+        post?: never;
+        delete: operations["disableProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/test-console/ephemeral-provider/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["probeProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/test-console/fixtures/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyFixture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/test-console/scenarios/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["activate"];
+        delete: operations["deactivate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -230,6 +406,72 @@ export interface components {
             profile?: components["schemas"]["ProfilePayload"];
             status?: string;
         };
+        ActivateScenarioRequest: {
+            parameters?: {
+                [key: string]: string;
+            };
+            scope: string;
+            /** Format: int64 */
+            ttlSeconds?: number;
+        };
+        ActiveGenerationPolicy: {
+            code?: string;
+            contentHash?: string;
+            name?: string;
+            outputContract?: string;
+            releaseId?: string;
+            /** Format: int32 */
+            releaseNo?: number;
+            rules?: {
+                [key: string]: Record<string, never>;
+            };
+            worldSchemaVersion?: string;
+        };
+        ActiveModelProfile: {
+            capabilityTier?: string;
+            code?: string;
+            contentHash?: string;
+            name?: string;
+            outputContract?: string;
+            profileKind?: string;
+            providerRouteCodes?: string[];
+            revisionId?: string;
+            /** Format: int32 */
+            revisionNo?: number;
+        };
+        ActiveQuotaPlan: {
+            canUploadCustomWorld?: boolean;
+            code?: string;
+            contentHash?: string;
+            /** Format: int32 */
+            dailyTokenLimit?: number;
+            /** Format: int32 */
+            dailyTurnLimit?: number;
+            eligibleModelProfileCodes?: string[];
+            /** Format: int32 */
+            maxActiveAdventureCount?: number;
+            /** Format: int32 */
+            maxCharacterCount?: number;
+            name?: string;
+            revisionId?: string;
+            /** Format: int32 */
+            revisionNo?: number;
+        };
+        ActiveReferenceDataBundle: {
+            generationPolicy?: components["schemas"]["ActiveGenerationPolicy"];
+            modelProfile?: components["schemas"]["ActiveModelProfile"];
+            quotaPlan?: components["schemas"]["ActiveQuotaPlan"];
+            world?: components["schemas"]["ActiveWorld"];
+        };
+        ActiveWorld: {
+            code?: string;
+            contentHash?: string;
+            name?: string;
+            revisionId?: string;
+            /** Format: int32 */
+            revisionNo?: number;
+            schemaVersion?: string;
+        };
         AdminAccountPayload: {
             accountId?: string;
             /** Format: date-time */
@@ -262,6 +504,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseActiveReferenceDataBundle: {
+            code?: string;
+            data?: components["schemas"]["ActiveReferenceDataBundle"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseAdminAccountPayload: {
             code?: string;
             data?: components["schemas"]["AdminAccountPayload"];
@@ -278,9 +528,67 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseConfigurationRevisionDetail: {
+            code?: string;
+            data?: components["schemas"]["ConfigurationRevisionDetail"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseConfigurationRevisionRecord: {
+            code?: string;
+            data?: components["schemas"]["ConfigurationRevisionRecord"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseEphemeralModelProfile: {
+            code?: string;
+            data?: components["schemas"]["EphemeralModelProfile"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseEphemeralProviderProbe: {
+            code?: string;
+            data?: components["schemas"]["EphemeralProviderProbe"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseFixtureResult: {
+            code?: string;
+            data?: components["schemas"]["FixtureResult"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseListConfigurationRevisionRecord: {
+            code?: string;
+            data?: components["schemas"]["ConfigurationRevisionRecord"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseLogoutResponse: {
             code?: string;
             data?: components["schemas"]["LogoutResponse"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseMapStringBoolean: {
+            code?: string;
+            data?: {
+                [key: string]: boolean;
+            };
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -328,6 +636,22 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseTestConsoleStatus: {
+            code?: string;
+            data?: components["schemas"]["TestConsoleStatus"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseTestScenarioActivation: {
+            code?: string;
+            data?: components["schemas"]["TestScenarioActivation"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseUsagePayload: {
             code?: string;
             data?: components["schemas"]["UsagePayload"];
@@ -352,6 +676,59 @@ export interface components {
             permissionCodes?: string[];
             roles?: string[];
         };
+        ConfigurationRevisionDetail: {
+            content?: components["schemas"]["JsonNode"];
+            revision?: components["schemas"]["ConfigurationRevisionRecord"];
+        };
+        ConfigurationRevisionRecord: {
+            contentHash?: string;
+            id?: string;
+            kind?: string;
+            /** @enum {string} */
+            lifecycle?: "DRAFT" | "VALIDATED" | "ACTIVE" | "RETIRED";
+            outputContract?: string;
+            /** Format: int32 */
+            revisionNo?: number;
+            rootCode?: string;
+            rootName?: string;
+            schemaVersion?: string;
+        };
+        ConfigureEphemeralProviderRequest: {
+            apiKey: string;
+            baseUrl: string;
+            model: string;
+            scope: string;
+            /** Format: int64 */
+            ttlSeconds?: number;
+        };
+        EphemeralModelProfile: {
+            /** Format: date-time */
+            activatedAt?: string;
+            /** Format: uri */
+            baseUrl?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            model?: string;
+            profileKind?: string;
+            revisionId?: string;
+            scope?: string;
+        };
+        EphemeralProviderProbe: {
+            /** Format: int64 */
+            latencyMs?: number;
+            model?: string;
+            /** Format: int32 */
+            providerStatus?: number;
+            revisionId?: string;
+        };
+        FixtureResult: {
+            /** Format: int32 */
+            createdAccounts?: number;
+            fixtureCode?: string;
+            /** Format: int32 */
+            restoredAccounts?: number;
+        };
+        JsonNode: Record<string, never>;
         LoginRequest: {
             email: string;
             password: string;
@@ -433,6 +810,32 @@ export interface components {
             /** Format: date-time */
             lastActiveAt?: string;
             sessionId?: string;
+        };
+        TestConsoleStatus: {
+            activeScenarios?: components["schemas"]["TestScenarioActivation"][];
+            catalog?: components["schemas"]["TestScenarioDefinition"][];
+            controlledClock?: boolean;
+            ephemeralProviders?: components["schemas"]["EphemeralModelProfile"][];
+            fixtureCatalog?: "M1_CLEAN"[];
+        };
+        TestScenarioActivation: {
+            /** Format: date-time */
+            activatedAt?: string;
+            category?: string;
+            /** @enum {string} */
+            code?: "EMAIL_VERIFICATION_BYPASS" | "CLOCK_FIXED" | "FAKE_LLM_SUCCESS" | "FAKE_LLM_MALFORMED" | "FAKE_LLM_EMPTY" | "FAKE_LLM_FAILURE" | "FAKE_LLM_TIMEOUT" | "FAKE_LLM_SLOW" | "GENERATION_CANCEL_PENDING" | "BROWSER_OLLAMA" | "BROWSER_LM_STUDIO";
+            /** Format: date-time */
+            expiresAt?: string;
+            parameters?: {
+                [key: string]: string;
+            };
+            scope?: string;
+        };
+        TestScenarioDefinition: {
+            category?: string;
+            /** @enum {string} */
+            code?: "EMAIL_VERIFICATION_BYPASS" | "CLOCK_FIXED" | "FAKE_LLM_SUCCESS" | "FAKE_LLM_MALFORMED" | "FAKE_LLM_EMPTY" | "FAKE_LLM_FAILURE" | "FAKE_LLM_TIMEOUT" | "FAKE_LLM_SLOW" | "GENERATION_CANCEL_PENDING" | "BROWSER_OLLAMA" | "BROWSER_LM_STUDIO";
+            parameters?: string[];
         };
         UpdateProfileRequest: {
             displayName?: string;
@@ -653,6 +1056,302 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResponseAdminAdventureRecord"];
+                };
+            };
+        };
+    };
+    active: {
+        parameters: {
+            query?: {
+                worldCode?: string;
+                modelProfileCode?: string;
+                quotaPlanCode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseActiveReferenceDataBundle"];
+                };
+            };
+        };
+    };
+    revisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListConfigurationRevisionRecord"];
+                };
+            };
+        };
+    };
+    revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseConfigurationRevisionDetail"];
+                };
+            };
+        };
+    };
+    activate_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseConfigurationRevisionRecord"];
+                };
+            };
+        };
+    };
+    retire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseConfigurationRevisionRecord"];
+                };
+            };
+        };
+    };
+    validate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseConfigurationRevisionRecord"];
+                };
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTestConsoleStatus"];
+                };
+            };
+        };
+    };
+    configureProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigureEphemeralProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEphemeralModelProfile"];
+                };
+            };
+        };
+    };
+    disableProvider: {
+        parameters: {
+            query: {
+                scope: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMapStringBoolean"];
+                };
+            };
+        };
+    };
+    probeProvider: {
+        parameters: {
+            query: {
+                scope: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEphemeralProviderProbe"];
+                };
+            };
+        };
+    };
+    applyFixture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFixtureResult"];
+                };
+            };
+        };
+    };
+    activate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivateScenarioRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTestScenarioActivation"];
+                };
+            };
+        };
+    };
+    deactivate: {
+        parameters: {
+            query: {
+                scope: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMapStringBoolean"];
                 };
             };
         };

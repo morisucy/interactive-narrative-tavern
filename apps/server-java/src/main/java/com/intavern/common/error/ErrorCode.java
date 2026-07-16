@@ -6,6 +6,7 @@ public enum ErrorCode {
   BAD_REQUEST("请求参数不合法", HttpStatus.BAD_REQUEST),
   UNAUTHORIZED("未登录或登录已过期", HttpStatus.UNAUTHORIZED),
   FORBIDDEN("无权访问该资源", HttpStatus.FORBIDDEN),
+  STEP_UP_REQUIRED("需要重新验证身份", HttpStatus.FORBIDDEN),
   CONFLICT("资源状态冲突", HttpStatus.CONFLICT),
   NOT_FOUND("资源不存在", HttpStatus.NOT_FOUND),
   VALIDATION_FAILED("请求参数不合法", HttpStatus.BAD_REQUEST),

@@ -41,6 +41,183 @@
         },
         "type" : "object"
       },
+      "ActivateScenarioRequest" : {
+        "properties" : {
+          "parameters" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "ttlSeconds" : {
+            "format" : "int64",
+            "maximum" : 86400,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "scope" ],
+        "type" : "object"
+      },
+      "ActiveGenerationPolicy" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "contentHash" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "outputContract" : {
+            "type" : "string"
+          },
+          "releaseId" : {
+            "type" : "string"
+          },
+          "releaseNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rules" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "worldSchemaVersion" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ActiveModelProfile" : {
+        "properties" : {
+          "capabilityTier" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "contentHash" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "outputContract" : {
+            "type" : "string"
+          },
+          "profileKind" : {
+            "type" : "string"
+          },
+          "providerRouteCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "revisionId" : {
+            "type" : "string"
+          },
+          "revisionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ActiveQuotaPlan" : {
+        "properties" : {
+          "canUploadCustomWorld" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "contentHash" : {
+            "type" : "string"
+          },
+          "dailyTokenLimit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dailyTurnLimit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "eligibleModelProfileCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "maxActiveAdventureCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxCharacterCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "revisionId" : {
+            "type" : "string"
+          },
+          "revisionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ActiveReferenceDataBundle" : {
+        "properties" : {
+          "generationPolicy" : {
+            "$ref" : "#/components/schemas/ActiveGenerationPolicy"
+          },
+          "modelProfile" : {
+            "$ref" : "#/components/schemas/ActiveModelProfile"
+          },
+          "quotaPlan" : {
+            "$ref" : "#/components/schemas/ActiveQuotaPlan"
+          },
+          "world" : {
+            "$ref" : "#/components/schemas/ActiveWorld"
+          }
+        },
+        "type" : "object"
+      },
+      "ActiveWorld" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "contentHash" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "revisionId" : {
+            "type" : "string"
+          },
+          "revisionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "schemaVersion" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AdminAccountPayload" : {
         "properties" : {
           "accountId" : {
@@ -125,6 +302,27 @@
         },
         "type" : "object"
       },
+      "ApiResponseActiveReferenceDataBundle" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ActiveReferenceDataBundle"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseAdminAccountPayload" : {
         "properties" : {
           "code" : {
@@ -167,6 +365,135 @@
         },
         "type" : "object"
       },
+      "ApiResponseConfigurationRevisionDetail" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ConfigurationRevisionDetail"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseConfigurationRevisionRecord" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ConfigurationRevisionRecord"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseEphemeralModelProfile" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/EphemeralModelProfile"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseEphemeralProviderProbe" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/EphemeralProviderProbe"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseFixtureResult" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/FixtureResult"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseListConfigurationRevisionRecord" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ConfigurationRevisionRecord"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseLogoutResponse" : {
         "properties" : {
           "code" : {
@@ -174,6 +501,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/LogoutResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseMapStringBoolean" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "additionalProperties" : {
+              "type" : "boolean"
+            },
+            "type" : "object"
           },
           "message" : {
             "type" : "string"
@@ -296,6 +647,48 @@
         },
         "type" : "object"
       },
+      "ApiResponseTestConsoleStatus" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/TestConsoleStatus"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseTestScenarioActivation" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/TestScenarioActivation"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseUsagePayload" : {
         "properties" : {
           "code" : {
@@ -370,6 +763,142 @@
             "type" : "array"
           }
         },
+        "type" : "object"
+      },
+      "ConfigurationRevisionDetail" : {
+        "properties" : {
+          "content" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "revision" : {
+            "$ref" : "#/components/schemas/ConfigurationRevisionRecord"
+          }
+        },
+        "type" : "object"
+      },
+      "ConfigurationRevisionRecord" : {
+        "properties" : {
+          "contentHash" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "lifecycle" : {
+            "enum" : [ "DRAFT", "VALIDATED", "ACTIVE", "RETIRED" ],
+            "type" : "string"
+          },
+          "outputContract" : {
+            "type" : "string"
+          },
+          "revisionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rootCode" : {
+            "type" : "string"
+          },
+          "rootName" : {
+            "type" : "string"
+          },
+          "schemaVersion" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ConfigureEphemeralProviderRequest" : {
+        "properties" : {
+          "apiKey" : {
+            "type" : "string"
+          },
+          "baseUrl" : {
+            "type" : "string"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "ttlSeconds" : {
+            "format" : "int64",
+            "maximum" : 86400,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "apiKey", "baseUrl", "model", "scope" ],
+        "type" : "object"
+      },
+      "EphemeralModelProfile" : {
+        "properties" : {
+          "activatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "baseUrl" : {
+            "format" : "uri",
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "profileKind" : {
+            "type" : "string"
+          },
+          "revisionId" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "EphemeralProviderProbe" : {
+        "properties" : {
+          "latencyMs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "providerStatus" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "revisionId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FixtureResult" : {
+        "properties" : {
+          "createdAccounts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "fixtureCode" : {
+            "type" : "string"
+          },
+          "restoredAccounts" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "JsonNode" : {
         "type" : "object"
       },
       "LoginRequest" : {
@@ -585,6 +1114,87 @@
           },
           "sessionId" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TestConsoleStatus" : {
+        "properties" : {
+          "activeScenarios" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TestScenarioActivation"
+            },
+            "type" : "array"
+          },
+          "catalog" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TestScenarioDefinition"
+            },
+            "type" : "array"
+          },
+          "controlledClock" : {
+            "type" : "boolean"
+          },
+          "ephemeralProviders" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EphemeralModelProfile"
+            },
+            "type" : "array"
+          },
+          "fixtureCatalog" : {
+            "items" : {
+              "enum" : [ "M1_CLEAN" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "TestScenarioActivation" : {
+        "properties" : {
+          "activatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "code" : {
+            "enum" : [ "EMAIL_VERIFICATION_BYPASS", "CLOCK_FIXED", "FAKE_LLM_SUCCESS", "FAKE_LLM_MALFORMED", "FAKE_LLM_EMPTY", "FAKE_LLM_FAILURE", "FAKE_LLM_TIMEOUT", "FAKE_LLM_SLOW", "GENERATION_CANCEL_PENDING", "BROWSER_OLLAMA", "BROWSER_LM_STUDIO" ],
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "parameters" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "scope" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TestScenarioDefinition" : {
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "code" : {
+            "enum" : [ "EMAIL_VERIFICATION_BYPASS", "CLOCK_FIXED", "FAKE_LLM_SUCCESS", "FAKE_LLM_MALFORMED", "FAKE_LLM_EMPTY", "FAKE_LLM_FAILURE", "FAKE_LLM_TIMEOUT", "FAKE_LLM_SLOW", "GENERATION_CANCEL_PENDING", "BROWSER_OLLAMA", "BROWSER_LM_STUDIO" ],
+            "type" : "string"
+          },
+          "parameters" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
           }
         },
         "type" : "object"
@@ -878,6 +1488,388 @@
           }
         },
         "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/reference-data/active" : {
+      "get" : {
+        "operationId" : "active",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "worldCode",
+          "required" : false,
+          "schema" : {
+            "default" : "EMBERFALL",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "modelProfileCode",
+          "required" : false,
+          "schema" : {
+            "default" : "STANDARD_LOCAL",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "quotaPlanCode",
+          "required" : false,
+          "schema" : {
+            "default" : "FREE",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseActiveReferenceDataBundle"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reference-data-controller" ]
+      }
+    },
+    "/api/v1/admin/reference-data/revisions" : {
+      "get" : {
+        "operationId" : "revisions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListConfigurationRevisionRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reference-data-controller" ]
+      }
+    },
+    "/api/v1/admin/reference-data/revisions/{kind}/{id}" : {
+      "get" : {
+        "operationId" : "revision",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationRevisionDetail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reference-data-controller" ]
+      }
+    },
+    "/api/v1/admin/reference-data/revisions/{kind}/{id}/activate" : {
+      "post" : {
+        "operationId" : "activate_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationRevisionRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reference-data-controller" ]
+      }
+    },
+    "/api/v1/admin/reference-data/revisions/{kind}/{id}/retire" : {
+      "post" : {
+        "operationId" : "retire",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationRevisionRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reference-data-controller" ]
+      }
+    },
+    "/api/v1/admin/reference-data/revisions/{kind}/{id}/validate" : {
+      "post" : {
+        "operationId" : "validate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationRevisionRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "reference-data-controller" ]
+      }
+    },
+    "/api/v1/admin/test-console" : {
+      "get" : {
+        "operationId" : "status",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTestConsoleStatus"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "test-console-controller" ]
+      }
+    },
+    "/api/v1/admin/test-console/ephemeral-provider" : {
+      "delete" : {
+        "operationId" : "disableProvider",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "scope",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseMapStringBoolean"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "test-console-controller" ]
+      },
+      "put" : {
+        "operationId" : "configureProvider",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConfigureEphemeralProviderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseEphemeralModelProfile"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "test-console-controller" ]
+      }
+    },
+    "/api/v1/admin/test-console/ephemeral-provider/probe" : {
+      "post" : {
+        "operationId" : "probeProvider",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "scope",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseEphemeralProviderProbe"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "test-console-controller" ]
+      }
+    },
+    "/api/v1/admin/test-console/fixtures/{code}" : {
+      "post" : {
+        "operationId" : "applyFixture",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseFixtureResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "test-console-controller" ]
+      }
+    },
+    "/api/v1/admin/test-console/scenarios/{code}" : {
+      "delete" : {
+        "operationId" : "deactivate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "scope",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseMapStringBoolean"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "test-console-controller" ]
+      },
+      "post" : {
+        "operationId" : "activate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ActivateScenarioRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTestScenarioActivation"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "test-console-controller" ]
       }
     },
     "/api/v1/auth/login" : {

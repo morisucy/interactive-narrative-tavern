@@ -10,11 +10,48 @@ import {
   getAccounts,
   getAdventures,
   revokeAccountRole,
+  activateTestScenario,
+  configureEphemeralProvider,
+  deactivateTestScenario,
+  disableEphemeralProvider,
+  applyTestFixture,
+  getReferenceDataRevision,
+  getReferenceDataRevisions,
+  getTestConsoleStatus,
+  probeEphemeralProvider,
+  transitionConfiguration,
+  type ActivateScenarioRequest,
+  type ConfigureEphemeralProviderRequest,
 } from './api'
 
 export const adminQueryKeys = {
   accounts: ['admin', 'accounts'] as const,
   adventures: ['admin', 'adventures'] as const,
+  referenceData: ['admin', 'reference-data'] as const,
+  testConsole: ['admin', 'test-console'] as const,
+}
+
+export function referenceDataDetailQueryOptions(kind: string, id: string) {
+  return queryOptions({
+    queryKey: [...adminQueryKeys.referenceData, 'detail', kind, id],
+    queryFn: () => getReferenceDataRevision(kind, id),
+    enabled: Boolean(kind && id),
+  })
+}
+
+export function referenceDataQueryOptions() {
+  return queryOptions({
+    queryKey: adminQueryKeys.referenceData,
+    queryFn: getReferenceDataRevisions,
+  })
+}
+
+export function testConsoleQueryOptions() {
+  return queryOptions({
+    queryKey: adminQueryKeys.testConsole,
+    queryFn: getTestConsoleStatus,
+    refetchInterval: 15_000,
+  })
 }
 
 export function accountsQueryOptions(page = 1, limit = 20) {
@@ -41,6 +78,81 @@ export function useAccountsQuery(page = 1, limit = 20) {
 
 export function useAdventuresQuery(page = 1, limit = 20) {
   return useQuery(adventuresQueryOptions(page, limit))
+}
+
+export function useReferenceDataQuery() {
+  return useQuery(referenceDataQueryOptions())
+}
+
+export function useReferenceDataDetailQuery(kind: string, id: string) {
+  return useQuery(referenceDataDetailQueryOptions(kind, id))
+}
+
+export function useTestConsoleQuery() {
+  return useQuery(testConsoleQueryOptions())
+}
+
+export function invalidateTestConsoleQueries(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: adminQueryKeys.testConsole })
+}
+
+export function invalidateReferenceDataQueries(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: adminQueryKeys.referenceData })
+}
+
+export function useActivateTestScenarioMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ code, body }: { code: string; body: ActivateScenarioRequest }) =>
+      activateTestScenario(code, body),
+    onSuccess: () => invalidateTestConsoleQueries(queryClient),
+  })
+}
+
+export function useApplyTestFixtureMutation() {
+  return useMutation({ mutationFn: (code: string) => applyTestFixture(code) })
+}
+
+export function useDeactivateTestScenarioMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ code, scope }: { code: string; scope: string }) =>
+      deactivateTestScenario(code, scope),
+    onSuccess: () => invalidateTestConsoleQueries(queryClient),
+  })
+}
+
+export function useConfigureEphemeralProviderMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (body: ConfigureEphemeralProviderRequest) => configureEphemeralProvider(body),
+    onSuccess: () => invalidateTestConsoleQueries(queryClient),
+  })
+}
+
+export function useDisableEphemeralProviderMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (scope: string) => disableEphemeralProvider(scope),
+    onSuccess: () => invalidateTestConsoleQueries(queryClient),
+  })
+}
+
+export function useProbeEphemeralProviderMutation() {
+  return useMutation({ mutationFn: (scope: string) => probeEphemeralProvider(scope) })
+}
+
+export function useTransitionConfigurationMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ kind, id, action }: {
+      kind: string
+      id: string
+      action: 'validate' | 'activate' | 'retire'
+    }) => transitionConfiguration(kind, id, action),
+    onSuccess: () => invalidateReferenceDataQueries(queryClient),
+  })
 }
 
 export function useAssignAccountRoleMutation() {

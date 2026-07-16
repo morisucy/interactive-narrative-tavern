@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.reference.persistence.ReferenceDataMapper">
+
+  <resultMap id="ConfigurationRevisionMap" type="com.intavern.reference.persistence.ConfigurationRevisionRecord">
+    <constructor>
+      <arg column="kind" javaType="java.lang.String"/>
+      <arg column="id" javaType="java.lang.String"/>
+      <arg column="rootCode" javaType="java.lang.String"/>
+      <arg column="rootName" javaType="java.lang.String"/>
+      <arg column="revisionNo" javaType="_int"/>
+      <arg column="lifecycle" javaType="com.intavern.reference.ConfigurationLifecycle"/>
+      <arg column="schemaVersion" javaType="java.lang.String"/>
+      <arg column="outputContract" javaType="java.lang.String"/>
+      <arg column="contentHash" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="upsertOfficialWorld">
+    INSERT INTO "World" ("id", "code", "name", "official", "createdAt", "updatedAt")
+    VALUES (#{id}, #{code}, #{name}, true, #{now}, #{now})
+    ON CONFLICT ("code") DO UPDATE SET "name" = EXCLUDED."name", "updatedAt" = EXCLUDED."updatedAt"
+  </insert>
+
+  <select id="findWorldRevision" resultMap="ConfigurationRevisionMap">
+    SELECT 'WORLD_REVISION' AS kind, revision."id", world."code" AS "rootCode", world."name" AS "rootName",
+      revision."revisionNo", revision."lifecycle", revision."schemaVersion", NULL::text AS "outputContract",
+      revision."contentHash"
+    FROM "WorldRevision" revision
+    JOIN "World" world ON world."id" = revision."worldId"
+    WHERE revision."worldId" = #{worldId} AND revision."revisionNo" = #{revisionNo}
+  </select>
+
+  <insert id="insertWorldRevision">
+    INSERT INTO "WorldRevision" (
+      "id", "worldId", "revisionNo", "schemaVersion", "lifecycle", "contentHash", "manifestJson",
+      "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{worldId}, #{revisionNo}, #{schemaVersion}, 'DRAFT', #{contentHash}, CAST(#{manifestJson} AS jsonb),
+      #{now}, #{now}
+    )
+  </insert>
+
+  <sql id="revisionUnion">
+    SELECT 'WORLD_REVISION' AS kind, revision."id", root."code" AS "rootCode", root."name" AS "rootName",
+      revision."revisionNo", revision."lifecycle", revision."schemaVersion", NULL::text AS "outputContract",
+      revision."contentHash"
+    FROM "WorldRevision" revision JOIN "World" root ON root."id" = revision."worldId"
+    UNION ALL
+    SELECT 'MODEL_PROFILE_REVISION', revision."id", root."code", root."name", revision."revisionNo",
+      revision."lifecycle", NULL::text, revision."outputContract", revision."contentHash"
+    FROM "ModelProfileRevision" revision JOIN "ModelProfile" root ON root."id" = revision."modelProfileId"
+    UNION ALL
+    SELECT 'GENERATION_POLICY_RELEASE', release."id", root."code", root."name", release."releaseNo",
+      release."lifecycle", release."worldSchemaVersion", release."outputContract", release."contentHash"
+    FROM "GenerationPolicyRelease" release JOIN "GenerationPolicy" root ON root."id" = release."generationPolicyId"
+    UNION ALL
+    SELECT 'QUOTA_PLAN_REVISION', revision."id", root."code", root."name", revision."revisionNo",
+      revision."lifecycle", NULL::text, NULL::text, revision."contentHash"
+    FROM "QuotaPlanRevision" revision JOIN "QuotaPlan" root ON root."id" = revision."quotaPlanId"
+  </sql>
+
+  <select id="listRevisions" resultMap="ConfigurationRevisionMap">
+    SELECT * FROM (<include refid="revisionUnion"/>) revisions
+    ORDER BY kind, "rootCode", "revisionNo" DESC
+  </select>
+
+  <select id="findRevision" resultMap="ConfigurationRevisionMap">
+    SELECT * FROM (<include refid="revisionUnion"/>) revisions
+    WHERE kind = #{kind} AND id = #{id}
+  </select>
+
+  <select id="findValidationRecord" resultType="com.intavern.reference.persistence.ConfigurationValidationRecord">
+    <choose>
+      <when test="kind == 'WORLD_REVISION'">
+        SELECT 'WORLD_REVISION' AS kind, revision."id", root."code" AS "rootCode",
+          revision."manifestJson"::text AS "detailsJson"
+        FROM "WorldRevision" revision JOIN "World" root ON root."id" = revision."worldId"
+        WHERE revision."id" = #{id}
+      </when>
+      <when test="kind == 'MODEL_PROFILE_REVISION'">
+        SELECT 'MODEL_PROFILE_REVISION' AS kind, revision."id", root."code" AS "rootCode",
+          jsonb_build_object(
+            'profileKind', revision."profileKind",
+            'capabilityTier', revision."capabilityTier",
+            'outputContract', revision."outputContract",
+            'providerRouteCodes', revision."providerRouteCodesJson"
+          )::text AS "detailsJson"
+        FROM "ModelProfileRevision" revision
+        JOIN "ModelProfile" root ON root."id" = revision."modelProfileId"
+        WHERE revision."id" = #{id}
+      </when>
+      <when test="kind == 'GENERATION_POLICY_RELEASE'">
+        SELECT 'GENERATION_POLICY_RELEASE' AS kind, release."id", root."code" AS "rootCode",
+          jsonb_build_object(
+            'worldSchemaVersion', release."worldSchemaVersion",
+            'outputContract', release."outputContract",
+            'rules', release."rulesJson"
+          )::text AS "detailsJson"
+        FROM "GenerationPolicyRelease" release
+        JOIN "GenerationPolicy" root ON root."id" = release."generationPolicyId"
+        WHERE release."id" = #{id}
+      </when>
+      <when test="kind == 'QUOTA_PLAN_REVISION'">
+        SELECT 'QUOTA_PLAN_REVISION' AS kind, revision."id", root."code" AS "rootCode",
+          jsonb_build_object(
+            'dailyTurnLimit', revision."dailyTurnLimit",
+            'dailyTokenLimit', revision."dailyTokenLimit",
+            'maxCharacterCount', revision."maxCharacterCount",
+            'maxActiveAdventureCount', revision."maxActiveAdventureCount",
+            'canUploadCustomWorld', revision."canUploadCustomWorld",
+            'eligibleModelProfileCodes', revision."eligibleModelProfileCodesJson"
+          )::text AS "detailsJson"
+        FROM "QuotaPlanRevision" revision JOIN "QuotaPlan" root ON root."id" = revision."quotaPlanId"
+        WHERE revision."id" = #{id}
+      </when>
+      <otherwise>
+        SELECT NULL::text AS kind, NULL::text AS id, NULL::text AS "rootCode", NULL::text AS "detailsJson"
+        WHERE false
+      </otherwise>
+    </choose>
+  </select>
+
+  <select id="countWorldRevisionsBySchemaVersion" resultType="_int">
+    SELECT COUNT(*) FROM "WorldRevision" WHERE "schemaVersion" = #{schemaVersion}
+  </select>
+
+  <select id="countModelProfileRevisionsByOutputContract" resultType="_int">
+    SELECT COUNT(*) FROM "ModelProfileRevision" WHERE "outputContract" = #{outputContract}
+  </select>
+
+  <select id="countModelProfilesByCodes" resultType="_int">
+    SELECT COUNT(*) FROM "ModelProfile" WHERE "code" IN
+    <foreach collection="codes" item="code" open="(" separator="," close=")">
+      #{code}
+    </foreach>
+  </select>
+
+  <update id="updateLifecycle">
+    <choose>
+      <when test="kind == 'WORLD_REVISION'">
+        UPDATE "WorldRevision"
+      </when>
+      <when test="kind == 'MODEL_PROFILE_REVISION'">
+        UPDATE "ModelProfileRevision"
+      </when>
+      <when test="kind == 'GENERATION_POLICY_RELEASE'">
+        UPDATE "GenerationPolicyRelease"
+      </when>
+      <when test="kind == 'QUOTA_PLAN_REVISION'">
+        UPDATE "QuotaPlanRevision"
+      </when>
+      <otherwise>
+        UPDATE "WorldRevision"
+      </otherwise>
+    </choose>
+    SET "lifecycle" = CAST(#{next} AS "ConfigurationLifecycle"),
+      "validatedAt" = CASE WHEN #{next} = 'VALIDATED' THEN #{now} ELSE "validatedAt" END,
+      "activatedAt" = CASE WHEN #{next} = 'ACTIVE' THEN #{now} ELSE "activatedAt" END,
+      "retiredAt" = CASE WHEN #{next} = 'RETIRED' THEN #{now} ELSE "retiredAt" END,
+      "updatedAt" = #{now}
+    WHERE "id" = #{id} AND "lifecycle" = CAST(#{expected} AS "ConfigurationLifecycle")
+  </update>
+
+  <insert id="insertAudit">
+    INSERT INTO "AuditLog" ("id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt")
+    VALUES (#{id}, #{operatorUserId}, #{action}, #{targetType}, #{targetId}, #{requestId}, CAST(#{detailJson} AS jsonb), #{createdAt})
+  </insert>
+
+  <select id="findActiveWorld" resultType="com.intavern.reference.persistence.ActiveWorldRevisionRecord">
+    SELECT root."id" AS "worldId", root."code" AS "worldCode", root."name" AS "worldName",
+      revision."id" AS "revisionId", revision."revisionNo", revision."schemaVersion", revision."contentHash"
+    FROM "World" root JOIN "WorldRevision" revision ON revision."worldId" = root."id"
+    WHERE root."code" = #{code} AND revision."lifecycle" = 'ACTIVE'
+  </select>
+
+  <select id="findActiveModelProfile" resultType="com.intavern.reference.persistence.ActiveModelProfileRevisionRecord">
+    SELECT root."id" AS "modelProfileId", root."code" AS "modelProfileCode", root."name" AS "modelProfileName",
+      revision."id" AS "revisionId", revision."revisionNo", revision."profileKind", revision."capabilityTier",
+      revision."outputContract", revision."providerRouteCodesJson"::text AS "providerRouteCodesJson", revision."contentHash"
+    FROM "ModelProfile" root JOIN "ModelProfileRevision" revision ON revision."modelProfileId" = root."id"
+    WHERE root."code" = #{code} AND revision."lifecycle" = 'ACTIVE'
+  </select>
+
+  <select id="findCompatibleActivePolicy" resultType="com.intavern.reference.persistence.ActiveGenerationPolicyReleaseRecord">
+    SELECT root."id" AS "generationPolicyId", root."code" AS "generationPolicyCode", root."name" AS "generationPolicyName",
+      release."id" AS "releaseId", release."releaseNo", release."worldSchemaVersion", release."outputContract",
+      release."rulesJson"::text AS "rulesJson", release."contentHash"
+    FROM "GenerationPolicy" root JOIN "GenerationPolicyRelease" release ON release."generationPolicyId" = root."id"
+    WHERE release."lifecycle" = 'ACTIVE' AND release."worldSchemaVersion" = #{worldSchemaVersion}
+      AND release."outputContract" = #{outputContract}
+    ORDER BY release."activatedAt" DESC LIMIT 1
+  </select>
+
+  <select id="findActiveQuotaPlan" resultType="com.intavern.reference.persistence.ActiveQuotaPlanRevisionRecord">
+    SELECT root."id" AS "quotaPlanId", root."code" AS "quotaPlanCode", root."name" AS "quotaPlanName",
+      revision."id" AS "revisionId", revision."revisionNo", revision."dailyTurnLimit", revision."dailyTokenLimit",
+      revision."maxCharacterCount", revision."maxActiveAdventureCount", revision."canUploadCustomWorld",
+      revision."eligibleModelProfileCodesJson"::text AS "eligibleModelProfileCodesJson", revision."contentHash"
+    FROM "QuotaPlan" root JOIN "QuotaPlanRevision" revision ON revision."quotaPlanId" = root."id"
+    WHERE root."code" = #{code} AND revision."lifecycle" = 'ACTIVE'
+  </select>
+</mapper>

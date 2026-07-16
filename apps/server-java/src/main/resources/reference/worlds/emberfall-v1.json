@@ -1,0 +1,21 @@
+{
+  "worldCode": "EMBERFALL",
+  "worldName": "余烬边境",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "余烬边境",
+  "theme": "边境奇幻",
+  "premise": "旧王国的余烬仍在北境燃烧，旅人必须在失落要塞与新生聚落之间作出选择。",
+  "opening": {
+    "location": "灰灯驿站",
+    "situation": "暴雪封住山口，一封没有署名的求援信被送到炉火旁。"
+  },
+  "rules": {
+    "initialAttributes": {
+      "resolve": 3,
+      "insight": 3,
+      "vitality": 3
+    },
+    "maxTurns": 12
+  }
+}

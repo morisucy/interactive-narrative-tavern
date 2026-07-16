@@ -4,16 +4,22 @@ import com.intavern.config.AppProperties;
 import com.intavern.config.AdminBootstrapProperties;
 import com.intavern.config.LocalFixtureProperties;
 import com.intavern.config.EmailVerificationProperties;
+import com.intavern.config.ReferenceDataProperties;
+import com.intavern.config.TestConsoleProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
+@EnableScheduling
 @EnableConfigurationProperties({
   AppProperties.class,
   LocalFixtureProperties.class,
   AdminBootstrapProperties.class,
-  EmailVerificationProperties.class
+  EmailVerificationProperties.class,
+  ReferenceDataProperties.class,
+  TestConsoleProperties.class
 })
 public class TavernServerApplication {
 

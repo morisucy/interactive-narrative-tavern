@@ -29,6 +29,13 @@ class FlywaySchemaTest {
     "ClientMenu",
     "RoleMenuGrant",
     "QuotaPlan",
+    "QuotaPlanRevision",
+    "World",
+    "WorldRevision",
+    "ModelProfile",
+    "ModelProfileRevision",
+    "GenerationPolicy",
+    "GenerationPolicyRelease",
     "WorldTemplate",
     "GameSession",
     "GameTurn",
@@ -45,7 +52,8 @@ class FlywaySchemaTest {
     String sql = String.join("\n",
       migrationSql("db/migration/V1__init_schema.sql"),
       migrationSql("db/migration/V5__account_email_verification.sql"),
-      migrationSql("db/migration/V6__client_menus_and_role_templates.sql")
+      migrationSql("db/migration/V6__client_menus_and_role_templates.sql"),
+      migrationSql("db/migration/V8__versioned_reference_data_and_test_console.sql")
     );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");
@@ -143,10 +151,39 @@ class FlywaySchemaTest {
           .containsExactly("ADMIN", "TESTER", "USER");
         assertThat(queryStrings(connection, "SELECT \"code\" FROM \"QuotaPlan\" ORDER BY \"code\""))
           .containsExactly("ADMIN_FULL", "FREE", "TESTER_FULL");
+        assertThat(queryStrings(connection, """
+          SELECT plan."code" || ':' || revision."revisionNo"::text || ':' || revision."lifecycle"
+          FROM "QuotaPlanRevision" revision
+          JOIN "QuotaPlan" plan ON plan."id" = revision."quotaPlanId"
+          ORDER BY plan."code"
+          """))
+          .containsExactly("ADMIN_FULL:1:DRAFT", "FREE:1:DRAFT", "TESTER_FULL:1:DRAFT");
+        assertThat(queryStrings(connection, """
+          SELECT profile."code" || ':' || revision."revisionNo"::text || ':' || revision."lifecycle"
+          FROM "ModelProfileRevision" revision
+          JOIN "ModelProfile" profile ON profile."id" = revision."modelProfileId"
+          ORDER BY profile."code"
+          """))
+          .containsExactly("STANDARD_LOCAL:1:DRAFT");
+        assertThat(queryStrings(connection, """
+          SELECT policy."code" || ':' || release."releaseNo"::text || ':' || release."lifecycle"
+          FROM "GenerationPolicyRelease" release
+          JOIN "GenerationPolicy" policy ON policy."id" = release."generationPolicyId"
+          ORDER BY policy."code"
+          """))
+          .containsExactly("BASELINE:1:DRAFT");
         assertThat(queryStrings(connection, "SELECT \"code\" FROM \"Permission\" ORDER BY \"code\""))
           .containsExactlyElementsOf(PermissionCatalog.codes());
         assertThat(queryStrings(connection, "SELECT \"code\" FROM \"ClientApplication\" ORDER BY \"code\""))
           .containsExactly("ADMIN_CONSOLE", "PLAYER_WEB");
+        assertThat(queryStrings(connection, """
+          SELECT menu."code"
+          FROM "ClientMenu" menu
+          JOIN "ClientApplication" application ON application."id" = menu."clientApplicationId"
+          WHERE application."code" = 'ADMIN_CONSOLE'
+          ORDER BY menu."code"
+          """))
+          .contains("reference-data", "test-console");
         assertThat(queryStrings(connection, "SELECT \"code\" FROM \"RoleTemplate\" ORDER BY \"code\""))
           .containsExactly("ADMINISTRATOR", "PLAYER_BASELINE", "SUPPORT");
         assertThat(queryString(connection, """
@@ -181,7 +218,7 @@ class FlywaySchemaTest {
           GROUP BY r."code"
           ORDER BY r."code"
           """))
-          .containsExactly("ADMIN:6", "TESTER:4", "USER:3");
+          .containsExactly("ADMIN:12", "TESTER:4", "USER:3");
         assertThat(queryStrings(connection, """
           SELECT application."code" || ':' || menu."code"
           FROM "RoleTemplateMenuGrant" grant_row
