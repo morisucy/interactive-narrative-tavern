@@ -4,13 +4,13 @@
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.intavern.auth.persistence.AuthMapper">
 
-  <resultMap id="AuthUserRecordMap" type="com.intavern.auth.persistence.AuthUserRecord">
+  <resultMap id="AuthAccountRecordMap" type="com.intavern.auth.persistence.AuthAccountRecord">
     <constructor>
       <arg column="id" javaType="java.lang.String"/>
       <arg column="email" javaType="java.lang.String"/>
       <arg column="nickname" javaType="java.lang.String"/>
       <arg column="passwordHash" javaType="java.lang.String"/>
-      <arg column="role" javaType="java.lang.String"/>
+      <arg column="legacyRole" javaType="java.lang.String"/>
       <arg column="status" javaType="java.lang.String"/>
       <arg column="profileDisplayName" javaType="java.lang.String"/>
       <arg column="profileLocale" javaType="java.lang.String"/>
@@ -21,7 +21,7 @@
   <resultMap id="AuthSessionRecordMap" type="com.intavern.auth.persistence.AuthSessionRecord">
     <constructor>
       <arg column="id" javaType="java.lang.String"/>
-      <arg column="userId" javaType="java.lang.String"/>
+      <arg column="accountId" javaType="java.lang.String"/>
       <arg column="sessionTokenHash" javaType="java.lang.String"/>
       <arg column="refreshTokenHash" javaType="java.lang.String"/>
       <arg column="status" javaType="java.lang.String"/>
@@ -53,8 +53,9 @@
     </constructor>
   </resultMap>
 
-  <resultMap id="AdminMenuRecordMap" type="com.intavern.auth.persistence.AdminMenuRecord">
+  <resultMap id="ClientMenuRecordMap" type="com.intavern.auth.persistence.ClientMenuRecord">
     <constructor>
+      <arg column="clientApplicationCode" javaType="java.lang.String"/>
       <arg column="code" javaType="java.lang.String"/>
       <arg column="name" javaType="java.lang.String"/>
       <arg column="path" javaType="java.lang.String"/>
@@ -66,13 +67,13 @@
     </constructor>
   </resultMap>
 
-  <sql id="AuthUserSelect">
+  <sql id="AuthAccountSelect">
     SELECT
       u."id",
       u."email",
       u."nickname",
       u."passwordHash",
-      u."role"::text AS "role",
+      u."role"::text AS "legacyRole",
       u."status"::text AS "status",
       p."displayName" AS "profileDisplayName",
       p."locale" AS "profileLocale",
@@ -81,22 +82,25 @@
     LEFT JOIN "PlayerProfile" p ON p."userId" = u."id"
   </sql>
 
-  <select id="findUserByEmail" resultMap="AuthUserRecordMap">
-    <include refid="AuthUserSelect"/>
+  <select id="findAccountByEmail" resultMap="AuthAccountRecordMap">
+    <include refid="AuthAccountSelect"/>
     WHERE u."email" = #{email}
   </select>
 
-  <select id="findUserById" resultMap="AuthUserRecordMap">
-    <include refid="AuthUserSelect"/>
-    WHERE u."id" = #{userId}
+  <select id="findAccountById" resultMap="AuthAccountRecordMap">
+    <include refid="AuthAccountSelect"/>
+    WHERE u."id" = #{accountId}
   </select>
 
-  <insert id="insertRegisteredUser">
+  <insert id="insertRegisteredAccount">
     INSERT INTO "User" (
-      "id", "email", "nickname", "passwordHash", "role", "status", "registerSource", "createdAt", "updatedAt"
+      "id", "email", "nickname", "passwordHash", "role", "status", "registerSource",
+      "emailVerifiedAt", "createdAt", "updatedAt"
     ) VALUES (
-      #{id}, #{email}, #{nickname}, #{passwordHash}, 'USER', 'ACTIVE', 'LOCAL', #{registeredAt}, #{registeredAt}
+      #{id}, #{email}, #{nickname}, #{passwordHash}, 'USER', CAST(#{status} AS "UserStatus"),
+      CAST(#{registerSource} AS "RegisterSource"), #{emailVerifiedAt}, #{registeredAt}, #{registeredAt}
     )
+    ON CONFLICT ("email") DO NOTHING
   </insert>
 
   <insert id="insertRegisteredProfile">
@@ -109,23 +113,23 @@
     VALUES (#{id} || '-local-auth', #{id}, 'LOCAL', #{email}, #{registeredAt})
   </insert>
 
-  <insert id="assignRegisteredUserRole">
+  <insert id="assignRegisteredAccountRole">
     INSERT INTO "UserRoleAssignment" ("id", "userId", "roleId", "assignmentSource", "assignedAt")
-    SELECT #{userId} || '-role-user', #{userId}, r."id", 'SYSTEM', #{assignedAt}
+    SELECT #{accountId} || '-role-user', #{accountId}, r."id", 'SYSTEM', #{assignedAt}
     FROM "RoleDefinition" r
     WHERE r."code" = 'USER'
     ON CONFLICT ("userId", "roleId") DO NOTHING
   </insert>
 
-  <insert id="assignRegisteredUserQuota">
+  <insert id="assignRegisteredAccountQuota">
     INSERT INTO "UserQuota" (
       "id", "userId", "planCode", "dailyTurnLimit", "dailyTokenLimit",
       "maxCharacterCount", "maxActiveSessionCount", "canUploadCustomWorld",
       "canUsePremiumModels", "effectiveFrom", "createdAt", "updatedAt"
     )
     SELECT
-      #{userId} || '-quota',
-      #{userId},
+      #{accountId} || '-quota',
+      #{accountId},
       q."code",
       q."dailyTurnLimit",
       q."dailyTokenLimit",
@@ -142,23 +146,54 @@
 
   <insert id="assignRegisteredQuotaPlan">
     INSERT INTO "QuotaPlanAssignment" ("id", "userId", "quotaPlanId", "assignmentSource", "effectiveFrom", "createdAt", "updatedAt")
-    SELECT #{userId} || '-quota-plan', #{userId}, q."id", 'SYSTEM', #{assignedAt}, #{assignedAt}, #{assignedAt}
+    SELECT #{accountId} || '-quota-plan', #{accountId}, q."id", 'SYSTEM', #{assignedAt}, #{assignedAt}, #{assignedAt}
     FROM "QuotaPlan" q
     WHERE q."code" = 'FREE'
   </insert>
 
   <insert id="assignRegisteredDefaultFeatures">
     INSERT INTO "UserFeatureAssignment" ("id", "userId", "featureId", "enabled", "assignmentSource", "assignedAt")
-    SELECT #{userId} || '-feature-' || f."code", #{userId}, f."id", true, 'SYSTEM', #{assignedAt}
+    SELECT #{accountId} || '-feature-' || f."code", #{accountId}, f."id", true, 'SYSTEM', #{assignedAt}
     FROM "FeatureFlag" f
     WHERE f."defaultEnabled" = true
     ON CONFLICT ("userId", "featureId") DO NOTHING
   </insert>
 
+  <insert id="insertVerificationToken">
+    INSERT INTO "AccountVerificationToken" (
+      "id", "userId", "tokenHash", "expiresAt", "createdAt"
+    ) VALUES (
+      #{id}, #{accountId}, #{tokenHash}, #{expiresAt}, #{createdAt}
+    )
+  </insert>
+
+  <select id="findVerificationTokenForUpdate" resultType="com.intavern.auth.persistence.AccountVerificationTokenRecord">
+    SELECT
+      "id",
+      "userId" AS "accountId",
+      "expiresAt",
+      "usedAt"
+    FROM "AccountVerificationToken"
+    WHERE "tokenHash" = #{tokenHash}
+    FOR UPDATE
+  </select>
+
+  <update id="consumeVerificationToken">
+    UPDATE "AccountVerificationToken"
+    SET "usedAt" = #{usedAt}
+    WHERE "id" = #{id} AND "usedAt" IS NULL
+  </update>
+
+  <update id="activateVerifiedAccount">
+    UPDATE "User"
+    SET "status" = 'ACTIVE', "emailVerifiedAt" = #{verifiedAt}, "updatedAt" = #{verifiedAt}
+    WHERE "id" = #{accountId} AND "status" = 'PENDING_VERIFICATION'
+  </update>
+
   <select id="findSessionByAccessTokenHash" resultMap="AuthSessionRecordMap">
     SELECT
       "id",
-      "userId",
+      "userId" AS "accountId",
       "sessionTokenHash",
       "refreshTokenHash",
       "status"::text AS "status",
@@ -172,7 +207,7 @@
   <select id="findSessionByRefreshTokenHash" resultMap="AuthSessionRecordMap">
     SELECT
       "id",
-      "userId",
+      "userId" AS "accountId",
       "sessionTokenHash",
       "refreshTokenHash",
       "status"::text AS "status",
@@ -183,13 +218,28 @@
     WHERE "refreshTokenHash" = #{refreshTokenHash}
   </select>
 
+  <select id="findSessionByRefreshTokenHashForUpdate" resultMap="AuthSessionRecordMap">
+    SELECT
+      "id",
+      "userId" AS "accountId",
+      "sessionTokenHash",
+      "refreshTokenHash",
+      "status"::text AS "status",
+      "expiresAt",
+      "accessTokenExpiresAt",
+      "lastActiveAt"
+    FROM "AuthSession"
+    WHERE "refreshTokenHash" = #{refreshTokenHash}
+    FOR UPDATE
+  </select>
+
   <insert id="insertSession">
     INSERT INTO "AuthSession" (
       "id", "userId", "sessionTokenHash", "refreshTokenHash", "deviceInfo",
       "ipAddress", "userAgent", "status", "expiresAt", "accessTokenExpiresAt",
       "lastActiveAt", "createdAt", "updatedAt"
     ) VALUES (
-      #{id}, #{userId}, #{sessionTokenHash}, #{refreshTokenHash}, CAST(#{deviceInfoJson} AS jsonb),
+      #{id}, #{accountId}, #{sessionTokenHash}, #{refreshTokenHash}, CAST(#{deviceInfoJson} AS jsonb),
       #{ipAddress}, #{userAgent}, 'ACTIVE', #{expiresAt}, #{accessTokenExpiresAt},
       #{lastActiveAt}, #{lastActiveAt}, #{lastActiveAt}
     )
@@ -223,41 +273,34 @@
     WHERE "id" = #{id}
   </update>
 
-  <select id="findRoleCodesByUserId" resultType="java.lang.String">
-    SELECT role_code
-    FROM (
-      SELECT u."role"::text AS role_code
-      FROM "User" u
-      WHERE u."id" = #{userId}
-      UNION
-      SELECT r."code" AS role_code
-      FROM "UserRoleAssignment" ura
-      JOIN "RoleDefinition" r ON r."id" = ura."roleId"
-      WHERE ura."userId" = #{userId}
-    ) roles
-    ORDER BY role_code ASC
+  <select id="findRoleCodesByAccountId" resultType="java.lang.String">
+    SELECT DISTINCT r."code"
+    FROM "UserRoleAssignment" ura
+    JOIN "RoleDefinition" r ON r."id" = ura."roleId"
+    WHERE ura."userId" = #{accountId}
+    ORDER BY r."code" ASC
   </select>
 
-  <select id="findPermissionCodesByUserId" resultType="java.lang.String">
+  <select id="findPermissionCodesByAccountId" resultType="java.lang.String">
     SELECT DISTINCT p."code"
     FROM "UserRoleAssignment" ura
     JOIN "RoleDefinition" r ON r."id" = ura."roleId"
     JOIN "RolePermission" rp ON rp."roleId" = r."id"
     JOIN "Permission" p ON p."id" = rp."permissionId"
-    WHERE ura."userId" = #{userId}
+    WHERE ura."userId" = #{accountId}
     ORDER BY p."code" ASC
   </select>
 
-  <select id="findFeatureFlagsByUserId" resultMap="FeatureFlagRecordMap">
+  <select id="findFeatureFlagsByAccountId" resultMap="FeatureFlagRecordMap">
     SELECT
       f."code",
       COALESCE(ufa."enabled", f."defaultEnabled") AS "enabled"
     FROM "FeatureFlag" f
-    LEFT JOIN "UserFeatureAssignment" ufa ON ufa."featureId" = f."id" AND ufa."userId" = #{userId}
+    LEFT JOIN "UserFeatureAssignment" ufa ON ufa."featureId" = f."id" AND ufa."userId" = #{accountId}
     ORDER BY f."category"::text ASC, f."code" ASC
   </select>
 
-  <select id="findCurrentQuotaByUserId" resultMap="QuotaPlanRecordMap">
+  <select id="findCurrentQuotaByAccountId" resultMap="QuotaPlanRecordMap">
     SELECT
       q."code" AS "planCode",
       q."name" AS "planName",
@@ -271,25 +314,29 @@
       qpa."effectiveTo"
     FROM "QuotaPlanAssignment" qpa
     JOIN "QuotaPlan" q ON q."id" = qpa."quotaPlanId"
-    WHERE qpa."userId" = #{userId}
+    WHERE qpa."userId" = #{accountId}
       AND qpa."effectiveFrom" &lt;= #{evaluatedAt}
       AND (qpa."effectiveTo" IS NULL OR qpa."effectiveTo" &gt; #{evaluatedAt})
     ORDER BY qpa."effectiveFrom" DESC
     LIMIT 1
   </select>
 
-  <select id="findVisibleMenus" resultMap="AdminMenuRecordMap">
-    SELECT
-      "code",
-      "name",
-      "path",
-      "icon",
-      "parentId",
-      "menuType"::text AS "menuType",
-      "sortNo",
-      "requiredPermissionCode"
-    FROM "AdminMenu"
-    WHERE "isVisible" = true
-    ORDER BY "sortNo" ASC, "createdAt" ASC
+  <select id="findVisibleMenus" resultMap="ClientMenuRecordMap">
+    SELECT DISTINCT
+      ca."code" AS "clientApplicationCode",
+      m."code",
+      m."name",
+      m."path",
+      m."icon",
+      m."parentId",
+      m."menuType"::text AS "menuType",
+      m."sortNo",
+      m."requiredPermissionCode"
+    FROM "UserRoleAssignment" ura
+    JOIN "RoleMenuGrant" rmg ON rmg."roleId" = ura."roleId"
+    JOIN "ClientMenu" m ON m."id" = rmg."menuId"
+    JOIN "ClientApplication" ca ON ca."id" = m."clientApplicationId"
+    WHERE ura."userId" = #{accountId}
+    ORDER BY ca."code" ASC, m."sortNo" ASC, m."code" ASC
   </select>
 </mapper>

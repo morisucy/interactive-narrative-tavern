@@ -9,27 +9,37 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface AuthMapper {
 
-  Optional<AuthUserRecord> findUserByEmail(@Param("email") String email);
+  Optional<AuthAccountRecord> findAccountByEmail(@Param("email") String email);
 
-  Optional<AuthUserRecord> findUserById(@Param("userId") String userId);
+  Optional<AuthAccountRecord> findAccountById(@Param("accountId") String accountId);
 
-  void insertRegisteredUser(AuthRegistrationInsert registration);
+  int insertRegisteredAccount(AuthRegistrationInsert registration);
 
   void insertRegisteredProfile(AuthRegistrationInsert registration);
 
   void insertRegisteredAuthProvider(AuthRegistrationInsert registration);
 
-  void assignRegisteredUserRole(@Param("userId") String userId, @Param("assignedAt") Instant assignedAt);
+  void assignRegisteredAccountRole(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
 
-  void assignRegisteredUserQuota(@Param("userId") String userId, @Param("assignedAt") Instant assignedAt);
+  void assignRegisteredAccountQuota(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
 
-  void assignRegisteredQuotaPlan(@Param("userId") String userId, @Param("assignedAt") Instant assignedAt);
+  void assignRegisteredQuotaPlan(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
 
-  void assignRegisteredDefaultFeatures(@Param("userId") String userId, @Param("assignedAt") Instant assignedAt);
+  void assignRegisteredDefaultFeatures(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
+
+  void insertVerificationToken(AccountVerificationTokenInsert token);
+
+  Optional<AccountVerificationTokenRecord> findVerificationTokenForUpdate(@Param("tokenHash") String tokenHash);
+
+  void consumeVerificationToken(@Param("id") String id, @Param("usedAt") Instant usedAt);
+
+  void activateVerifiedAccount(@Param("accountId") String accountId, @Param("verifiedAt") Instant verifiedAt);
 
   Optional<AuthSessionRecord> findSessionByAccessTokenHash(@Param("sessionTokenHash") String sessionTokenHash);
 
   Optional<AuthSessionRecord> findSessionByRefreshTokenHash(@Param("refreshTokenHash") String refreshTokenHash);
+
+  Optional<AuthSessionRecord> findSessionByRefreshTokenHashForUpdate(@Param("refreshTokenHash") String refreshTokenHash);
 
   void insertSession(AuthSessionInsert session);
 
@@ -39,16 +49,16 @@ public interface AuthMapper {
 
   void touchSession(@Param("id") String id, @Param("lastActiveAt") Instant lastActiveAt);
 
-  List<String> findRoleCodesByUserId(@Param("userId") String userId);
+  List<String> findRoleCodesByAccountId(@Param("accountId") String accountId);
 
-  List<String> findPermissionCodesByUserId(@Param("userId") String userId);
+  List<String> findPermissionCodesByAccountId(@Param("accountId") String accountId);
 
-  List<FeatureFlagRecord> findFeatureFlagsByUserId(@Param("userId") String userId);
+  List<FeatureFlagRecord> findFeatureFlagsByAccountId(@Param("accountId") String accountId);
 
-  Optional<QuotaPlanRecord> findCurrentQuotaByUserId(
-    @Param("userId") String userId,
+  Optional<QuotaPlanRecord> findCurrentQuotaByAccountId(
+    @Param("accountId") String accountId,
     @Param("evaluatedAt") Instant evaluatedAt
   );
 
-  List<AdminMenuRecord> findVisibleMenus();
+  List<ClientMenuRecord> findVisibleMenus(@Param("accountId") String accountId);
 }

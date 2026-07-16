@@ -1,31 +1,19 @@
-const ACCESS_TOKEN_STORAGE_KEY = 'intavern.accessToken';
+import { createMemoryAccessTokenStore } from '../../packages/api-client/src';
+
+export const accessTokenStore = createMemoryAccessTokenStore();
 
 export function readStoredAuthTokens() {
-  if (typeof window === 'undefined') {
-    return {
-      accessToken: null
-    };
-  }
-
   return {
-    accessToken: window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
+    accessToken: accessTokenStore.get()
   };
 }
 
 export function persistAuthTokens(accessToken: string) {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, accessToken);
+  accessTokenStore.set(accessToken);
 }
 
 export function clearStoredAuthTokens() {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  window.localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+  accessTokenStore.clear();
 }
 
 // ── ApiError ────────────────────────────────────────────────────────

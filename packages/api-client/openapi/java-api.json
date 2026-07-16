@@ -1,8 +1,82 @@
 {
   "components" : {
     "schemas" : {
-      "AdminSessionRecord" : {
+      "AccountPayload" : {
         "properties" : {
+          "accountId" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "nickname" : {
+            "type" : "string"
+          },
+          "profile" : {
+            "$ref" : "#/components/schemas/ProfilePayload"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AccountProfilePayload" : {
+        "properties" : {
+          "accountId" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "nickname" : {
+            "type" : "string"
+          },
+          "profile" : {
+            "$ref" : "#/components/schemas/ProfilePayload"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdminAccountPayload" : {
+        "properties" : {
+          "accountId" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "lastLoginAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "nickname" : {
+            "type" : "string"
+          },
+          "roles" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdminAdventureRecord" : {
+        "properties" : {
+          "accountId" : {
+            "type" : "string"
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -21,9 +95,6 @@
             "format" : "date-time",
             "type" : "string"
           },
-          "userId" : {
-            "type" : "string"
-          },
           "worldName" : {
             "type" : "string"
           },
@@ -33,38 +104,34 @@
         },
         "type" : "object"
       },
-      "AdminUserRecord" : {
-        "properties" : {
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "email" : {
-            "type" : "string"
-          },
-          "id" : {
-            "type" : "string"
-          },
-          "lastLoginAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "nickname" : {
-            "type" : "string"
-          },
-          "role" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "ApiResponseAdminUserRecord" : {
+      "ApiResponseAccountProfilePayload" : {
         "properties" : {
           "code" : {
             "type" : "string"
           },
           "data" : {
-            "$ref" : "#/components/schemas/AdminUserRecord"
+            "$ref" : "#/components/schemas/AccountProfilePayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseAdminAccountPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AdminAccountPayload"
           },
           "message" : {
             "type" : "string"
@@ -86,27 +153,6 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/AuthResponse"
-          },
-          "message" : {
-            "type" : "string"
-          },
-          "timestamp" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "traceId" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "ApiResponseDeleteSessionResponse" : {
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "data" : {
-            "$ref" : "#/components/schemas/DeleteSessionResponse"
           },
           "message" : {
             "type" : "string"
@@ -187,13 +233,13 @@
         },
         "type" : "object"
       },
-      "ApiResponsePageResponseAdminSessionRecord" : {
+      "ApiResponsePageResponseAdminAccountPayload" : {
         "properties" : {
           "code" : {
             "type" : "string"
           },
           "data" : {
-            "$ref" : "#/components/schemas/PageResponseAdminSessionRecord"
+            "$ref" : "#/components/schemas/PageResponseAdminAccountPayload"
           },
           "message" : {
             "type" : "string"
@@ -208,13 +254,13 @@
         },
         "type" : "object"
       },
-      "ApiResponsePageResponseAdminUserRecord" : {
+      "ApiResponsePageResponseAdminAdventureRecord" : {
         "properties" : {
           "code" : {
             "type" : "string"
           },
           "data" : {
-            "$ref" : "#/components/schemas/PageResponseAdminUserRecord"
+            "$ref" : "#/components/schemas/PageResponseAdminAdventureRecord"
           },
           "message" : {
             "type" : "string"
@@ -229,13 +275,13 @@
         },
         "type" : "object"
       },
-      "ApiResponsePageResponseSaveSummaryPayload" : {
+      "ApiResponseRegistrationResponse" : {
         "properties" : {
           "code" : {
             "type" : "string"
           },
           "data" : {
-            "$ref" : "#/components/schemas/PageResponseSaveSummaryPayload"
+            "$ref" : "#/components/schemas/RegistrationResponse"
           },
           "message" : {
             "type" : "string"
@@ -271,40 +317,19 @@
         },
         "type" : "object"
       },
-      "ApiResponseUserPayload" : {
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "data" : {
-            "$ref" : "#/components/schemas/UserPayload"
-          },
-          "message" : {
-            "type" : "string"
-          },
-          "timestamp" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "traceId" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
       "AuthResponse" : {
         "properties" : {
           "accessToken" : {
             "type" : "string"
+          },
+          "account" : {
+            "$ref" : "#/components/schemas/AccountPayload"
           },
           "capabilities" : {
             "$ref" : "#/components/schemas/CapabilitiesPayload"
           },
           "session" : {
             "$ref" : "#/components/schemas/SessionPayload"
-          },
-          "user" : {
-            "$ref" : "#/components/schemas/UserPayload"
           }
         },
         "type" : "object"
@@ -347,20 +372,6 @@
         },
         "type" : "object"
       },
-      "DeleteSessionResponse" : {
-        "properties" : {
-          "ok" : {
-            "type" : "boolean"
-          },
-          "sessionId" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "JsonNode" : {
-        "type" : "object"
-      },
       "LoginRequest" : {
         "properties" : {
           "email" : {
@@ -383,6 +394,9 @@
       },
       "MeResponse" : {
         "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/AccountPayload"
+          },
           "authenticated" : {
             "type" : "boolean"
           },
@@ -391,15 +405,15 @@
           },
           "session" : {
             "$ref" : "#/components/schemas/SessionPayload"
-          },
-          "user" : {
-            "$ref" : "#/components/schemas/UserPayload"
           }
         },
         "type" : "object"
       },
       "MenuPayload" : {
         "properties" : {
+          "clientApplicationCode" : {
+            "type" : "string"
+          },
           "code" : {
             "type" : "string"
           },
@@ -425,11 +439,11 @@
         },
         "type" : "object"
       },
-      "PageResponseAdminSessionRecord" : {
+      "PageResponseAdminAccountPayload" : {
         "properties" : {
           "items" : {
             "items" : {
-              "$ref" : "#/components/schemas/AdminSessionRecord"
+              "$ref" : "#/components/schemas/AdminAccountPayload"
             },
             "type" : "array"
           },
@@ -448,34 +462,11 @@
         },
         "type" : "object"
       },
-      "PageResponseAdminUserRecord" : {
+      "PageResponseAdminAdventureRecord" : {
         "properties" : {
           "items" : {
             "items" : {
-              "$ref" : "#/components/schemas/AdminUserRecord"
-            },
-            "type" : "array"
-          },
-          "limit" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "page" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "total" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
-        "type" : "object"
-      },
-      "PageResponseSaveSummaryPayload" : {
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/SaveSummaryPayload"
+              "$ref" : "#/components/schemas/AdminAdventureRecord"
             },
             "type" : "array"
           },
@@ -568,72 +559,16 @@
         "required" : [ "email", "nickname", "password" ],
         "type" : "object"
       },
-      "SaveSummaryPayload" : {
+      "RegistrationResponse" : {
         "properties" : {
-          "age" : {
-            "type" : "string"
+          "account" : {
+            "$ref" : "#/components/schemas/AccountPayload"
           },
-          "characterId" : {
-            "type" : "string"
+          "authentication" : {
+            "$ref" : "#/components/schemas/AuthResponse"
           },
-          "characterName" : {
-            "type" : "string"
-          },
-          "currentAttributes" : {
-            "$ref" : "#/components/schemas/JsonNode"
-          },
-          "customWorldConfig" : {
-            "$ref" : "#/components/schemas/JsonNode"
-          },
-          "finalComment" : {
-            "type" : "string"
-          },
-          "finalTitle" : {
-            "type" : "string"
-          },
-          "gender" : {
-            "type" : "string"
-          },
-          "isFinished" : {
+          "verificationRequired" : {
             "type" : "boolean"
-          },
-          "origin" : {
-            "type" : "string"
-          },
-          "pendingEvent" : {
-            "type" : "string"
-          },
-          "pendingOptions" : {
-            "$ref" : "#/components/schemas/JsonNode"
-          },
-          "personality" : {
-            "type" : "string"
-          },
-          "playerBio" : {
-            "type" : "string"
-          },
-          "playerClass" : {
-            "type" : "string"
-          },
-          "roundCount" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "sessionId" : {
-            "type" : "string"
-          },
-          "talents" : {
-            "$ref" : "#/components/schemas/JsonNode"
-          },
-          "updatedAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "worldName" : {
-            "type" : "string"
-          },
-          "worldType" : {
-            "type" : "string"
           }
         },
         "type" : "object"
@@ -691,27 +626,13 @@
         },
         "type" : "object"
       },
-      "UserPayload" : {
+      "VerifyEmailRequest" : {
         "properties" : {
-          "email" : {
-            "type" : "string"
-          },
-          "nickname" : {
-            "type" : "string"
-          },
-          "profile" : {
-            "$ref" : "#/components/schemas/ProfilePayload"
-          },
-          "role" : {
-            "type" : "string"
-          },
-          "status" : {
-            "type" : "string"
-          },
-          "userId" : {
+          "token" : {
             "type" : "string"
           }
         },
+        "required" : [ "token" ],
         "type" : "object"
       }
     }
@@ -723,271 +644,6 @@
   },
   "openapi" : "3.0.1",
   "paths" : {
-    "/api/admin/sessions" : {
-      "get" : {
-        "operationId" : "sessions",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "page",
-          "required" : false,
-          "schema" : {
-            "default" : 1,
-            "format" : "int32",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "query",
-          "name" : "limit",
-          "required" : false,
-          "schema" : {
-            "default" : 20,
-            "format" : "int32",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponsePageResponseAdminSessionRecord"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "admin-controller" ]
-      }
-    },
-    "/api/admin/sessions/{id}" : {
-      "delete" : {
-        "operationId" : "deleteSession",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseDeleteSessionResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "admin-controller" ]
-      }
-    },
-    "/api/admin/users" : {
-      "get" : {
-        "operationId" : "users",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "page",
-          "required" : false,
-          "schema" : {
-            "default" : 1,
-            "format" : "int32",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "query",
-          "name" : "limit",
-          "required" : false,
-          "schema" : {
-            "default" : 20,
-            "format" : "int32",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponsePageResponseAdminUserRecord"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "admin-controller" ]
-      }
-    },
-    "/api/admin/users/{id}/role" : {
-      "patch" : {
-        "operationId" : "updateUserRole",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "additionalProperties" : {
-                  "type" : "string"
-                },
-                "type" : "object"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseAdminUserRecord"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "admin-controller" ]
-      }
-    },
-    "/api/auth/login" : {
-      "post" : {
-        "operationId" : "login",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/LoginRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseAuthResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "auth-controller" ]
-      }
-    },
-    "/api/auth/logout" : {
-      "post" : {
-        "operationId" : "logout",
-        "parameters" : [ {
-          "in" : "header",
-          "name" : "Authorization",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseLogoutResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "auth-controller" ]
-      }
-    },
-    "/api/auth/me" : {
-      "get" : {
-        "operationId" : "me_1",
-        "parameters" : [ {
-          "in" : "header",
-          "name" : "Authorization",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseMeResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "auth-controller" ]
-      }
-    },
-    "/api/auth/refresh" : {
-      "post" : {
-        "operationId" : "refresh",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseAuthResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "auth-controller" ]
-      }
-    },
-    "/api/auth/register" : {
-      "post" : {
-        "operationId" : "register",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/RegisterRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseAuthResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "auth-controller" ]
-      }
-    },
     "/api/health" : {
       "get" : {
         "operationId" : "health",
@@ -1024,25 +680,25 @@
         "tags" : [ "health-controller" ]
       }
     },
-    "/api/users/me" : {
+    "/api/v1/account/me" : {
       "get" : {
-        "operationId" : "me",
+        "operationId" : "account",
         "responses" : {
           "200" : {
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseUserPayload"
+                  "$ref" : "#/components/schemas/ApiResponseAccountProfilePayload"
                 }
               }
             },
             "description" : "OK"
           }
         },
-        "tags" : [ "user-controller" ]
+        "tags" : [ "account-controller" ]
       },
       "patch" : {
-        "operationId" : "updateMe",
+        "operationId" : "updateAccount",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -1058,17 +714,17 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseUserPayload"
+                  "$ref" : "#/components/schemas/ApiResponseAccountProfilePayload"
                 }
               }
             },
             "description" : "OK"
           }
         },
-        "tags" : [ "user-controller" ]
+        "tags" : [ "account-controller" ]
       }
     },
-    "/api/users/me/usage" : {
+    "/api/v1/account/me/usage" : {
       "get" : {
         "operationId" : "usage",
         "responses" : {
@@ -1083,20 +739,13 @@
             "description" : "OK"
           }
         },
-        "tags" : [ "user-controller" ]
+        "tags" : [ "account-controller" ]
       }
     },
-    "/api/users/{userId}/saves" : {
+    "/api/v1/admin/accounts" : {
       "get" : {
-        "operationId" : "saves",
+        "operationId" : "accounts",
         "parameters" : [ {
-          "in" : "path",
-          "name" : "userId",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
           "in" : "query",
           "name" : "page",
           "required" : false,
@@ -1120,14 +769,269 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponsePageResponseSaveSummaryPayload"
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseAdminAccountPayload"
                 }
               }
             },
             "description" : "OK"
           }
         },
-        "tags" : [ "user-controller" ]
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/accounts/{accountId}/roles/{roleCode}" : {
+      "delete" : {
+        "operationId" : "revokeRole",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "roleCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdminAccountPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      },
+      "put" : {
+        "operationId" : "assignRole",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "roleCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdminAccountPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/adventures" : {
+      "get" : {
+        "operationId" : "adventures",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseAdminAdventureRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/auth/login" : {
+      "post" : {
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAuthResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/logout" : {
+      "post" : {
+        "operationId" : "logout",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLogoutResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/me" : {
+      "get" : {
+        "operationId" : "me",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseMeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/refresh" : {
+      "post" : {
+        "operationId" : "refresh",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAuthResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/register" : {
+      "post" : {
+        "operationId" : "register",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRegistrationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/verify-email" : {
+      "post" : {
+        "operationId" : "verifyEmail",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAuthResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
       }
     }
   },

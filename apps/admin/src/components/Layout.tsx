@@ -1,27 +1,42 @@
+import { useState } from 'react'
 import { Outlet } from 'react-router-dom'
+import { useAdminAuth } from './LoginGate'
 import Sidebar from './Sidebar'
-import { clearToken } from '../services/api'
 
 export default function Layout() {
-  const handleLogout = () => {
-    clearToken()
-    window.location.reload()
-  }
+  const [navigationOpen, setNavigationOpen] = useState(false)
+  const { authentication, logout } = useAdminAuth()
+  const account = authentication.account
 
   return (
-    <div className="flex min-h-screen bg-gray-100">
-      <Sidebar />
-      <div className="flex-1 flex flex-col">
-        <header className="h-14 bg-white shadow flex items-center justify-end px-6">
-          <span className="text-sm text-gray-600 mr-4">Admin</span>
+    <div className="min-h-screen bg-neutral-100 md:flex">
+      <Sidebar open={navigationOpen} onClose={() => setNavigationOpen(false)} />
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-neutral-200 bg-white px-4 sm:px-6">
           <button
-            onClick={handleLogout}
-            className="text-sm text-red-500 hover:text-red-700"
+            type="button"
+            aria-label="打开导航"
+            title="打开导航"
+            onClick={() => setNavigationOpen(true)}
+            className="flex h-10 w-10 items-center justify-center rounded text-xl text-neutral-700 hover:bg-neutral-100 md:hidden"
           >
-            退出
+            ☰
           </button>
+          <div className="ml-auto flex min-w-0 items-center gap-3">
+            <div className="min-w-0 text-right">
+              <p className="truncate text-sm font-medium text-neutral-800">{account?.nickname ?? 'Administrator'}</p>
+              <p className="hidden truncate text-xs text-neutral-400 sm:block">{account?.email}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="rounded px-3 py-2 text-sm text-red-700 hover:bg-red-50"
+            >
+              退出
+            </button>
+          </div>
         </header>
-        <main className="flex-1 p-6">
+        <main className="p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>

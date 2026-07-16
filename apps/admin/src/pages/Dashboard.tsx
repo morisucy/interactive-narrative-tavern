@@ -1,34 +1,36 @@
-import { useEffect, useState } from 'react'
-import { getOverview } from '../services/api'
+import { useAdminAuth } from '../components/LoginGate'
 
 export default function Dashboard() {
-  const [data, setData] = useState<Record<string, unknown> | null>(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    getOverview().then(setData).catch(() => setError('加载失败'))
-  }, [])
-
-  if (error) return <p className="text-red-500">{error}</p>
-  if (!data) return <p className="text-gray-500">加载中...</p>
-
-  const cards = [
-    { label: '流水线', value: data.pipelines ?? data.pipelineCount ?? '-' },
-    { label: '发布', value: data.releases ?? data.releaseCount ?? '-' },
-    { label: '部署', value: data.deployments ?? data.deploymentCount ?? '-' }
+  const { authentication } = useAdminAuth()
+  const capabilities = authentication.capabilities
+  const metrics = [
+    { label: '有效角色', value: capabilities?.roles?.length ?? 0 },
+    { label: '有效权限', value: capabilities?.permissionCodes?.length ?? 0 },
+    { label: '可见菜单', value: capabilities?.menus?.length ?? 0 },
   ]
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold mb-6">Dashboard</h1>
-      <div className="grid grid-cols-3 gap-4">
-        {cards.map(c => (
-          <div key={c.label} className="bg-white rounded-lg shadow p-6">
-            <p className="text-sm text-gray-500">{c.label}</p>
-            <p className="text-3xl font-bold mt-1">{String(c.value)}</p>
+    <section>
+      <div className="mb-5">
+        <h1 className="text-xl font-semibold text-neutral-950">总览</h1>
+        <p className="mt-1 text-sm text-neutral-500">{authentication.account?.nickname ?? '管理员'} 的当前访问能力</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {metrics.map(metric => (
+          <div key={metric.label} className="rounded-md border border-neutral-200 bg-white p-5">
+            <p className="text-sm text-neutral-500">{metric.label}</p>
+            <p className="mt-2 text-2xl font-semibold text-neutral-950">{metric.value}</p>
           </div>
         ))}
       </div>
-    </div>
+      <div className="mt-6 border-t border-neutral-200 pt-5">
+        <h2 className="text-sm font-semibold text-neutral-800">角色</h2>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(capabilities?.roles ?? []).map(role => (
+            <span key={role} className="rounded bg-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-700">{role}</span>
+          ))}
+        </div>
+      </div>
+    </section>
   )
 }

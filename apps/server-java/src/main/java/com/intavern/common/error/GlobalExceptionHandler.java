@@ -1,5 +1,8 @@
 package com.intavern.common.error;
 
+import cn.dev33.satoken.exception.NotLoginException;
+import cn.dev33.satoken.exception.NotPermissionException;
+import cn.dev33.satoken.exception.NotRoleException;
 import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
@@ -38,6 +41,28 @@ public class GlobalExceptionHandler {
     HttpServletRequest request
   ) {
     ErrorCode code = ErrorCode.VALIDATION_FAILED;
+    return ResponseEntity
+      .status(code.status())
+      .body(responses.failure(code.name(), code.message(), traceId(request)));
+  }
+
+  @ExceptionHandler(NotLoginException.class)
+  public ResponseEntity<ApiResponse<Void>> handleNotLoginException(
+    NotLoginException exception,
+    HttpServletRequest request
+  ) {
+    ErrorCode code = ErrorCode.UNAUTHORIZED;
+    return ResponseEntity
+      .status(code.status())
+      .body(responses.failure(code.name(), code.message(), traceId(request)));
+  }
+
+  @ExceptionHandler({NotPermissionException.class, NotRoleException.class})
+  public ResponseEntity<ApiResponse<Void>> handleForbiddenSaTokenException(
+    RuntimeException exception,
+    HttpServletRequest request
+  ) {
+    ErrorCode code = ErrorCode.FORBIDDEN;
     return ResponseEntity
       .status(code.status())
       .body(responses.failure(code.name(), code.message(), traceId(request)));

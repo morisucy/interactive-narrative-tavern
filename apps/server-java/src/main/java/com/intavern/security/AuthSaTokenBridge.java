@@ -16,11 +16,17 @@ public class AuthSaTokenBridge implements StpInterface {
 
   @Override
   public List<String> getPermissionList(Object loginId, String loginType) {
-    return authMapper.findPermissionCodesByUserId(String.valueOf(loginId));
+    String accountId = String.valueOf(loginId);
+    return isActive(accountId) ? authMapper.findPermissionCodesByAccountId(accountId) : List.of();
   }
 
   @Override
   public List<String> getRoleList(Object loginId, String loginType) {
-    return authMapper.findRoleCodesByUserId(String.valueOf(loginId));
+    String accountId = String.valueOf(loginId);
+    return isActive(accountId) ? authMapper.findRoleCodesByAccountId(accountId) : List.of();
+  }
+
+  private boolean isActive(String accountId) {
+    return authMapper.findAccountById(accountId).map(account -> "ACTIVE".equals(account.status())).orElse(false);
   }
 }

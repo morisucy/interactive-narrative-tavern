@@ -9,6 +9,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "intavern")
 public record AppProperties(
   @NotBlank String frontendUrl,
+  @NotBlank String adminUrl,
   @Valid MinioProperties minio,
   @Valid AuthProperties auth,
   @Valid CookieProperties cookie,
@@ -28,7 +29,10 @@ public record AppProperties(
     long refreshTokenTtlSeconds,
     int failedLoginLimit,
     long failedLoginWindowSeconds,
-    long failedLoginLockSeconds
+    long failedLoginLockSeconds,
+    int registrationEmailLimit,
+    int registrationIpLimit,
+    long registrationWindowSeconds
   ) {
   }
 

@@ -1,10 +1,11 @@
--- Java-owned commercial foundation seed.
--- Keep this script idempotent: local rebuilds and CI databases may run it more than once.
+-- Java-owned production Reference Data.
+-- Accounts, examples, and operational facts are intentionally created outside Flyway.
 
 INSERT INTO "Permission" ("id", "code", "name", "module", "description", "createdAt", "updatedAt") VALUES
   ('perm-auth-me-read', 'auth.me.read', '查看当前登录态', 'AUTH', '读取当前用户的能力载荷和资料摘要', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('perm-user-read', 'user.read', '查看用户列表', 'USER', '查看后台用户列表和详情', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('perm-user-manage', 'user.manage', '管理用户', 'USER', '编辑用户状态、资料与账号属性', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  ('perm-account-read', 'account.read', '查看账号列表', 'USER', '查看后台账号列表和详情', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  ('perm-account-manage', 'account.manage', '管理账号', 'USER', '编辑账号状态与受控支持属性', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  ('perm-access-role-assign', 'access.role.assign', '分配账号角色', 'SYSTEM', '增删账号的角色分配', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('perm-game-play', 'game.play', '进行游戏', 'GAME', '进入玩家游戏流程并生成回合', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('perm-game-session-read', 'game.session.read', '查看会话', 'GAME', '查看会话详情和回合记录', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('perm-game-session-manage', 'game.session.manage', '管理会话', 'GAME', '在后台终止、归档或导出会话', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
@@ -92,87 +93,9 @@ ON CONFLICT ("code") DO UPDATE SET
   "canUsePremiumModels" = EXCLUDED."canUsePremiumModels",
   "updatedAt" = CURRENT_TIMESTAMP;
 
-INSERT INTO "User" ("id", "email", "nickname", "passwordHash", "role", "status", "registerSource", "createdAt", "updatedAt") VALUES
-  ('user-admin', 'admin@example.com', 'admin', 'scrypt$db735458867474ed$2815440fe9444c4cad127f6c686a126a0162e183bbaedf0b3459a54eaa600aedbbe6e8a5d20955e89414b6d6f7d1cc2c62958b5d9d781ab81309d5feb158a4b8', 'ADMIN', 'ACTIVE', 'LOCAL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('user-tester', 'tester@example.com', 'tester', 'scrypt$7c86824441d27285$6d22dfa4b3c565d037d8df518a88569be667b7ddfa2201fd425874638d257d90b7433e1a7fba603dc566bc6e56973c7df21b5d7ab4e3b40d2015d864d5520cdf', 'TESTER', 'ACTIVE', 'LOCAL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('user-normal', 'user@example.com', 'user', 'scrypt$5e2b7e4992c462c9$903c72f632727f70ae877a34df5aa536cfef75419798ae91c312052b3698e414a36cfebf0356862d2523f26ea30f7b16ef4f8ba2365fec17acdb1d5fcbc8eb1b', 'USER', 'ACTIVE', 'LOCAL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-ON CONFLICT ("email") DO UPDATE SET
-  "nickname" = EXCLUDED."nickname",
-  "passwordHash" = EXCLUDED."passwordHash",
-  "role" = EXCLUDED."role",
-  "status" = EXCLUDED."status",
-  "registerSource" = EXCLUDED."registerSource",
-  "updatedAt" = CURRENT_TIMESTAMP;
-
-INSERT INTO "PlayerProfile" ("id", "userId", "displayName", "locale", "timezone", "createdAt", "updatedAt") VALUES
-  ('profile-admin', 'user-admin', '系统超管', 'zh-CN', 'Asia/Shanghai', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('profile-tester', 'user-tester', '产品测试', 'zh-CN', 'Asia/Shanghai', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('profile-user', 'user-normal', '普通玩家', 'zh-CN', 'Asia/Shanghai', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-ON CONFLICT ("userId") DO UPDATE SET
-  "displayName" = EXCLUDED."displayName",
-  "locale" = EXCLUDED."locale",
-  "timezone" = EXCLUDED."timezone",
-  "updatedAt" = CURRENT_TIMESTAMP;
-
-INSERT INTO "UserAuthProvider" ("id", "userId", "provider", "providerUserId", "createdAt") VALUES
-  ('auth-provider-admin', 'user-admin', 'LOCAL', 'admin@example.com', CURRENT_TIMESTAMP),
-  ('auth-provider-tester', 'user-tester', 'LOCAL', 'tester@example.com', CURRENT_TIMESTAMP),
-  ('auth-provider-user', 'user-normal', 'LOCAL', 'user@example.com', CURRENT_TIMESTAMP)
-ON CONFLICT ("provider", "providerUserId") DO NOTHING;
-
-INSERT INTO "UserRoleAssignment" ("id", "userId", "roleId", "assignmentSource", "assignedAt") VALUES
-  ('ura-admin', 'user-admin', 'role-admin', 'SYSTEM', CURRENT_TIMESTAMP),
-  ('ura-tester', 'user-tester', 'role-tester', 'SYSTEM', CURRENT_TIMESTAMP),
-  ('ura-user', 'user-normal', 'role-user', 'SYSTEM', CURRENT_TIMESTAMP)
-ON CONFLICT ("userId", "roleId") DO NOTHING;
-
-INSERT INTO "UserQuota" (
-  "id", "userId", "planCode", "dailyTurnLimit", "dailyTokenLimit",
-  "maxCharacterCount", "maxActiveSessionCount", "canUploadCustomWorld",
-  "canUsePremiumModels", "effectiveFrom", "createdAt", "updatedAt"
-) VALUES
-  ('uq-admin', 'user-admin', 'ADMIN_FULL', 9999, 9000000, 999, 999, true, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('uq-tester', 'user-tester', 'TESTER_FULL', 999, 3000000, 99, 99, true, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('uq-user', 'user-normal', 'FREE', 30, 60000, 3, 5, false, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-ON CONFLICT ("id") DO UPDATE SET
-  "dailyTurnLimit" = EXCLUDED."dailyTurnLimit",
-  "dailyTokenLimit" = EXCLUDED."dailyTokenLimit",
-  "maxCharacterCount" = EXCLUDED."maxCharacterCount",
-  "maxActiveSessionCount" = EXCLUDED."maxActiveSessionCount",
-  "canUploadCustomWorld" = EXCLUDED."canUploadCustomWorld",
-  "canUsePremiumModels" = EXCLUDED."canUsePremiumModels",
-  "updatedAt" = CURRENT_TIMESTAMP;
-
-INSERT INTO "QuotaPlanAssignment" ("id", "userId", "quotaPlanId", "assignmentSource", "effectiveFrom", "createdAt", "updatedAt") VALUES
-  ('qpa-admin', 'user-admin', 'quota-admin-full', 'SYSTEM', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('qpa-tester', 'user-tester', 'quota-tester-full', 'SYSTEM', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('qpa-user', 'user-normal', 'quota-free', 'SYSTEM', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-ON CONFLICT ("id") DO UPDATE SET
-  "quotaPlanId" = EXCLUDED."quotaPlanId",
-  "assignmentSource" = EXCLUDED."assignmentSource",
-  "updatedAt" = CURRENT_TIMESTAMP;
-
-INSERT INTO "UserFeatureAssignment" ("id", "userId", "featureId", "enabled", "assignmentSource", "assignedAt")
-SELECT 'ufa-admin-' || f."code", 'user-admin', f."id", true, 'SYSTEM', CURRENT_TIMESTAMP
-FROM "FeatureFlag" f
-WHERE f."code" IN ('gameplay.core', 'gameplay.custom-world', 'gameplay.history-export', 'gameplay.premium-models', 'admin.portal', 'ops.console')
-ON CONFLICT ("userId", "featureId") DO UPDATE SET "enabled" = EXCLUDED."enabled";
-
-INSERT INTO "UserFeatureAssignment" ("id", "userId", "featureId", "enabled", "assignmentSource", "assignedAt")
-SELECT 'ufa-tester-' || f."code", 'user-tester', f."id", true, 'SYSTEM', CURRENT_TIMESTAMP
-FROM "FeatureFlag" f
-WHERE f."code" IN ('gameplay.core', 'gameplay.custom-world', 'gameplay.history-export', 'gameplay.premium-models', 'admin.portal', 'ops.console')
-ON CONFLICT ("userId", "featureId") DO UPDATE SET "enabled" = EXCLUDED."enabled";
-
-INSERT INTO "UserFeatureAssignment" ("id", "userId", "featureId", "enabled", "assignmentSource", "assignedAt")
-SELECT 'ufa-user-' || f."code", 'user-normal', f."id", true, 'SYSTEM', CURRENT_TIMESTAMP
-FROM "FeatureFlag" f
-WHERE f."code" IN ('gameplay.core')
-ON CONFLICT ("userId", "featureId") DO UPDATE SET "enabled" = EXCLUDED."enabled";
-
 INSERT INTO "AdminMenu" ("id", "code", "name", "path", "icon", "parentId", "menuType", "sortNo", "requiredPermissionCode", "isVisible", "createdAt", "updatedAt") VALUES
   ('menu-dashboard', 'dashboard', '总览', '/admin', 'layout-dashboard', NULL, 'PAGE', 1, 'ops.console.read', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-  ('menu-users', 'users', '用户管理', '/admin/users', 'users', NULL, 'PAGE', 10, 'user.read', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  ('menu-users', 'accounts', '账号管理', '/admin/accounts', 'users', NULL, 'PAGE', 10, 'account.read', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('menu-sessions', 'sessions', '会话管理', '/admin/sessions', 'scroll-text', NULL, 'PAGE', 20, 'game.session.read', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('menu-ops', 'ops', '运维控制台', '/admin/ops', 'workflow', NULL, 'GROUP', 40, 'ops.console.read', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('menu-ops-console', 'ops-console', '流水线控制台', '/admin/ops/console', 'workflow', 'menu-ops', 'PAGE', 41, 'ops.console.read', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
@@ -186,45 +109,4 @@ ON CONFLICT ("code") DO UPDATE SET
   "sortNo" = EXCLUDED."sortNo",
   "requiredPermissionCode" = EXCLUDED."requiredPermissionCode",
   "isVisible" = EXCLUDED."isVisible",
-  "updatedAt" = CURRENT_TIMESTAMP;
-
-INSERT INTO "DeploymentTarget" ("id", "name", "environment", "baseUrl", "deployType", "isActive", "createdAt", "updatedAt") VALUES
-  ('deploy-target-local', 'local-stack', 'LOCAL', 'http://localhost:3000', 'DOCKER_COMPOSE', true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-ON CONFLICT ("name", "environment") DO UPDATE SET
-  "baseUrl" = EXCLUDED."baseUrl",
-  "deployType" = EXCLUDED."deployType",
-  "isActive" = EXCLUDED."isActive",
-  "updatedAt" = CURRENT_TIMESTAMP;
-
-INSERT INTO "ReleaseVersion" ("id", "versionCode", "gitCommitSha", "title", "releaseNote", "createdAt", "updatedAt") VALUES
-  ('release-local-bootstrap', 'v0.1.0-local', 'local-dev-bootstrap', 'Local bootstrap release', 'Initial local Java backend, database schema, and ops console sample data.', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-ON CONFLICT ("versionCode") DO UPDATE SET
-  "gitCommitSha" = EXCLUDED."gitCommitSha",
-  "title" = EXCLUDED."title",
-  "releaseNote" = EXCLUDED."releaseNote",
-  "updatedAt" = CURRENT_TIMESTAMP;
-
-INSERT INTO "PipelineRun" (
-  "id", "pipelineName", "triggerType", "gitBranch", "gitCommitSha", "gitCommitMessage",
-  "status", "startedAt", "finishedAt", "durationMs", "buildLogUrl", "rawPayloadJson",
-  "createdAt", "updatedAt"
-) VALUES
-  ('pipeline-local-bootstrap', 'local-bootstrap', 'MANUAL', 'local', 'local-dev-bootstrap', 'Bootstrap local full-stack environment', 'SUCCEEDED', CURRENT_TIMESTAMP - INTERVAL '90 seconds', CURRENT_TIMESTAMP - INTERVAL '20 seconds', 70000, 'local://bootstrap/logs', '{"source":"flyway-seed","description":"Synthetic local bootstrap pipeline run"}'::jsonb, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-ON CONFLICT ("id") DO UPDATE SET
-  "status" = EXCLUDED."status",
-  "finishedAt" = EXCLUDED."finishedAt",
-  "durationMs" = EXCLUDED."durationMs",
-  "rawPayloadJson" = EXCLUDED."rawPayloadJson",
-  "updatedAt" = CURRENT_TIMESTAMP;
-
-INSERT INTO "DeploymentRecord" (
-  "id", "releaseVersionId", "pipelineRunId", "deploymentTargetId", "status",
-  "startedAt", "finishedAt", "durationMs", "detailJson", "createdAt", "updatedAt"
-) VALUES
-  ('deployment-local-bootstrap', 'release-local-bootstrap', 'pipeline-local-bootstrap', 'deploy-target-local', 'SUCCEEDED', CURRENT_TIMESTAMP - INTERVAL '60 seconds', CURRENT_TIMESTAMP - INTERVAL '15 seconds', 45000, '{"deployedBy":"flyway-seed","services":["postgres","redis","minio","java-api"],"notes":"Initial local deployment record for ops console development"}'::jsonb, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-ON CONFLICT ("id") DO UPDATE SET
-  "status" = EXCLUDED."status",
-  "finishedAt" = EXCLUDED."finishedAt",
-  "durationMs" = EXCLUDED."durationMs",
-  "detailJson" = EXCLUDED."detailJson",
   "updatedAt" = CURRENT_TIMESTAMP;

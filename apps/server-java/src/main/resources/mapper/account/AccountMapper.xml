@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.account.persistence.AccountMapper">
+
+  <resultMap id="AccountProfileRecordMap" type="com.intavern.account.persistence.AccountProfileRecord">
+    <constructor>
+      <arg column="accountId" javaType="java.lang.String"/>
+      <arg column="email" javaType="java.lang.String"/>
+      <arg column="nickname" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="displayName" javaType="java.lang.String"/>
+      <arg column="locale" javaType="java.lang.String"/>
+      <arg column="timezone" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="UsageRecordMap" type="com.intavern.account.persistence.UsageRecord">
+    <constructor>
+      <arg column="turnCount" javaType="_int"/>
+      <arg column="promptTokens" javaType="_int"/>
+      <arg column="completionTokens" javaType="_int"/>
+      <arg column="date" javaType="java.time.LocalDate"/>
+    </constructor>
+  </resultMap>
+
+  <select id="findProfileByAccountId" resultMap="AccountProfileRecordMap">
+    SELECT
+      u."id" AS "accountId",
+      u."email",
+      u."nickname",
+      u."status"::text AS "status",
+      p."displayName",
+      p."locale",
+      p."timezone"
+    FROM "User" u
+    LEFT JOIN "PlayerProfile" p ON p."userId" = u."id"
+    WHERE u."id" = #{accountId}
+  </select>
+
+  <update id="updateAccountNickname">
+    UPDATE "User"
+    SET "nickname" = #{nickname}, "updatedAt" = #{updatedAt}
+    WHERE "id" = #{accountId}
+  </update>
+
+  <insert id="upsertProfile">
+    INSERT INTO "PlayerProfile" ("id", "userId", "displayName", "locale", "timezone", "createdAt", "updatedAt")
+    SELECT
+      #{accountId} || '-profile',
+      u."id",
+      COALESCE(#{displayName}, u."nickname"),
+      COALESCE(#{locale}, 'zh-CN'),
+      COALESCE(#{timezone}, 'Asia/Shanghai'),
+      #{updatedAt},
+      #{updatedAt}
+    FROM "User" u
+    WHERE u."id" = #{accountId}
+    ON CONFLICT ("userId") DO UPDATE SET
+      "displayName" = COALESCE(EXCLUDED."displayName", "PlayerProfile"."displayName"),
+      "locale" = COALESCE(EXCLUDED."locale", "PlayerProfile"."locale"),
+      "timezone" = COALESCE(EXCLUDED."timezone", "PlayerProfile"."timezone"),
+      "updatedAt" = #{updatedAt}
+  </insert>
+
+  <select id="findTodayUsage" resultMap="UsageRecordMap">
+    SELECT
+      "turnCount",
+      "promptTokens",
+      "completionTokens",
+      CAST("usageDate" AS date) AS "date"
+    FROM "UserUsageDaily"
+    WHERE "userId" = #{accountId}
+      AND CAST("usageDate" AS date) = #{usageDate}
+  </select>
+</mapper>

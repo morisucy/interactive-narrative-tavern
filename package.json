@@ -27,6 +27,7 @@
     "docker:up": "docker compose -f docker-compose.prod.yml up -d"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.101.2",
     "@prisma/client": "^6.19.3",
     "@tailwindcss/vite": "^4.2.4",
     "@tsparticles/react": "^3.0.0",

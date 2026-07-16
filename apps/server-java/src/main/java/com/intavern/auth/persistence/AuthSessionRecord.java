@@ -4,7 +4,7 @@ import java.time.Instant;
 
 public record AuthSessionRecord(
   String id,
-  String userId,
+  String accountId,
   String sessionTokenHash,
   String refreshTokenHash,
   String status,

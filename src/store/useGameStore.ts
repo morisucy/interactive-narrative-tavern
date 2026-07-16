@@ -10,17 +10,9 @@ import {
   mapPersistedDetailToAdventureRecord,
   mapPersistedSummaryToAdventureRecord
 } from '../services/sessionPersistence';
-import {
-  fetchAuthMe,
-  loginWithPassword as loginWithPasswordRequest,
-  registerUser as registerUserRequest,
-  logoutCurrentSession,
-  refreshAuthSession
-} from '../services/authClient';
-import { clearStoredAuthTokens, readStoredAuthTokens } from '../services/apiClient';
+import { getCachedPlayerAccountId } from '../services/playerQueries';
 import type {
   AdventureRecord,
-  AuthSessionPayload,
   ChatMessage,
   CharacterInfo,
   CustomWorldConfig,
@@ -33,8 +25,6 @@ import type {
   ModelConfig,
   ModelProvider,
   NgPlusState,
-  PersistedUser,
-  UserCapabilities,
   WorldType
 } from '../types';
 import { DEFAULT_MODEL_CONFIGS, DEFAULT_PROVIDER, NG_PLUS } from '../config';
@@ -60,12 +50,6 @@ interface GameState {
   sessionId: number;
   pendingOptions: LLMResponsePayload['next_options'];
   pendingEvent: string;
-  currentUserId: string | null;
-  currentUser: PersistedUser | null;
-  capabilities: UserCapabilities | null;
-  authSession: AuthSessionPayload | null;
-  isAuthReady: boolean;
-  authError: string | null;
   persistedSessionId: string | null;
   persistedTurnCount: number;
   syncStatus: 'synced' | 'syncing' | 'error' | 'offline';
@@ -99,11 +83,7 @@ interface GameState {
   loadFromHistory: (record: AdventureRecord) => Promise<void>;
   deleteHistory: (id: string) => Promise<void>;
   refreshAdventureHistory: () => Promise<void>;
-  initializeAuth: () => Promise<void>;
-  loginWithPassword: (email: string, password: string) => Promise<boolean>;
-  registerUser: (email: string, password: string, nickname: string, gender?: string) => Promise<boolean>;
-  logout: () => Promise<void>;
-  hasFeature: (featureCode: string) => boolean;
+  resetForLogout: () => void;
   getDefaultModelConfig: (provider: ModelProvider) => ModelConfig;
   setActiveEvent: (event: GameEvent | null) => void;
   addEventToHistory: (event: GameEvent, round: number) => void;
@@ -135,12 +115,6 @@ export const useGameStore = create<GameState>()(
       sessionId: Date.now(),
       pendingOptions: [],
       pendingEvent: '',
-      currentUserId: null,
-      currentUser: null,
-      capabilities: null,
-      authSession: null,
-      isAuthReady: false,
-      authError: null,
       persistedSessionId: null,
       persistedTurnCount: 0,
       syncStatus: 'synced',
@@ -284,12 +258,6 @@ export const useGameStore = create<GameState>()(
           ngPlus: { cycleCount: 0, inheritedBonuses: {}, unlockedTalentIds: [] },
           activeEvent: null,
           eventHistory: [],
-          currentUserId: state.currentUserId,
-          currentUser: state.currentUser,
-          capabilities: state.capabilities,
-          authSession: state.authSession,
-          isAuthReady: state.isAuthReady,
-          authError: state.authError,
           adventureHistory: state.adventureHistory
         })),
 
@@ -332,12 +300,6 @@ export const useGameStore = create<GameState>()(
             },
             activeEvent: null,
             eventHistory: [],
-            currentUserId: state.currentUserId,
-            currentUser: state.currentUser,
-            capabilities: state.capabilities,
-            authSession: state.authSession,
-            isAuthReady: state.isAuthReady,
-            authError: state.authError,
             adventureHistory: state.adventureHistory
           };
         }),
@@ -354,7 +316,7 @@ export const useGameStore = create<GameState>()(
         }));
 
         try {
-          const userId = await ensureCurrentUserId(get, set);
+            const userId = requireCurrentAccountId();
           const assistantTurnCount = countAssistantMessages(state.history);
 
           if (!state.persistedSessionId) {
@@ -380,7 +342,6 @@ export const useGameStore = create<GameState>()(
             const persistedRecord = mapPersistedDetailToAdventureRecord(detail);
             persistedRecord.endingRoute = state.endingRoute || undefined;
             set((current) => ({
-              currentUserId: userId,
               persistedSessionId: detail.sessionId,
               persistedTurnCount: detail.turns.length,
               adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord),
@@ -499,17 +460,16 @@ export const useGameStore = create<GameState>()(
 
      refreshAdventureHistory: async () => {
         try {
-          if (!get().currentUserId) {
+          const accountId = getCachedPlayerAccountId();
+          if (!accountId) {
             set(() => ({
               adventureHistory: []
             }));
             return;
           }
 
-          const userId = await ensureCurrentUserId(get, set);
-          const response = await listPersistedSaves(userId);
+          const response = await listPersistedSaves(accountId);
           set(() => ({
-            currentUserId: userId,
             adventureHistory: response.items.map(mapPersistedSummaryToAdventureRecord)
           }));
         } catch (error) {
@@ -517,113 +477,8 @@ export const useGameStore = create<GameState>()(
         }
       },
 
-      initializeAuth: async () => {
-        const { accessToken } = readStoredAuthTokens();
-        if (!accessToken) {
-          set({
-            currentUserId: null,
-            currentUser: null,
-            capabilities: null,
-            authSession: null,
-            isAuthReady: true,
-            authError: null,
-            adventureHistory: []
-          });
-          return;
-        }
-
-        try {
-          let me = await fetchAuthMe().catch(async () => {
-            const refreshed = await refreshAuthSession();
-            if (!refreshed) {
-              return null;
-            }
-
-            return fetchAuthMe();
-          });
-
-          if (!me) {
-            throw new Error('Unable to restore login state.');
-          }
-
-          set({
-            currentUserId: me.user.userId,
-            currentUser: me.user,
-            capabilities: me.capabilities,
-            authSession: me.session,
-            isAuthReady: true,
-            authError: null
-          });
-        } catch (error) {
-          console.error('Failed to initialize auth', error);
-          clearStoredAuthTokens();
-          set({
-            currentUserId: null,
-            currentUser: null,
-            capabilities: null,
-            authSession: null,
-            isAuthReady: true,
-            authError: error instanceof Error ? error.message : '登录状态恢复失败',
-            adventureHistory: []
-          });
-        }
-      },
-
-      loginWithPassword: async (email, password) => {
-        try {
-          const response = await loginWithPasswordRequest(email, password);
-          set({
-            currentUserId: response.user.userId,
-            currentUser: response.user,
-            capabilities: response.capabilities,
-            authSession: response.session,
-            isAuthReady: true,
-            authError: null,
-            persistedSessionId: null,
-            persistedTurnCount: 0
-          });
-          return true;
-        } catch (error) {
-          console.error('Login failed', error);
-          set({
-            authError: error instanceof Error ? error.message : '登录失败'
-          });
-          return false;
-        }
-      },
-
-      registerUser: async (email, password, nickname, gender) => {
-        try {
-          const response = await registerUserRequest(email, password, nickname, gender);
-          set({
-            currentUserId: response.user.userId,
-            currentUser: response.user,
-            capabilities: response.capabilities,
-            authSession: response.session,
-            isAuthReady: true,
-            authError: null,
-            persistedSessionId: null,
-            persistedTurnCount: 0
-          });
-          return true;
-        } catch (error) {
-          console.error('Register failed', error);
-          set({
-            authError: error instanceof Error ? error.message : '注册失败'
-          });
-          return false;
-        }
-      },
-
-      logout: async () => {
-        await logoutCurrentSession();
+      resetForLogout: () => {
         set((state) => ({
-          currentUserId: null,
-          currentUser: null,
-          capabilities: null,
-          authSession: null,
-          isAuthReady: true,
-          authError: null,
           adventureHistory: [],
           persistedSessionId: null,
           persistedTurnCount: 0,
@@ -654,8 +509,6 @@ export const useGameStore = create<GameState>()(
         }));
       },
 
-      hasFeature: (featureCode) => Boolean(get().capabilities?.featureFlags?.[featureCode]),
-
       getDefaultModelConfig: (provider: ModelProvider) => DEFAULT_MODEL_CONFIGS[provider],
 
       setActiveEvent: (event) => set({ activeEvent: event }),
@@ -671,7 +524,6 @@ export const useGameStore = create<GameState>()(
       name: 'tavern-game-storage',
       version: 2,
       partialize: (state) => ({
-        currentUserId: state.currentUserId,
         persistedSessionId: state.persistedSessionId,
         persistedTurnCount: state.persistedTurnCount,
         modelConfig: state.modelConfig,
@@ -683,7 +535,7 @@ export const useGameStore = create<GameState>()(
 
         // v1 → v2: strip fields that should not be persisted
         const staleKeys = [
-          'currentUser', 'capabilities', 'authSession',
+          'currentUserId', 'currentUser', 'capabilities', 'authSession',
           'isAuthReady', 'authError', 'isLoading',
           'history', 'phase', 'setup', 'attributes',
           'talents', 'roundCount', 'finalTitle', 'finalComment',
@@ -701,26 +553,12 @@ export const useGameStore = create<GameState>()(
   )
 );
 
-async function ensureCurrentUserId(
-  get: () => GameState,
-  set: (partial: Partial<GameState> | ((state: GameState) => Partial<GameState>)) => void
-) {
-  const existing = get().currentUserId;
-  if (existing) {
-    return existing;
-  }
-
-  if (!get().isAuthReady) {
-    await get().initializeAuth();
-  }
-
-  const authenticatedUserId = get().currentUser?.userId || get().currentUserId;
-  if (!authenticatedUserId) {
+function requireCurrentAccountId(): string {
+  const accountId = getCachedPlayerAccountId();
+  if (!accountId) {
     throw new Error('Authentication is required before saving adventures.');
   }
-
-  set({ currentUserId: authenticatedUserId });
-  return authenticatedUserId;
+  return accountId;
 }
 
 function buildAdventureRecordFromState(state: GameState): AdventureRecord {

@@ -1,18 +1,17 @@
 package com.intavern.admin;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.intavern.admin.persistence.AdminMapper;
-import com.intavern.admin.persistence.AdminSessionRecord;
-import com.intavern.admin.persistence.AdminUserRecord;
+import com.intavern.admin.persistence.AdminAdventureRecord;
+import com.intavern.admin.persistence.AdminAccountRow;
 import com.intavern.auth.model.AuthPayloads.CapabilitiesPayload;
 import com.intavern.auth.model.AuthPayloads.ProfilePayload;
 import com.intavern.auth.model.AuthPayloads.SessionPayload;
-import com.intavern.auth.model.AuthPayloads.UserPayload;
+import com.intavern.auth.model.AuthPayloads.AccountPayload;
 import com.intavern.common.error.GlobalExceptionHandler;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
@@ -25,55 +24,37 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class AdminControllerTest {
 
   @Test
-  void adminUsersRejectsNonAdmin() throws Exception {
-    MockMvc mockMvc = mockMvc("user-tester", "TESTER");
+  void unknownRoleIsRejected() throws Exception {
+    MockMvc mockMvc = mockMvc("user-admin", "ADMIN");
 
-    mockMvc.perform(get("/api/admin/users"))
-      .andExpect(status().isForbidden())
-      .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    mockMvc.perform(put("/api/v1/admin/accounts/user-tester/roles/ROOT"))
+      .andExpect(status().isNotFound())
+      .andExpect(jsonPath("$.code").value("NOT_FOUND"));
   }
 
   @Test
-  void invalidRoleIsRejectedBeforeUpdate() throws Exception {
+  void adminCanListAccountsAndObserveAdventures() throws Exception {
     MockMvc mockMvc = mockMvc("user-admin", "ADMIN");
 
-    mockMvc.perform(patch("/api/admin/users/user-tester/role")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("""
-          {"role":"ROOT"}
-          """))
-      .andExpect(status().isBadRequest())
-      .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
-  }
-
-  @Test
-  void adminCanListAndDeleteSessions() throws Exception {
-    MockMvc mockMvc = mockMvc("user-admin", "ADMIN");
-
-    mockMvc.perform(get("/api/admin/users?page=1&limit=20"))
+    mockMvc.perform(get("/api/v1/admin/accounts?page=1&limit=20"))
       .andExpect(status().isOk())
-      .andExpect(jsonPath("$.data.items[0].id").value("user-tester"))
+      .andExpect(jsonPath("$.data.items[0].accountId").value("user-tester"))
       .andExpect(jsonPath("$.data.total").value(1));
 
-    mockMvc.perform(get("/api/admin/sessions?page=1&limit=20"))
+    mockMvc.perform(get("/api/v1/admin/adventures?page=1&limit=20"))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.data.items[0].id").value("session-1"))
+      .andExpect(jsonPath("$.data.items[0].accountId").value("user-tester"))
       .andExpect(jsonPath("$.data.items[0].turnCount").value(3));
-
-    mockMvc.perform(delete("/api/admin/sessions/session-1"))
-      .andExpect(status().isOk())
-      .andExpect(jsonPath("$.data.ok").value(true))
-      .andExpect(jsonPath("$.data.sessionId").value("session-1"));
   }
 
-  private MockMvc mockMvc(String userId, String role) {
+  private MockMvc mockMvc(String accountId, String role) {
     Clock clock = Clock.fixed(Instant.parse("2026-07-09T12:00:00Z"), ZoneOffset.UTC);
     AdminService adminService = new AdminService(new FakeAdminMapper(), clock);
     ApiResponseFactory responses = new ApiResponseFactory(
@@ -82,19 +63,19 @@ class AdminControllerTest {
     return MockMvcBuilders
       .standaloneSetup(new AdminController(adminService, responses))
       .setControllerAdvice(new GlobalExceptionHandler(responses))
-      .addFilters(new TraceIdFilter(), currentUserFilter(userId, role))
+      .addFilters(new TraceIdFilter(), currentAccountFilter(accountId, role))
       .build();
   }
 
-  private Filter currentUserFilter(String userId, String role) {
+  private Filter currentAccountFilter(String accountId, String role) {
     return (request, response, chain) -> {
       List<String> permissions = "ADMIN".equals(role)
-        ? List.of("user.read", "user.manage", "game.session.read", "game.session.manage")
-        : List.of("auth.me.read", "game.play");
+        ? List.of("account.read", "account.manage", "access.role.assign", "adventure.read")
+        : List.of("auth.me.read", "adventure.play");
       CurrentUserContext.set(new AuthenticatedPrincipal(
-        userId,
+        accountId,
         new SessionPayload("session", Instant.parse("2026-07-10T00:00:00Z"), Instant.parse("2026-07-09T00:00:00Z")),
-        new UserPayload(userId, userId + "@example.com", userId, role, "ACTIVE", new ProfilePayload(userId, "zh-CN", "Asia/Shanghai")),
+        new AccountPayload(accountId, accountId + "@example.com", accountId, "ACTIVE", new ProfilePayload(accountId, "zh-CN", "Asia/Shanghai")),
         new CapabilitiesPayload(List.of(role), permissions, Map.of("admin.portal", true), List.of("admin.portal"), null, List.of())
       ));
       try {
@@ -108,46 +89,61 @@ class AdminControllerTest {
   private static final class FakeAdminMapper implements AdminMapper {
 
     @Override
-    public long countUsers() {
+    public long countAccounts() {
       return 1;
     }
 
     @Override
-    public List<AdminUserRecord> listUsers(int limit, int offset) {
-      return List.of(new AdminUserRecord("user-tester", "tester@example.com", "tester", "TESTER", Instant.parse("2026-07-01T00:00:00Z"), null));
+    public List<AdminAccountRow> listAccounts(int limit, int offset) {
+      return List.of(new AdminAccountRow("user-tester", "tester@example.com", "tester", "ACTIVE", "TESTER", Instant.parse("2026-07-01T00:00:00Z"), null));
     }
 
     @Override
-    public AdminUserRecord findUserById(String userId) {
-      return new AdminUserRecord(userId, userId + "@example.com", userId, "USER", Instant.parse("2026-07-01T00:00:00Z"), null);
+    public AdminAccountRow findAccountById(String accountId) {
+      return new AdminAccountRow(accountId, accountId + "@example.com", accountId, "ACTIVE", "USER", Instant.parse("2026-07-01T00:00:00Z"), null);
     }
 
     @Override
-    public long countAdmins() {
+    public long countRoleAssignments(String roleCode) {
       return 2;
     }
 
     @Override
-    public void updateUserRole(String userId, String role, Instant updatedAt) {
+    public boolean roleExists(String roleCode) {
+      return !"ROOT".equals(roleCode);
     }
 
     @Override
-    public long countSessions() {
+    public int assignRole(String accountId, String roleCode, String actorAccountId, Instant assignedAt) {
       return 1;
     }
 
     @Override
-    public List<AdminSessionRecord> listSessions(int limit, int offset) {
-      return List.of(new AdminSessionRecord("session-1", "user-tester", "ACTIVE", 3, Instant.parse("2026-07-01T00:00:00Z"), Instant.parse("2026-07-09T00:00:00Z"), "FANTASY", "荒原"));
+    public int revokeRole(String accountId, String roleCode) {
+      return 1;
     }
 
     @Override
-    public boolean sessionExists(String sessionId) {
-      return true;
+    public void insertRoleAssignmentAudit(
+      String id,
+      String actorAccountId,
+      String action,
+      String targetAccountId,
+      String requestId,
+      String roleCode,
+      String outcome,
+      Instant createdAt
+    ) {
     }
 
     @Override
-    public void deleteSession(String sessionId) {
+    public long countAdventures() {
+      return 1;
+    }
+
+    @Override
+    public List<AdminAdventureRecord> listAdventures(int limit, int offset) {
+      return List.of(new AdminAdventureRecord("session-1", "user-tester", "ACTIVE", 3, Instant.parse("2026-07-01T00:00:00Z"), Instant.parse("2026-07-09T00:00:00Z"), "FANTASY", "荒原"));
     }
   }
 }

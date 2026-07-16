@@ -7,3 +7,11 @@ ON CONFLICT ("code") DO UPDATE SET
   "module" = EXCLUDED."module",
   "description" = EXCLUDED."description",
   "updatedAt" = CURRENT_TIMESTAMP;
+
+INSERT INTO "RolePermission" ("id", "roleId", "permissionId", "createdAt")
+SELECT 'rp-' || LOWER(r."code") || '-' || p."code", r."id", p."id", CURRENT_TIMESTAMP
+FROM "RoleDefinition" r
+CROSS JOIN "Permission" p
+WHERE r."code" IN ('ADMIN', 'TESTER', 'USER')
+  AND p."code" IN ('account.profile.update', 'auth.session.revoke.self', 'quota.usage.read')
+ON CONFLICT ("roleId", "permissionId") DO NOTHING;

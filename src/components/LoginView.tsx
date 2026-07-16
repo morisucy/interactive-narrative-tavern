@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { useGameStore } from '../store/useGameStore';
+import { usePlayerAuth } from './PlayerAuthProvider';
 
 type Mode = 'login' | 'register';
 
@@ -19,7 +19,7 @@ function validatePassword(password: string): string | null {
 }
 
 export function LoginView() {
-  const { loginWithPassword, registerUser, authError, isLoading } = useGameStore();
+  const { loginWithPassword, registerUser, error: authError, isLoading } = usePlayerAuth();
   const [mode, setMode] = useState<Mode>('login');
 
   // Shared fields
@@ -29,10 +29,10 @@ export function LoginView() {
   // Register-only fields
   const [confirmPassword, setConfirmPassword] = useState('');
   const [nickname, setNickname] = useState('');
-  const [gender, setGender] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const isLogin = mode === 'login';
 
@@ -48,6 +48,7 @@ export function LoginView() {
   const switchMode = () => {
     setMode(isLogin ? 'register' : 'login');
     setLocalError(null);
+    setNotice(null);
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -77,7 +78,10 @@ export function LoginView() {
       if (isLogin) {
         await loginWithPassword(email.trim(), password);
       } else {
-        await registerUser(email.trim(), password, nickname.trim(), gender.trim() || undefined);
+        const result = await registerUser(email.trim(), password, nickname.trim());
+        if (result === 'verification-required') {
+          setNotice('注册成功，请查收验证邮件后再登录。');
+        }
       }
     } finally {
       setSubmitting(false);
@@ -87,7 +91,7 @@ export function LoginView() {
   const displayError = localError || authError;
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
+    <div className="flex min-h-screen w-full items-start justify-center px-4 pb-4 pt-40 sm:items-center sm:p-6">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
@@ -103,7 +107,7 @@ export function LoginView() {
           <p className="mt-2 text-sm text-gray-400">
             {isLogin
               ? '登录后自动加载你的能力配置与历史存档'
-              : '注册后即可开始你的冒险旅程'}
+              : '完成邮箱验证后即可开始你的冒险旅程'}
           </p>
         </div>
 
@@ -158,22 +162,18 @@ export function LoginView() {
                 />
               </label>
 
-              <label className="block">
-                <div className="mb-1.5 text-sm font-medium text-gray-300">性别 <span className="text-gray-500 font-normal">(选填)</span></div>
-                <input
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  type="text"
-                  className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none transition focus:border-cyan-300/40 focus:bg-white/10"
-                  placeholder="如：男 / 女 / 其他"
-                />
-              </label>
             </>
           )}
 
           {displayError ? (
             <div className="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
               {displayError}
+            </div>
+          ) : null}
+
+          {notice ? (
+            <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">
+              {notice}
             </div>
           ) : null}
 
@@ -184,7 +184,7 @@ export function LoginView() {
           >
             {submitting
               ? (isLogin ? '正在验证身份...' : '正在注册...')
-              : (isLogin ? '登录并进入酒馆' : '注册并进入酒馆')}
+              : (isLogin ? '登录并进入酒馆' : '创建账号')}
           </button>
         </form>
 

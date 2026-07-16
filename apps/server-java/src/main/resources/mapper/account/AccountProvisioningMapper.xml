@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.account.persistence.AccountProvisioningMapper">
+
+  <select id="countByEmail" resultType="int">
+    SELECT COUNT(*) FROM "User" WHERE "email" = #{email}
+  </select>
+
+  <select id="countAdminAssignments" resultType="int">
+    SELECT COUNT(*)
+    FROM "UserRoleAssignment" ura
+    JOIN "RoleDefinition" r ON r."id" = ura."roleId"
+    WHERE r."code" = 'ADMIN'
+  </select>
+
+  <insert id="insertAccount">
+    INSERT INTO "User" (
+      "id", "email", "nickname", "passwordHash", "role", "status", "registerSource",
+      "emailVerifiedAt", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{email}, #{nickname}, #{passwordHash}, 'USER', CAST(#{status} AS "UserStatus"),
+      CAST(#{registerSource} AS "RegisterSource"), #{emailVerifiedAt}, #{createdAt}, #{createdAt}
+    )
+  </insert>
+
+  <insert id="insertProfile">
+    INSERT INTO "PlayerProfile" (
+      "id", "userId", "displayName", "locale", "timezone", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id} || '-profile', #{id}, #{nickname}, 'zh-CN', 'Asia/Shanghai', #{createdAt}, #{createdAt}
+    )
+  </insert>
+
+  <insert id="insertLocalAuthProvider">
+    INSERT INTO "UserAuthProvider" ("id", "userId", "provider", "providerUserId", "createdAt")
+    VALUES (#{id} || '-local-auth', #{id}, 'LOCAL', #{email}, #{createdAt})
+  </insert>
+
+  <insert id="assignRole">
+    INSERT INTO "UserRoleAssignment" ("id", "userId", "roleId", "assignmentSource", "assignedAt")
+    SELECT #{accountId} || '-role-' || LOWER(r."code"), #{accountId}, r."id", 'SYSTEM', #{assignedAt}
+    FROM "RoleDefinition" r
+    WHERE r."code" = #{roleCode}
+    ON CONFLICT ("userId", "roleId") DO NOTHING
+  </insert>
+
+  <insert id="assignQuotaPlan">
+    INSERT INTO "QuotaPlanAssignment" (
+      "id", "userId", "quotaPlanId", "assignmentSource", "effectiveFrom", "createdAt", "updatedAt"
+    )
+    SELECT #{accountId} || '-quota-' || LOWER(q."code"), #{accountId}, q."id", 'SYSTEM',
+      #{assignedAt}, #{assignedAt}, #{assignedAt}
+    FROM "QuotaPlan" q
+    WHERE q."code" = #{quotaPlanCode}
+    ON CONFLICT ("id") DO NOTHING
+  </insert>
+
+  <insert id="enableFeature">
+    INSERT INTO "UserFeatureAssignment" (
+      "id", "userId", "featureId", "enabled", "assignmentSource", "assignedAt"
+    )
+    SELECT #{accountId} || '-feature-' || f."code", #{accountId}, f."id", true, 'SYSTEM', #{assignedAt}
+    FROM "FeatureFlag" f
+    WHERE f."code" = #{featureCode}
+    ON CONFLICT ("userId", "featureId") DO UPDATE SET "enabled" = true
+  </insert>
+</mapper>

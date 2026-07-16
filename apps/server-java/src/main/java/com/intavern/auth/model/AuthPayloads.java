@@ -14,15 +14,22 @@ public final class AuthPayloads {
     String accessToken,
     @JsonIgnore String refreshToken,
     SessionPayload session,
-    UserPayload user,
+    AccountPayload account,
     CapabilitiesPayload capabilities
+  ) {
+  }
+
+  public record RegistrationResponse(
+    AccountPayload account,
+    boolean verificationRequired,
+    AuthResponse authentication
   ) {
   }
 
   public record MeResponse(
     boolean authenticated,
     SessionPayload session,
-    UserPayload user,
+    AccountPayload account,
     CapabilitiesPayload capabilities
   ) {
   }
@@ -37,11 +44,10 @@ public final class AuthPayloads {
   ) {
   }
 
-  public record UserPayload(
-    String userId,
+  public record AccountPayload(
+    String accountId,
     String email,
     String nickname,
-    String role,
     String status,
     ProfilePayload profile
   ) {
@@ -79,6 +85,7 @@ public final class AuthPayloads {
   }
 
   public record MenuPayload(
+    String clientApplicationCode,
     String code,
     String name,
     String path,

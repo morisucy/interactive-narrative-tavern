@@ -4,150 +4,6 @@
  */
 
 export interface paths {
-    "/api/admin/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["sessions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/sessions/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["deleteSession"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["users"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/users/{id}/role": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateUserRole"];
-        trace?: never;
-    };
-    "/api/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["login"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["logout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["me_1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["refresh"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["register"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -180,23 +36,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/users/me": {
+    "/api/v1/account/me": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["me"];
+        get: operations["account"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["updateMe"];
+        patch: operations["updateAccount"];
         trace?: never;
     };
-    "/api/users/me/usage": {
+    "/api/v1/account/me/usage": {
         parameters: {
             query?: never;
             header?: never;
@@ -212,16 +68,144 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/users/{userId}/saves": {
+    "/api/v1/admin/accounts": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["saves"];
+        get: operations["accounts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{accountId}/roles/{roleCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["assignRole"];
+        post?: never;
+        delete: operations["revokeRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/adventures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["adventures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -232,7 +216,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        AdminSessionRecord: {
+        AccountPayload: {
+            accountId?: string;
+            email?: string;
+            nickname?: string;
+            profile?: components["schemas"]["ProfilePayload"];
+            status?: string;
+        };
+        AccountProfilePayload: {
+            accountId?: string;
+            email?: string;
+            nickname?: string;
+            profile?: components["schemas"]["ProfilePayload"];
+            status?: string;
+        };
+        AdminAccountPayload: {
+            accountId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            email?: string;
+            /** Format: date-time */
+            lastLoginAt?: string;
+            nickname?: string;
+            roles?: string[];
+            status?: string;
+        };
+        AdminAdventureRecord: {
+            accountId?: string;
             /** Format: date-time */
             createdAt?: string;
             id?: string;
@@ -241,23 +251,20 @@ export interface components {
             turnCount?: number;
             /** Format: date-time */
             updatedAt?: string;
-            userId?: string;
             worldName?: string;
             worldType?: string;
         };
-        AdminUserRecord: {
-            /** Format: date-time */
-            createdAt?: string;
-            email?: string;
-            id?: string;
-            /** Format: date-time */
-            lastLoginAt?: string;
-            nickname?: string;
-            role?: string;
-        };
-        ApiResponseAdminUserRecord: {
+        ApiResponseAccountProfilePayload: {
             code?: string;
-            data?: components["schemas"]["AdminUserRecord"];
+            data?: components["schemas"]["AccountProfilePayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseAdminAccountPayload: {
+            code?: string;
+            data?: components["schemas"]["AdminAccountPayload"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -266,14 +273,6 @@ export interface components {
         ApiResponseAuthResponse: {
             code?: string;
             data?: components["schemas"]["AuthResponse"];
-            message?: string;
-            /** Format: int64 */
-            timestamp?: number;
-            traceId?: string;
-        };
-        ApiResponseDeleteSessionResponse: {
-            code?: string;
-            data?: components["schemas"]["DeleteSessionResponse"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -305,25 +304,25 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
-        ApiResponsePageResponseAdminSessionRecord: {
+        ApiResponsePageResponseAdminAccountPayload: {
             code?: string;
-            data?: components["schemas"]["PageResponseAdminSessionRecord"];
+            data?: components["schemas"]["PageResponseAdminAccountPayload"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
             traceId?: string;
         };
-        ApiResponsePageResponseAdminUserRecord: {
+        ApiResponsePageResponseAdminAdventureRecord: {
             code?: string;
-            data?: components["schemas"]["PageResponseAdminUserRecord"];
+            data?: components["schemas"]["PageResponseAdminAdventureRecord"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
             traceId?: string;
         };
-        ApiResponsePageResponseSaveSummaryPayload: {
+        ApiResponseRegistrationResponse: {
             code?: string;
-            data?: components["schemas"]["PageResponseSaveSummaryPayload"];
+            data?: components["schemas"]["RegistrationResponse"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -337,19 +336,11 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
-        ApiResponseUserPayload: {
-            code?: string;
-            data?: components["schemas"]["UserPayload"];
-            message?: string;
-            /** Format: int64 */
-            timestamp?: number;
-            traceId?: string;
-        };
         AuthResponse: {
             accessToken?: string;
+            account?: components["schemas"]["AccountPayload"];
             capabilities?: components["schemas"]["CapabilitiesPayload"];
             session?: components["schemas"]["SessionPayload"];
-            user?: components["schemas"]["UserPayload"];
         };
         CapabilitiesPayload: {
             currentQuota?: components["schemas"]["QuotaPayload"];
@@ -361,11 +352,6 @@ export interface components {
             permissionCodes?: string[];
             roles?: string[];
         };
-        DeleteSessionResponse: {
-            ok?: boolean;
-            sessionId?: string;
-        };
-        JsonNode: Record<string, never>;
         LoginRequest: {
             email: string;
             password: string;
@@ -374,12 +360,13 @@ export interface components {
             ok?: boolean;
         };
         MeResponse: {
+            account?: components["schemas"]["AccountPayload"];
             authenticated?: boolean;
             capabilities?: components["schemas"]["CapabilitiesPayload"];
             session?: components["schemas"]["SessionPayload"];
-            user?: components["schemas"]["UserPayload"];
         };
         MenuPayload: {
+            clientApplicationCode?: string;
             code?: string;
             icon?: string;
             menuType?: string;
@@ -389,8 +376,8 @@ export interface components {
             /** Format: int32 */
             sortNo?: number;
         };
-        PageResponseAdminSessionRecord: {
-            items?: components["schemas"]["AdminSessionRecord"][];
+        PageResponseAdminAccountPayload: {
+            items?: components["schemas"]["AdminAccountPayload"][];
             /** Format: int32 */
             limit?: number;
             /** Format: int32 */
@@ -398,17 +385,8 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
-        PageResponseAdminUserRecord: {
-            items?: components["schemas"]["AdminUserRecord"][];
-            /** Format: int32 */
-            limit?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int64 */
-            total?: number;
-        };
-        PageResponseSaveSummaryPayload: {
-            items?: components["schemas"]["SaveSummaryPayload"][];
+        PageResponseAdminAdventureRecord: {
+            items?: components["schemas"]["AdminAdventureRecord"][];
             /** Format: int32 */
             limit?: number;
             /** Format: int32 */
@@ -444,30 +422,10 @@ export interface components {
             nickname: string;
             password: string;
         };
-        SaveSummaryPayload: {
-            age?: string;
-            characterId?: string;
-            characterName?: string;
-            currentAttributes?: components["schemas"]["JsonNode"];
-            customWorldConfig?: components["schemas"]["JsonNode"];
-            finalComment?: string;
-            finalTitle?: string;
-            gender?: string;
-            isFinished?: boolean;
-            origin?: string;
-            pendingEvent?: string;
-            pendingOptions?: components["schemas"]["JsonNode"];
-            personality?: string;
-            playerBio?: string;
-            playerClass?: string;
-            /** Format: int32 */
-            roundCount?: number;
-            sessionId?: string;
-            talents?: components["schemas"]["JsonNode"];
-            /** Format: date-time */
-            updatedAt?: string;
-            worldName?: string;
-            worldType?: string;
+        RegistrationResponse: {
+            account?: components["schemas"]["AccountPayload"];
+            authentication?: components["schemas"]["AuthResponse"];
+            verificationRequired?: boolean;
         };
         SessionPayload: {
             /** Format: date-time */
@@ -491,13 +449,8 @@ export interface components {
             /** Format: int32 */
             turnCount?: number;
         };
-        UserPayload: {
-            email?: string;
-            nickname?: string;
-            profile?: components["schemas"]["ProfilePayload"];
-            role?: string;
-            status?: string;
-            userId?: string;
+        VerifyEmailRequest: {
+            token: string;
         };
     };
     responses: never;
@@ -508,12 +461,9 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    sessions: {
+    health: {
         parameters: {
-            query?: {
-                page?: number;
-                limit?: number;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -526,39 +476,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponsePageResponseAdminSessionRecord"];
+                    "*/*": components["schemas"]["ApiResponseMapStringObject"];
                 };
             };
         };
     };
-    deleteSession: {
+    ready: {
         parameters: {
             query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseDeleteSessionResponse"];
-                };
-            };
-        };
-    };
-    users: {
-        parameters: {
-            query?: {
-                page?: number;
-                limit?: number;
-            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -571,25 +496,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponsePageResponseAdminUserRecord"];
+                    "*/*": components["schemas"]["ApiResponseMapStringObject"];
                 };
             };
         };
     };
-    updateUserRole: {
+    account: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAccountProfilePayload"];
+                };
             };
+        };
+    };
+    updateAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: string;
-                };
+                "application/json": components["schemas"]["UpdateProfileRequest"];
             };
         };
         responses: {
@@ -599,7 +540,119 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseAdminUserRecord"];
+                    "*/*": components["schemas"]["ApiResponseAccountProfilePayload"];
+                };
+            };
+        };
+    };
+    usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseUsagePayload"];
+                };
+            };
+        };
+    };
+    accounts: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePageResponseAdminAccountPayload"];
+                };
+            };
+        };
+    };
+    assignRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+                roleCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminAccountPayload"];
+                };
+            };
+        };
+    };
+    revokeRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+                roleCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminAccountPayload"];
+                };
+            };
+        };
+    };
+    adventures: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePageResponseAdminAdventureRecord"];
                 };
             };
         };
@@ -650,7 +703,7 @@ export interface operations {
             };
         };
     };
-    me_1: {
+    me: {
         parameters: {
             query?: never;
             header?: {
@@ -711,72 +764,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseAuthResponse"];
+                    "*/*": components["schemas"]["ApiResponseRegistrationResponse"];
                 };
             };
         };
     };
-    health: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseMapStringObject"];
-                };
-            };
-        };
-    };
-    ready: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseMapStringObject"];
-                };
-            };
-        };
-    };
-    me: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseUserPayload"];
-                };
-            };
-        };
-    };
-    updateMe: {
+    verifyEmail: {
         parameters: {
             query?: never;
             header?: never;
@@ -785,7 +778,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateProfileRequest"];
+                "application/json": components["schemas"]["VerifyEmailRequest"];
             };
         };
         responses: {
@@ -795,52 +788,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseUserPayload"];
-                };
-            };
-        };
-    };
-    usage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseUsagePayload"];
-                };
-            };
-        };
-    };
-    saves: {
-        parameters: {
-            query?: {
-                page?: number;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponsePageResponseSaveSummaryPayload"];
+                    "*/*": components["schemas"]["ApiResponseAuthResponse"];
                 };
             };
         };

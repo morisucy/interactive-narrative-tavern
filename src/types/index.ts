@@ -168,6 +168,7 @@ export interface PersistedUser {
 }
 
 export interface CapabilityMenu {
+  clientApplicationCode: string;
   code: string;
   name: string;
   path?: string | null;

@@ -8,7 +8,9 @@ import { EndgameView } from './components/EndgameView';
 import { CustomWorldUploadView } from './components/CustomWorldUploadView';
 import { FLUID_BACKGROUND_PRESET_OPTIONS, FluidBackground, type FluidBackgroundPreset } from './components/FluidBackground';
 import { LoginView } from './components/LoginView';
+import { usePlayerAuth } from './components/PlayerAuthProvider';
 import { parseCustomWorld, generateOpening } from './services/llmService';
+import { projectPlayerMenus, type PlayerMenuItem } from './services/playerQueries';
 import type { AdventureRecord, WorldType, DynamicAttribute, LLMResponsePayload } from './types';
 
 export type SetupPhase = 'setup' | 'creation' | 'playing' | 'endgame' | 'custom';
@@ -42,14 +44,10 @@ function App() {
     setPendingOptions,
     endGame,
     refreshAdventureHistory,
-    initializeAuth,
-    isAuthReady,
-    currentUser,
-    capabilities,
-    logout,
     characterInfo,
     setCharacterInfo
   } = useGameStore();
+  const { authentication, isReady: isAuthReady, logout } = usePlayerAuth();
   const [setupPhase, setSetupPhase] = useState<SetupPhase>('setup');
   const [backgroundPreset, setBackgroundPreset] = useState<FluidBackgroundPreset>(getInitialBackgroundPreset);
   const [isBackgroundPreview, setIsBackgroundPreview] = useState(false);
@@ -58,27 +56,39 @@ function App() {
   const [setupData, setSetupData] = useState({ name: '', worldType: 'fantasy' as WorldType, backstory: '' });
   // 开场白生成阶段的初始选项（生成完开场白后自动生成）
   const [openingInitialOptions, setOpeningInitialOptions] = useState<LLMResponsePayload['next_options']>([]);
+  const [activePath, setActivePath] = useState(() => window.location.pathname || '/');
   const isCustomModeReady = mode === 'custom' && Boolean(customWorldConfig);
+  const currentUser = authentication?.user ?? null;
+  const capabilities = authentication?.capabilities ?? null;
+  const playerMenus = capabilities ? projectPlayerMenus(capabilities) : [];
   const isAuthenticated = Boolean(currentUser?.userId);
   const authUser = currentUser;
+  const canPlay = currentUser?.status === 'ACTIVE' && capabilities?.featureFlags?.['gameplay.core'] === true;
   const canUseCustomWorld = Boolean(capabilities?.featureFlags?.['gameplay.custom-world']);
 
   useEffect(() => {
-    void initializeAuth();
-  }, [initializeAuth]);
-
-  useEffect(() => {
-    if (!isAuthenticated) {
+    if (!canPlay) {
       return;
     }
     void refreshAdventureHistory();
-  }, [isAuthenticated, refreshAdventureHistory]);
+  }, [canPlay, refreshAdventureHistory]);
 
   useEffect(() => {
     if (!canUseCustomWorld && mode === 'custom') {
       setMode('preset');
     }
   }, [canUseCustomWorld, mode]);
+
+  useEffect(() => {
+    const handleNavigation = () => setActivePath(window.location.pathname || '/');
+    window.addEventListener('popstate', handleNavigation);
+    return () => window.removeEventListener('popstate', handleNavigation);
+  }, []);
+
+  const navigate = (path: string) => {
+    window.history.pushState({}, '', path);
+    setActivePath(path);
+  };
 
   useEffect(() => {
     window.localStorage.setItem(BACKGROUND_PRESET_STORAGE_KEY, backgroundPreset);
@@ -269,7 +279,7 @@ function App() {
           {/* 极致流畅的纯 CSS 流体背景 */}
           <FluidBackground preset={backgroundPreset} />
 
-          <div className="fixed left-4 top-4 z-50 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-3 shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+          <div className="fixed left-4 top-4 z-50 hidden max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-3 shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:block">
             <div className="mb-2 text-[11px] uppercase tracking-[0.24em] text-cyan-200/90">Background</div>
             <div className="flex flex-wrap gap-2">
               {FLUID_BACKGROUND_PRESET_OPTIONS.map((option) => {
@@ -310,10 +320,27 @@ function App() {
             </div>
           ) : !isAuthenticated ? (
             <LoginView />
+          ) : !canPlay ? (
+            <AccountAccessStatus
+              email={authUser?.email}
+              pendingVerification={authUser?.status === 'PENDING_VERIFICATION'}
+              onLogout={() => void logout()}
+            />
           ) : (
             <>
-              <div className="fixed right-4 top-4 z-50 flex items-center gap-3">
-            <div className="glass-card px-4 py-3 text-xs sm:text-sm">
+              <PlayerMenuNavigation items={playerMenus} activePath={activePath} onNavigate={navigate} />
+              {activePath === '/account' ? (
+                <PlayerAccountView
+                  email={authUser?.email}
+                  nickname={authUser?.profile?.displayName || authUser?.nickname || 'Player'}
+                  roles={capabilities?.roles ?? []}
+                  quotaName={capabilities?.currentQuota?.planName}
+                  onLogout={() => void logout()}
+                />
+              ) : (
+                <>
+              <div className="fixed right-3 top-3 z-50 flex items-center gap-3 sm:right-4 sm:top-4">
+            <div className="glass-card hidden px-4 py-3 text-xs sm:block sm:text-sm">
               <div className="text-white font-semibold">{authUser?.profile?.displayName || authUser?.nickname}</div>
               <div className="mt-1 text-gray-400">
                 {(authUser?.role || capabilities?.roles?.[0] || 'USER')} · {authUser?.email}
@@ -324,7 +351,7 @@ function App() {
               onClick={() => {
                 void logout();
               }}
-              className="glass-card px-4 py-3 text-xs sm:text-sm text-rose-100 hover:bg-rose-400/10 transition"
+              className="glass-card min-h-10 px-3 py-2 text-xs text-rose-100 transition hover:bg-rose-400/10 sm:px-4 sm:py-3 sm:text-sm"
             >
               退出登录
             </button>
@@ -332,13 +359,13 @@ function App() {
 
           {/* 仿 iOS 液态玻璃拖拽切换按钮 */}
           {setupPhase === 'setup' && (
-              <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50">
+              <div className="fixed left-1/2 top-20 z-50 -translate-x-1/2 sm:top-6">
                 <LiquidToggle mode={mode} setMode={setMode} canUseCustomWorld={canUseCustomWorld} />
               </div>
           )}
 
           {setupPhase === 'setup' && (
-              <div className="pt-20 w-full overflow-hidden">
+              <div className="w-full overflow-hidden pt-36 sm:pt-20">
                 <AnimatePresence mode="popLayout">
                   {mode === 'custom' && !isCustomModeReady ? (
                       <motion.div
@@ -396,10 +423,120 @@ function App() {
                 <EndgameView onRestart={handleRestart} />
               </motion.div>
           )}
+                </>
+              )}
             </>
           )}
         </div>
       </AnimatePresence>
+  );
+}
+
+function PlayerMenuNavigation({
+  items,
+  activePath,
+  onNavigate,
+}: {
+  items: PlayerMenuItem[];
+  activePath: string;
+  onNavigate: (path: string) => void;
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <nav aria-label="玩家导航" className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-2xl backdrop-blur-xl">
+      {items.map(item => (
+        <button
+          key={item.code}
+          type="button"
+          onClick={() => onNavigate(item.path)}
+          className={`min-h-10 whitespace-nowrap rounded-lg px-4 text-sm transition ${
+            activePath === item.path
+              ? 'bg-cyan-300 text-slate-950'
+              : 'text-gray-200 hover:bg-white/10'
+          }`}
+        >
+          {item.label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function PlayerAccountView({
+  email,
+  nickname,
+  roles,
+  quotaName,
+  onLogout,
+}: {
+  email?: string | null;
+  nickname: string;
+  roles: string[];
+  quotaName?: string;
+  onLogout: () => void;
+}) {
+  return (
+    <main className="flex min-h-screen w-full items-center justify-center px-4 pb-24 pt-40 sm:p-6 sm:pb-24">
+      <section className="glass-card neon-container w-full max-w-lg p-6 sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200">Account</p>
+        <h1 className="mt-4 text-2xl font-bold text-white">{nickname}</h1>
+        <dl className="mt-6 space-y-4 text-sm">
+          <div>
+            <dt className="text-gray-500">邮箱</dt>
+            <dd className="mt-1 break-all text-gray-100">{email || '-'}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">角色</dt>
+            <dd className="mt-1 text-gray-100">{roles.join(', ') || '-'}</dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">配额方案</dt>
+            <dd className="mt-1 text-gray-100">{quotaName || '-'}</dd>
+          </div>
+        </dl>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="mt-8 min-h-11 w-full rounded-xl border border-rose-300/20 bg-rose-400/10 px-4 text-sm font-semibold text-rose-100 transition hover:bg-rose-400/20"
+        >
+          退出登录
+        </button>
+      </section>
+    </main>
+  );
+}
+
+function AccountAccessStatus({
+  email,
+  pendingVerification,
+  onLogout,
+}: {
+  email?: string | null;
+  pendingVerification: boolean;
+  onLogout: () => void;
+}) {
+  return (
+    <main className="flex min-h-screen w-full items-center justify-center p-4 sm:p-6">
+      <section className="glass-card neon-container w-full max-w-md p-6 text-center sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200">Account Status</p>
+        <h1 className="mt-4 text-2xl font-bold text-white">
+          {pendingVerification ? '请验证邮箱' : '暂不可开始冒险'}
+        </h1>
+        <p className="mt-3 text-sm leading-6 text-gray-300">
+          {pendingVerification
+            ? `验证邮件已发送至 ${email ?? '你的邮箱'}。验证完成后重新登录即可继续。`
+            : '当前账号尚未获得冒险权限。'}
+        </p>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="mt-6 rounded-xl border border-white/15 px-4 py-2.5 text-sm text-white transition hover:bg-white/10"
+        >
+          退出登录
+        </button>
+      </section>
+    </main>
   );
 }
 

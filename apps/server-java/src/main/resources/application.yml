@@ -27,7 +27,8 @@ mybatis-plus:
 
 sa-token:
   token-name: Authorization
-  timeout: 86400
+  token-prefix: Bearer
+  timeout: ${AUTH_ACCESS_TOKEN_TTL_SECONDS:900}
   active-timeout: -1
   is-concurrent: true
   is-share: false
@@ -36,22 +37,39 @@ sa-token:
 
 intavern:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  admin-url: ${ADMIN_URL:http://localhost:5174}
   minio:
     endpoint: ${S3_ENDPOINT:http://127.0.0.1:9000}
     access-key: ${S3_ACCESS_KEY:minioadmin}
     secret-key: ${S3_SECRET_KEY:minioadmin123}
     bucket: ${S3_BUCKET:interactive-narrative-tavern}
   auth:
-    access-token-ttl-seconds: ${AUTH_ACCESS_TOKEN_TTL_SECONDS:86400}
+    access-token-ttl-seconds: ${AUTH_ACCESS_TOKEN_TTL_SECONDS:900}
     refresh-token-ttl-seconds: ${AUTH_REFRESH_TOKEN_TTL_SECONDS:604800}
     failed-login-limit: ${AUTH_FAILED_LOGIN_LIMIT:5}
     failed-login-window-seconds: ${AUTH_FAILED_LOGIN_WINDOW_SECONDS:900}
     failed-login-lock-seconds: ${AUTH_FAILED_LOGIN_LOCK_SECONDS:900}
+    registration-email-limit: ${AUTH_REGISTRATION_EMAIL_LIMIT:5}
+    registration-ip-limit: ${AUTH_REGISTRATION_IP_LIMIT:100}
+    registration-window-seconds: ${AUTH_REGISTRATION_WINDOW_SECONDS:900}
   cookie:
     secure: ${AUTH_COOKIE_SECURE:false}
   dev-user:
     email: ${DEV_USER_EMAIL:local-player@intavern.local}
     display-name: ${DEV_USER_DISPLAY_NAME:Local Player}
+  fixtures:
+    enabled: ${INTAVERN_LOCAL_FIXTURES_ENABLED:false}
+    admin-password: ${INTAVERN_FIXTURE_ADMIN_PASSWORD:Admin123456!}
+    tester-password: ${INTAVERN_FIXTURE_TESTER_PASSWORD:Tester123456!}
+    player-password: ${INTAVERN_FIXTURE_PLAYER_PASSWORD:User123456!}
+  admin-bootstrap:
+    enabled: ${INTAVERN_ADMIN_BOOTSTRAP_ENABLED:false}
+    email: ${INTAVERN_ADMIN_BOOTSTRAP_EMAIL:}
+    password: ${INTAVERN_ADMIN_BOOTSTRAP_PASSWORD:}
+    nickname: ${INTAVERN_ADMIN_BOOTSTRAP_NICKNAME:administrator}
+  email-verification:
+    bypass-enabled: ${INTAVERN_EMAIL_VERIFICATION_BYPASS:false}
+    token-ttl-seconds: ${INTAVERN_EMAIL_VERIFICATION_TOKEN_TTL_SECONDS:1800}
   llm:
     base-url: ${LLM_BASE_URL:http://127.0.0.1:1234/v1}
     api-key: ${LLM_API_KEY:lm-studio}

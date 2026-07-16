@@ -4,21 +4,22 @@
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.intavern.admin.persistence.AdminMapper">
 
-  <resultMap id="AdminUserRecordMap" type="com.intavern.admin.persistence.AdminUserRecord">
+  <resultMap id="AdminAccountRowMap" type="com.intavern.admin.persistence.AdminAccountRow">
     <constructor>
-      <arg column="id" javaType="java.lang.String"/>
+      <arg column="accountId" javaType="java.lang.String"/>
       <arg column="email" javaType="java.lang.String"/>
       <arg column="nickname" javaType="java.lang.String"/>
-      <arg column="role" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="roleCodes" javaType="java.lang.String"/>
       <arg column="createdAt" javaType="java.time.Instant"/>
       <arg column="lastLoginAt" javaType="java.time.Instant"/>
     </constructor>
   </resultMap>
 
-  <resultMap id="AdminSessionRecordMap" type="com.intavern.admin.persistence.AdminSessionRecord">
+  <resultMap id="AdminAdventureRecordMap" type="com.intavern.admin.persistence.AdminAdventureRecord">
     <constructor>
       <arg column="id" javaType="java.lang.String"/>
-      <arg column="userId" javaType="java.lang.String"/>
+      <arg column="accountId" javaType="java.lang.String"/>
       <arg column="status" javaType="java.lang.String"/>
       <arg column="turnCount" javaType="_int"/>
       <arg column="createdAt" javaType="java.time.Instant"/>
@@ -28,54 +29,100 @@
     </constructor>
   </resultMap>
 
-  <select id="countUsers" resultType="long">
+  <select id="countAccounts" resultType="long">
     SELECT COUNT(*) FROM "User"
   </select>
 
-  <select id="listUsers" resultMap="AdminUserRecordMap">
+  <select id="listAccounts" resultMap="AdminAccountRowMap">
     SELECT
-      "id",
-      "email",
-      "nickname",
-      "role"::text AS "role",
-      "createdAt",
-      "lastLoginAt"
-    FROM "User"
-    ORDER BY "createdAt" DESC
+      u."id" AS "accountId",
+      u."email",
+      u."nickname",
+      u."status"::text AS "status",
+      COALESCE((
+        SELECT STRING_AGG(r."code", ',' ORDER BY r."code")
+        FROM "UserRoleAssignment" ura
+        JOIN "RoleDefinition" r ON r."id" = ura."roleId"
+        WHERE ura."userId" = u."id"
+      ), '') AS "roleCodes",
+      u."createdAt",
+      u."lastLoginAt"
+    FROM "User" u
+    ORDER BY u."createdAt" DESC
     LIMIT #{limit}
     OFFSET #{offset}
   </select>
 
-  <select id="findUserById" resultMap="AdminUserRecordMap">
+  <select id="findAccountById" resultMap="AdminAccountRowMap">
     SELECT
-      "id",
-      "email",
-      "nickname",
-      "role"::text AS "role",
-      "createdAt",
-      "lastLoginAt"
-    FROM "User"
-    WHERE "id" = #{userId}
+      u."id" AS "accountId",
+      u."email",
+      u."nickname",
+      u."status"::text AS "status",
+      COALESCE((
+        SELECT STRING_AGG(r."code", ',' ORDER BY r."code")
+        FROM "UserRoleAssignment" ura
+        JOIN "RoleDefinition" r ON r."id" = ura."roleId"
+        WHERE ura."userId" = u."id"
+      ), '') AS "roleCodes",
+      u."createdAt",
+      u."lastLoginAt"
+    FROM "User" u
+    WHERE u."id" = #{accountId}
   </select>
 
-  <select id="countAdmins" resultType="long">
-    SELECT COUNT(*) FROM "User" WHERE "role" = 'ADMIN'
+  <select id="countRoleAssignments" resultType="long">
+    SELECT COUNT(*)
+    FROM "UserRoleAssignment" ura
+    JOIN "RoleDefinition" r ON r."id" = ura."roleId"
+    WHERE r."code" = #{roleCode}
   </select>
 
-  <update id="updateUserRole">
-    UPDATE "User"
-    SET "role" = CAST(#{role} AS "UserRole"), "updatedAt" = #{updatedAt}
-    WHERE "id" = #{userId}
-  </update>
+  <select id="roleExists" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM "RoleDefinition" WHERE "code" = #{roleCode})
+  </select>
 
-  <select id="countSessions" resultType="long">
+  <insert id="assignRole">
+    INSERT INTO "UserRoleAssignment" (
+      "id", "userId", "roleId", "assignedById", "assignmentSource", "assignedAt"
+    )
+    SELECT
+      #{accountId} || '-role-' || LOWER(r."code"),
+      #{accountId},
+      r."id",
+      #{actorAccountId},
+      'ADMIN',
+      #{assignedAt}
+    FROM "RoleDefinition" r
+    WHERE r."code" = #{roleCode}
+    ON CONFLICT ("userId", "roleId") DO NOTHING
+  </insert>
+
+  <delete id="revokeRole">
+    DELETE FROM "UserRoleAssignment" ura
+    USING "RoleDefinition" r
+    WHERE ura."roleId" = r."id"
+      AND ura."userId" = #{accountId}
+      AND r."code" = #{roleCode}
+  </delete>
+
+  <insert id="insertRoleAssignmentAudit">
+    INSERT INTO "AuditLog" (
+      "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
+    ) VALUES (
+      #{id}, #{actorAccountId}, #{action}, 'ACCOUNT', #{targetAccountId}, #{requestId},
+      jsonb_build_object('roleCode', #{roleCode}, 'outcome', #{outcome}), #{createdAt}
+    )
+  </insert>
+
+  <select id="countAdventures" resultType="long">
     SELECT COUNT(*) FROM "GameSession"
   </select>
 
-  <select id="listSessions" resultMap="AdminSessionRecordMap">
+  <select id="listAdventures" resultMap="AdminAdventureRecordMap">
     SELECT
       gs."id",
-      gs."userId",
+      gs."userId" AS "accountId",
       gs."status"::text AS "status",
       gs."roundCount" AS "turnCount",
       gs."createdAt",
@@ -89,11 +136,4 @@
     OFFSET #{offset}
   </select>
 
-  <select id="sessionExists" resultType="boolean">
-    SELECT EXISTS(SELECT 1 FROM "GameSession" WHERE "id" = #{sessionId})
-  </select>
-
-  <delete id="deleteSession">
-    DELETE FROM "GameSession" WHERE "id" = #{sessionId}
-  </delete>
 </mapper>

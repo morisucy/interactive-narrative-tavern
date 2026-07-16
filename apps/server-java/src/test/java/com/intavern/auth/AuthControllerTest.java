@@ -9,18 +9,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.intavern.auth.persistence.AdminMenuRecord;
+import com.intavern.auth.persistence.ClientMenuRecord;
+import com.intavern.auth.persistence.AccountVerificationTokenInsert;
+import com.intavern.auth.persistence.AccountVerificationTokenRecord;
 import com.intavern.auth.persistence.AuthMapper;
 import com.intavern.auth.persistence.AuthRegistrationInsert;
 import com.intavern.auth.persistence.AuthSessionInsert;
 import com.intavern.auth.persistence.AuthSessionRecord;
 import com.intavern.auth.persistence.AuthSessionRotate;
-import com.intavern.auth.persistence.AuthUserRecord;
+import com.intavern.auth.persistence.AuthAccountRecord;
 import com.intavern.auth.persistence.FeatureFlagRecord;
 import com.intavern.auth.persistence.QuotaPlanRecord;
 import com.intavern.common.error.GlobalExceptionHandler;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
+import com.intavern.security.AccessTokenLoginState;
 import com.intavern.security.PasswordHasher;
 import com.intavern.security.TokenService;
 import java.time.Clock;
@@ -49,7 +52,18 @@ class AuthControllerTest {
     authMapper = new InMemoryAuthMapper();
     Clock clock = Clock.fixed(Instant.parse("2026-07-09T12:00:00Z"), ZoneOffset.UTC);
     ApiResponseFactory responses = new ApiResponseFactory(clock);
-    AuthService authService = new AuthService(authMapper, new PasswordHasher(), new TokenService(), 86_400, 604_800, clock);
+    AuthService authService = new AuthService(
+      authMapper,
+      new PasswordHasher(),
+      new TokenService(),
+      86_400,
+      604_800,
+      clock,
+      new TestAccessTokenLoginState(),
+      true,
+      1_800,
+      (email, token, expiresAt) -> { }
+    );
     mockMvc = MockMvcBuilders
       .standaloneSetup(new AuthController(authService, false, responses))
       .setControllerAdvice(new GlobalExceptionHandler(responses))
@@ -59,7 +73,7 @@ class AuthControllerTest {
 
   @Test
   void loginMeRefreshAndLogoutUseStableFrontendPayload() throws Exception {
-    MvcResult login = mockMvc.perform(post("/api/auth/login")
+    MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
         .contentType(MediaType.APPLICATION_JSON)
         .content("""
           {"email":"tester@example.com","password":"Tester123456!"}
@@ -70,14 +84,14 @@ class AuthControllerTest {
       .andExpect(jsonPath("$.data.accessToken").isString())
       .andExpect(jsonPath("$.data.refreshToken").doesNotExist())
       .andExpect(jsonPath("$.data.session.sessionId").isString())
-      .andExpect(jsonPath("$.data.user.userId").value("user-tester"))
-      .andExpect(jsonPath("$.data.user.email").value("tester@example.com"))
+      .andExpect(jsonPath("$.data.account.accountId").value("user-tester"))
+      .andExpect(jsonPath("$.data.account.email").value("tester@example.com"))
       .andExpect(jsonPath("$.data.capabilities.roles[0]").value("TESTER"))
-      .andExpect(jsonPath("$.data.capabilities.permissionCodes[0]").value("auth.me.read"))
+      .andExpect(jsonPath("$.data.capabilities.permissionCodes[0]").value("account.profile.update"))
       .andExpect(jsonPath("$.data.capabilities.featureFlags['gameplay.core']").value(true))
       .andExpect(jsonPath("$.data.capabilities.enabledFeatures[0]").value("admin.portal"))
       .andExpect(jsonPath("$.data.capabilities.currentQuota.planCode").value("TESTER_FULL"))
-      .andExpect(jsonPath("$.data.capabilities.menus[0].code").value("dashboard"))
+      .andExpect(jsonPath("$.data.capabilities.menus[0].code").value("account"))
       .andReturn();
     assertThat(authMapper.lastQuotaEvaluationAt).isEqualTo(Instant.parse("2026-07-09T12:00:00Z"));
 
@@ -86,14 +100,14 @@ class AuthControllerTest {
     String sessionId = loginBody.at("/data/session/sessionId").asText();
     String refreshToken = login.getResponse().getCookie("refresh_token").getValue();
 
-    mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken))
+    mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + accessToken))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.data.authenticated").value(true))
       .andExpect(jsonPath("$.data.session.sessionId").value(sessionId))
-      .andExpect(jsonPath("$.data.user.userId").value("user-tester"))
-      .andExpect(jsonPath("$.data.capabilities.permissionCodes[1]").value("game.play"));
+      .andExpect(jsonPath("$.data.account.accountId").value("user-tester"))
+      .andExpect(jsonPath("$.data.capabilities.permissionCodes[2]").value("auth.me.read"));
 
-    MvcResult refresh = mockMvc.perform(post("/api/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refresh_token", refreshToken)))
+    MvcResult refresh = mockMvc.perform(post("/api/v1/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refresh_token", refreshToken)))
       .andExpect(status().isOk())
       .andExpect(cookie().exists("refresh_token"))
       .andExpect(jsonPath("$.data.accessToken").isString())
@@ -103,37 +117,57 @@ class AuthControllerTest {
     JsonNode refreshBody = objectMapper.readTree(refresh.getResponse().getContentAsString());
     String rotatedAccessToken = refreshBody.at("/data/accessToken").asText();
 
-    mockMvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + rotatedAccessToken))
+    mockMvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + rotatedAccessToken))
       .andExpect(status().isOk())
       .andExpect(cookie().maxAge("refresh_token", 0))
       .andExpect(jsonPath("$.data.ok").value(true));
 
-    mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + rotatedAccessToken))
+    mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + rotatedAccessToken))
       .andExpect(status().isUnauthorized())
       .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
   }
 
   @Test
-  void registerCreatesUserAndIssuesSession() throws Exception {
-    mockMvc.perform(post("/api/auth/register")
+  void localBypassRegistrationCreatesActiveAccountAndIssuesSession() throws Exception {
+    mockMvc.perform(post("/api/v1/auth/register")
         .contentType(MediaType.APPLICATION_JSON)
         .content("""
           {"email":"new-user@example.com","password":"User123456!","nickname":"newbie"}
           """))
       .andExpect(status().isOk())
       .andExpect(cookie().exists("refresh_token"))
-      .andExpect(jsonPath("$.data.accessToken").isString())
-      .andExpect(jsonPath("$.data.user.email").value("new-user@example.com"))
-      .andExpect(jsonPath("$.data.user.nickname").value("newbie"))
-      .andExpect(jsonPath("$.data.user.role").value("USER"))
-      .andExpect(jsonPath("$.data.capabilities.roles[0]").value("USER"))
-      .andExpect(jsonPath("$.data.capabilities.currentQuota.planCode").value("FREE"));
+      .andExpect(jsonPath("$.data.verificationRequired").value(false))
+      .andExpect(jsonPath("$.data.authentication.accessToken").isString())
+      .andExpect(jsonPath("$.data.account.email").value("new-user@example.com"))
+      .andExpect(jsonPath("$.data.account.nickname").value("newbie"))
+      .andExpect(jsonPath("$.data.account.status").value("ACTIVE"))
+      .andExpect(jsonPath("$.data.authentication.capabilities.roles[0]").value("USER"))
+      .andExpect(jsonPath("$.data.authentication.capabilities.currentQuota.planCode").value("FREE"));
+  }
+
+  private static final class TestAccessTokenLoginState implements AccessTokenLoginState {
+    private final Map<String, String> accountIdsByToken = new LinkedHashMap<>();
+
+    @Override
+    public void bind(String accessToken, String accountId, Instant expiresAt) {
+      accountIdsByToken.put(accessToken, accountId);
+    }
+
+    @Override
+    public String accountId(String accessToken) {
+      return accountIdsByToken.get(accessToken);
+    }
+
+    @Override
+    public void revoke(String accessToken) {
+      accountIdsByToken.remove(accessToken);
+    }
   }
 
   private static final class InMemoryAuthMapper implements AuthMapper {
     private Instant lastQuotaEvaluationAt;
 
-    private final AuthUserRecord tester = new AuthUserRecord(
+    private final AuthAccountRecord tester = new AuthAccountRecord(
       "user-tester",
       "tester@example.com",
       "tester",
@@ -145,47 +179,48 @@ class AuthControllerTest {
       "Asia/Shanghai"
     );
     private final Map<String, AuthSessionRecord> sessionsById = new LinkedHashMap<>();
-    private final Map<String, AuthUserRecord> usersById = new LinkedHashMap<>();
+    private final Map<String, AuthAccountRecord> accountsById = new LinkedHashMap<>();
 
     private InMemoryAuthMapper() {
-      usersById.put(tester.id(), tester);
+      accountsById.put(tester.id(), tester);
     }
 
     @Override
-    public Optional<AuthUserRecord> findUserByEmail(String email) {
-      return usersById.values().stream().filter(user -> user.email().equals(email)).findFirst();
+    public Optional<AuthAccountRecord> findAccountByEmail(String email) {
+      return accountsById.values().stream().filter(account -> account.email().equals(email)).findFirst();
     }
 
     @Override
-    public Optional<AuthUserRecord> findUserById(String userId) {
-      return Optional.ofNullable(usersById.get(userId));
+    public Optional<AuthAccountRecord> findAccountById(String accountId) {
+      return Optional.ofNullable(accountsById.get(accountId));
     }
 
     @Override
-    public void insertRegisteredUser(AuthRegistrationInsert registration) {
-      usersById.put(registration.id(), new AuthUserRecord(
+    public int insertRegisteredAccount(AuthRegistrationInsert registration) {
+      accountsById.put(registration.id(), new AuthAccountRecord(
         registration.id(),
         registration.email(),
         registration.nickname(),
         registration.passwordHash(),
         "USER",
-        "ACTIVE",
+        registration.status(),
         null,
         null,
         null
       ));
+      return 1;
     }
 
     @Override
     public void insertRegisteredProfile(AuthRegistrationInsert registration) {
-      AuthUserRecord user = usersById.get(registration.id());
-      usersById.put(registration.id(), new AuthUserRecord(
-        user.id(),
-        user.email(),
-        user.nickname(),
-        user.passwordHash(),
-        user.role(),
-        user.status(),
+      AuthAccountRecord account = accountsById.get(registration.id());
+      accountsById.put(registration.id(), new AuthAccountRecord(
+        account.id(),
+        account.email(),
+        account.nickname(),
+        account.passwordHash(),
+        account.legacyRole(),
+        account.status(),
         registration.nickname(),
         "zh-CN",
         "Asia/Shanghai"
@@ -197,19 +232,36 @@ class AuthControllerTest {
     }
 
     @Override
-    public void assignRegisteredUserRole(String userId, Instant assignedAt) {
+    public void assignRegisteredAccountRole(String accountId, Instant assignedAt) {
     }
 
     @Override
-    public void assignRegisteredUserQuota(String userId, Instant assignedAt) {
+    public void assignRegisteredAccountQuota(String accountId, Instant assignedAt) {
     }
 
     @Override
-    public void assignRegisteredQuotaPlan(String userId, Instant assignedAt) {
+    public void assignRegisteredQuotaPlan(String accountId, Instant assignedAt) {
     }
 
     @Override
-    public void assignRegisteredDefaultFeatures(String userId, Instant assignedAt) {
+    public void assignRegisteredDefaultFeatures(String accountId, Instant assignedAt) {
+    }
+
+    @Override
+    public void insertVerificationToken(AccountVerificationTokenInsert token) {
+    }
+
+    @Override
+    public Optional<AccountVerificationTokenRecord> findVerificationTokenForUpdate(String tokenHash) {
+      return Optional.empty();
+    }
+
+    @Override
+    public void consumeVerificationToken(String id, Instant usedAt) {
+    }
+
+    @Override
+    public void activateVerifiedAccount(String accountId, Instant verifiedAt) {
     }
 
     @Override
@@ -223,10 +275,15 @@ class AuthControllerTest {
     }
 
     @Override
+    public Optional<AuthSessionRecord> findSessionByRefreshTokenHashForUpdate(String refreshTokenHash) {
+      return findSessionByRefreshTokenHash(refreshTokenHash);
+    }
+
+    @Override
     public void insertSession(AuthSessionInsert session) {
       sessionsById.put(session.id(), new AuthSessionRecord(
         session.id(),
-        session.userId(),
+        session.accountId(),
         session.sessionTokenHash(),
         session.refreshTokenHash(),
         "ACTIVE",
@@ -241,7 +298,7 @@ class AuthControllerTest {
       AuthSessionRecord existing = sessionsById.get(session.id());
       sessionsById.put(session.id(), new AuthSessionRecord(
         session.id(),
-        existing.userId(),
+        existing.accountId(),
         session.sessionTokenHash(),
         session.refreshTokenHash(),
         "ACTIVE",
@@ -256,7 +313,7 @@ class AuthControllerTest {
       AuthSessionRecord existing = sessionsById.get(id);
       sessionsById.put(id, new AuthSessionRecord(
         existing.id(),
-        existing.userId(),
+        existing.accountId(),
         existing.sessionTokenHash(),
         existing.refreshTokenHash(),
         "REVOKED",
@@ -271,7 +328,7 @@ class AuthControllerTest {
       AuthSessionRecord existing = sessionsById.get(id);
       sessionsById.put(id, new AuthSessionRecord(
         existing.id(),
-        existing.userId(),
+        existing.accountId(),
         existing.sessionTokenHash(),
         existing.refreshTokenHash(),
         existing.status(),
@@ -282,21 +339,21 @@ class AuthControllerTest {
     }
 
     @Override
-    public List<String> findRoleCodesByUserId(String userId) {
-      return "user-tester".equals(userId) ? List.of("TESTER") : List.of("USER");
+    public List<String> findRoleCodesByAccountId(String accountId) {
+      return "user-tester".equals(accountId) ? List.of("TESTER") : List.of("USER");
     }
 
     @Override
-    public List<String> findPermissionCodesByUserId(String userId) {
-      if (!"user-tester".equals(userId)) {
-        return List.of("auth.me.read", "game.play", "game.session.read", "world.read");
+    public List<String> findPermissionCodesByAccountId(String accountId) {
+      if (!"user-tester".equals(accountId)) {
+        return List.of("account.profile.update", "auth.me.read", "quota.usage.read");
       }
-      return List.of("auth.me.read", "game.play", "game.session.read", "ops.console.read", "release.read", "world.read");
+      return List.of("account.profile.update", "adventure.read", "auth.me.read", "quota.usage.read");
     }
 
     @Override
-    public List<FeatureFlagRecord> findFeatureFlagsByUserId(String userId) {
-      if (!"user-tester".equals(userId)) {
+    public List<FeatureFlagRecord> findFeatureFlagsByAccountId(String accountId) {
+      if (!"user-tester".equals(accountId)) {
         return List.of(new FeatureFlagRecord("gameplay.core", true));
       }
       return List.of(
@@ -307,19 +364,19 @@ class AuthControllerTest {
     }
 
     @Override
-    public Optional<QuotaPlanRecord> findCurrentQuotaByUserId(String userId, Instant evaluatedAt) {
+    public Optional<QuotaPlanRecord> findCurrentQuotaByAccountId(String accountId, Instant evaluatedAt) {
       lastQuotaEvaluationAt = evaluatedAt;
-      if (!"user-tester".equals(userId)) {
+      if (!"user-tester".equals(accountId)) {
         return Optional.of(new QuotaPlanRecord("FREE", "基础免费版", 30, 60_000, 3, 5, false, false, Instant.parse("2026-01-01T00:00:00Z"), null));
       }
       return Optional.of(new QuotaPlanRecord("TESTER_FULL", "测试全量版", 999, 3_000_000, 99, 99, true, true, Instant.parse("2026-01-01T00:00:00Z"), null));
     }
 
     @Override
-    public List<AdminMenuRecord> findVisibleMenus() {
+    public List<ClientMenuRecord> findVisibleMenus(String accountId) {
       return new ArrayList<>(List.of(
-        new AdminMenuRecord("dashboard", "总览", "/admin", "layout-dashboard", null, "PAGE", 1, "ops.console.read"),
-        new AdminMenuRecord("releases", "版本记录", "/admin/ops/releases", "git-branch", null, "PAGE", 42, "release.read")
+        new ClientMenuRecord("PLAYER_WEB", "account", "账号", "/account", "user", null, "PAGE", 20, "auth.me.read"),
+        new ClientMenuRecord("ADMIN_CONSOLE", "adventures", "冒险观察", "/adventures", "book-open", null, "PAGE", 30, "adventure.read")
       ));
     }
   }

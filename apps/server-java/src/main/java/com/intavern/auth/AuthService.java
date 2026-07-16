@@ -10,20 +10,25 @@ import com.intavern.auth.model.AuthPayloads.MenuPayload;
 import com.intavern.auth.model.AuthPayloads.ProfilePayload;
 import com.intavern.auth.model.AuthPayloads.QuotaPayload;
 import com.intavern.auth.model.AuthPayloads.SessionPayload;
-import com.intavern.auth.model.AuthPayloads.UserPayload;
-import com.intavern.auth.persistence.AdminMenuRecord;
+import com.intavern.auth.model.AuthPayloads.AccountPayload;
+import com.intavern.auth.model.AuthPayloads.RegistrationResponse;
+import com.intavern.auth.persistence.ClientMenuRecord;
+import com.intavern.auth.persistence.AccountVerificationTokenInsert;
+import com.intavern.auth.persistence.AccountVerificationTokenRecord;
 import com.intavern.auth.persistence.AuthMapper;
 import com.intavern.auth.persistence.AuthRegistrationInsert;
 import com.intavern.auth.persistence.AuthSessionInsert;
 import com.intavern.auth.persistence.AuthSessionRecord;
 import com.intavern.auth.persistence.AuthSessionRotate;
-import com.intavern.auth.persistence.AuthUserRecord;
+import com.intavern.auth.persistence.AuthAccountRecord;
 import com.intavern.auth.persistence.FeatureFlagRecord;
 import com.intavern.auth.persistence.QuotaPlanRecord;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.config.AppProperties;
+import com.intavern.config.EmailVerificationProperties;
 import com.intavern.security.AuthenticatedPrincipal;
+import com.intavern.security.AccessTokenLoginState;
 import com.intavern.security.PasswordHasher;
 import com.intavern.security.TokenService;
 import java.time.Clock;
@@ -32,6 +37,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -44,6 +50,10 @@ public class AuthService {
   private final PasswordHasher passwordHasher;
   private final TokenService tokenService;
   private final Clock clock;
+  private final AccessTokenLoginState accessTokenLoginState;
+  private final boolean emailVerificationBypass;
+  private final long emailVerificationTokenTtlSeconds;
+  private final VerificationDelivery verificationDelivery;
   private final long accessTokenTtlSeconds;
   private final long refreshTokenTtlSeconds;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -54,7 +64,10 @@ public class AuthService {
     PasswordHasher passwordHasher,
     TokenService tokenService,
     AppProperties appProperties,
-    Clock clock
+    Clock clock,
+    AccessTokenLoginState accessTokenLoginState,
+    EmailVerificationProperties emailVerificationProperties,
+    VerificationDelivery verificationDelivery
   ) {
     this(
       authMapper,
@@ -62,7 +75,11 @@ public class AuthService {
       tokenService,
       appProperties.auth().accessTokenTtlSeconds(),
       appProperties.auth().refreshTokenTtlSeconds(),
-      clock
+      clock,
+      accessTokenLoginState,
+      emailVerificationProperties.bypassEnabled(),
+      emailVerificationProperties.tokenTtlSeconds(),
+      verificationDelivery
     );
   }
 
@@ -72,12 +89,20 @@ public class AuthService {
     TokenService tokenService,
     long accessTokenTtlSeconds,
     long refreshTokenTtlSeconds,
-    Clock clock
+    Clock clock,
+    AccessTokenLoginState accessTokenLoginState,
+    boolean emailVerificationBypass,
+    long emailVerificationTokenTtlSeconds,
+    VerificationDelivery verificationDelivery
   ) {
     this.authMapper = authMapper;
     this.passwordHasher = passwordHasher;
     this.tokenService = tokenService;
     this.clock = clock;
+    this.accessTokenLoginState = accessTokenLoginState;
+    this.emailVerificationBypass = emailVerificationBypass;
+    this.emailVerificationTokenTtlSeconds = emailVerificationTokenTtlSeconds;
+    this.verificationDelivery = verificationDelivery;
     this.accessTokenTtlSeconds = accessTokenTtlSeconds;
     this.refreshTokenTtlSeconds = refreshTokenTtlSeconds;
   }
@@ -88,50 +113,106 @@ public class AuthService {
 
   @Transactional
   public AuthResponse login(String email, String password, RequestMeta requestMeta) {
-    AuthUserRecord user = authMapper.findUserByEmail(email).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-    assertActive(user);
-    if (!passwordHasher.matches(password, user.passwordHash())) {
+    AuthAccountRecord account = authMapper.findAccountByEmail(email)
+      .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    assertLoginAllowed(account);
+    if (!passwordHasher.matches(password, account.passwordHash())) {
       throw new BusinessException(ErrorCode.UNAUTHORIZED);
     }
-    return issueSession(user, requestMeta);
+    return issueSession(account, requestMeta);
   }
 
   @Transactional
-  public AuthResponse register(String email, String password, String nickname, RequestMeta requestMeta) {
-    if (authMapper.findUserByEmail(email).isPresent()) {
-      throw new BusinessException(ErrorCode.CONFLICT);
+  public RegistrationResponse register(String email, String password, String nickname, RequestMeta requestMeta) {
+    String passwordHash = passwordHasher.hash(password);
+    if (authMapper.findAccountByEmail(email).isPresent()) {
+      if (emailVerificationBypass) {
+        throw new BusinessException(ErrorCode.CONFLICT);
+      }
+      return pendingRegistrationResponse();
     }
 
-    String userId = UUID.randomUUID().toString();
+    String accountId = UUID.randomUUID().toString();
     Instant registeredAt = clock.instant();
     AuthRegistrationInsert registration = new AuthRegistrationInsert(
-      userId,
+      accountId,
       email,
       nickname,
-      passwordHasher.hash(password),
+      passwordHash,
+      emailVerificationBypass ? "ACTIVE" : "PENDING_VERIFICATION",
+      "LOCAL",
+      emailVerificationBypass ? registeredAt : null,
       registeredAt
     );
-    authMapper.insertRegisteredUser(registration);
+    if (authMapper.insertRegisteredAccount(registration) == 0) {
+      if (emailVerificationBypass) {
+        throw new BusinessException(ErrorCode.CONFLICT);
+      }
+      return pendingRegistrationResponse();
+    }
     authMapper.insertRegisteredProfile(registration);
     authMapper.insertRegisteredAuthProvider(registration);
-    authMapper.assignRegisteredUserRole(userId, registeredAt);
-    authMapper.assignRegisteredUserQuota(userId, registeredAt);
-    authMapper.assignRegisteredQuotaPlan(userId, registeredAt);
-    authMapper.assignRegisteredDefaultFeatures(userId, registeredAt);
+    if (emailVerificationBypass) {
+      assignBaselineAccess(accountId, registeredAt);
+    } else {
+      String verificationToken = tokenService.newRefreshToken();
+      Instant expiresAt = registeredAt.plusSeconds(emailVerificationTokenTtlSeconds);
+      authMapper.insertVerificationToken(new AccountVerificationTokenInsert(
+        UUID.randomUUID().toString(),
+        accountId,
+        tokenService.sha256Hex(verificationToken),
+        expiresAt,
+        registeredAt
+      ));
+      verificationDelivery.deliver(email, verificationToken, expiresAt);
+    }
 
-    AuthUserRecord user = authMapper.findUserById(userId).orElseThrow(() -> new BusinessException(ErrorCode.SYSTEM_INTERNAL_ERROR));
-    return issueSession(user, requestMeta);
+    AuthAccountRecord account = authMapper.findAccountById(accountId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.SYSTEM_INTERNAL_ERROR));
+    AuthResponse authentication = emailVerificationBypass ? issueSession(account, requestMeta) : null;
+    return emailVerificationBypass
+      ? new RegistrationResponse(accountPayload(account), false, authentication)
+      : pendingRegistrationResponse();
+  }
+
+  private RegistrationResponse pendingRegistrationResponse() {
+    return new RegistrationResponse(null, true, null);
+  }
+
+  @Transactional
+  public AuthResponse verifyEmail(String verificationToken, RequestMeta requestMeta) {
+    Instant verifiedAt = clock.instant();
+    AccountVerificationTokenRecord token = authMapper
+      .findVerificationTokenForUpdate(tokenService.sha256Hex(verificationToken))
+      .orElseThrow(() -> new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID));
+    if (token.usedAt() != null || !token.expiresAt().isAfter(verifiedAt)) {
+      throw new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID);
+    }
+    AuthAccountRecord pendingAccount = authMapper
+      .findAccountById(token.accountId())
+      .orElseThrow(() -> new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID));
+    if (!"PENDING_VERIFICATION".equals(pendingAccount.status())) {
+      throw new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID);
+    }
+    authMapper.consumeVerificationToken(token.id(), verifiedAt);
+    authMapper.activateVerifiedAccount(token.accountId(), verifiedAt);
+    assignBaselineAccess(token.accountId(), verifiedAt);
+    AuthAccountRecord activeAccount = authMapper
+      .findAccountById(token.accountId())
+      .orElseThrow(() -> new BusinessException(ErrorCode.SYSTEM_INTERNAL_ERROR));
+    return issueSession(activeAccount, requestMeta);
   }
 
   @Transactional
   public AuthResponse refresh(String refreshToken, RequestMeta requestMeta) {
     AuthSessionRecord session = authMapper
-      .findSessionByRefreshTokenHash(tokenService.sha256Hex(refreshToken))
+      .findSessionByRefreshTokenHashForUpdate(tokenService.sha256Hex(refreshToken))
       .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
     assertRefreshSessionValid(session);
 
-    AuthUserRecord user = authMapper.findUserById(session.userId()).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-    assertActive(user);
+    AuthAccountRecord account = authMapper.findAccountById(session.accountId())
+      .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    assertLoginAllowed(account);
 
     String accessToken = tokenService.newAccessToken();
     String rotatedRefreshToken = tokenService.newRefreshToken();
@@ -150,14 +231,32 @@ public class AuthService {
       accessTokenExpiresAt,
       now
     ));
+    accessTokenLoginState.bind(accessToken, account.id(), accessTokenExpiresAt);
 
-    return authResponse(user, session.id(), accessToken, rotatedRefreshToken, expiresAt, now);
+    return authResponse(account, session.id(), accessToken, rotatedRefreshToken, expiresAt, now);
   }
 
   @Transactional
-  public LogoutResponse logout(String accessToken) {
-    AuthSessionRecord session = resolveAccessSession(accessToken);
-    authMapper.revokeSession(session.id(), clock.instant());
+  public LogoutResponse logout(String accessToken, String refreshToken) {
+    Map<String, AuthSessionRecord> sessions = new TreeMap<>();
+    if (refreshToken != null) {
+      authMapper.findSessionByRefreshTokenHash(tokenService.sha256Hex(refreshToken))
+        .ifPresent(session -> sessions.put(session.id(), session));
+    }
+    if (accessToken != null) {
+      authMapper.findSessionByAccessTokenHash(tokenService.sha256Hex(accessToken))
+        .ifPresent(session -> sessions.put(session.id(), session));
+    }
+    if (sessions.isEmpty()) {
+      throw new BusinessException(ErrorCode.UNAUTHORIZED);
+    }
+    Instant revokedAt = clock.instant();
+    for (AuthSessionRecord session : sessions.values()) {
+      authMapper.revokeSession(session.id(), revokedAt);
+    }
+    if (accessToken != null) {
+      accessTokenLoginState.revoke(accessToken);
+    }
     return new LogoutResponse(true);
   }
 
@@ -165,22 +264,31 @@ public class AuthService {
   public MeResponse me(String accessToken) {
     AuthenticatedPrincipal principal = authenticateAccessToken(accessToken);
     authMapper.touchSession(principal.session().sessionId(), clock.instant());
-    return new MeResponse(true, principal.session(), principal.user(), principal.capabilities());
+    return new MeResponse(true, principal.session(), principal.account(), principal.capabilities());
   }
 
   public AuthenticatedPrincipal authenticateAccessToken(String accessToken) {
+    String saTokenAccountId = accessTokenLoginState.accountId(accessToken);
+    if (saTokenAccountId == null) {
+      throw new BusinessException(ErrorCode.UNAUTHORIZED);
+    }
     AuthSessionRecord session = resolveAccessSession(accessToken);
-    AuthUserRecord user = authMapper.findUserById(session.userId()).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-    assertActive(user);
+    if (!saTokenAccountId.equals(session.accountId())) {
+      accessTokenLoginState.revoke(accessToken);
+      throw new BusinessException(ErrorCode.UNAUTHORIZED);
+    }
+    AuthAccountRecord account = authMapper.findAccountById(session.accountId())
+      .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    assertLoginAllowed(account);
     return new AuthenticatedPrincipal(
-      user.id(),
+      account.id(),
       new SessionPayload(session.id(), session.expiresAt(), session.lastActiveAt()),
-      userPayload(user),
-      capabilities(user.id())
+      accountPayload(account),
+      capabilities(account)
     );
   }
 
-  private AuthResponse issueSession(AuthUserRecord user, RequestMeta requestMeta) {
+  private AuthResponse issueSession(AuthAccountRecord account, RequestMeta requestMeta) {
     String accessToken = tokenService.newAccessToken();
     String refreshToken = tokenService.newRefreshToken();
     Instant now = clock.instant();
@@ -190,7 +298,7 @@ public class AuthService {
 
     authMapper.insertSession(new AuthSessionInsert(
       sessionId,
-      user.id(),
+      account.id(),
       tokenService.sha256Hex(accessToken),
       tokenService.sha256Hex(refreshToken),
       requestMeta.ipAddress(),
@@ -200,12 +308,13 @@ public class AuthService {
       accessTokenExpiresAt,
       now
     ));
+    accessTokenLoginState.bind(accessToken, account.id(), accessTokenExpiresAt);
 
-    return authResponse(user, sessionId, accessToken, refreshToken, expiresAt, now);
+    return authResponse(account, sessionId, accessToken, refreshToken, expiresAt, now);
   }
 
   private AuthResponse authResponse(
-    AuthUserRecord user,
+    AuthAccountRecord account,
     String sessionId,
     String accessToken,
     String refreshToken,
@@ -216,8 +325,8 @@ public class AuthService {
       accessToken,
       refreshToken,
       new SessionPayload(sessionId, expiresAt, lastActiveAt),
-      userPayload(user),
-      capabilities(user.id())
+      accountPayload(account),
+      capabilities(account)
     );
   }
 
@@ -237,25 +346,36 @@ public class AuthService {
     }
   }
 
-  private void assertActive(AuthUserRecord user) {
-    if (!"ACTIVE".equals(user.status())) {
+  private void assertLoginAllowed(AuthAccountRecord account) {
+    if (!"ACTIVE".equals(account.status()) && !"PENDING_VERIFICATION".equals(account.status())) {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
   }
 
-  private UserPayload userPayload(AuthUserRecord user) {
-    ProfilePayload profile = user.profileDisplayName() == null
+  private AccountPayload accountPayload(AuthAccountRecord account) {
+    ProfilePayload profile = account.profileDisplayName() == null
       ? null
-      : new ProfilePayload(user.profileDisplayName(), user.profileLocale(), user.profileTimezone());
-    return new UserPayload(user.id(), user.email(), user.nickname(), user.role(), user.status(), profile);
+      : new ProfilePayload(account.profileDisplayName(), account.profileLocale(), account.profileTimezone());
+    return new AccountPayload(account.id(), account.email(), account.nickname(), account.status(), profile);
   }
 
-  private CapabilitiesPayload capabilities(String userId) {
-    List<String> roles = sortedUnique(authMapper.findRoleCodesByUserId(userId));
-    List<String> permissions = sortedUnique(authMapper.findPermissionCodesByUserId(userId));
+  private void assignBaselineAccess(String accountId, Instant assignedAt) {
+    authMapper.assignRegisteredAccountRole(accountId, assignedAt);
+    authMapper.assignRegisteredAccountQuota(accountId, assignedAt);
+    authMapper.assignRegisteredQuotaPlan(accountId, assignedAt);
+    authMapper.assignRegisteredDefaultFeatures(accountId, assignedAt);
+  }
+
+  private CapabilitiesPayload capabilities(AuthAccountRecord account) {
+    String accountId = account.id();
+    List<String> roles = sortedUnique(authMapper.findRoleCodesByAccountId(accountId));
+    boolean active = "ACTIVE".equals(account.status());
+    List<String> permissions = active
+      ? sortedUnique(authMapper.findPermissionCodesByAccountId(accountId))
+      : List.of();
     Map<String, Boolean> featureFlags = new LinkedHashMap<>();
-    for (FeatureFlagRecord feature : authMapper.findFeatureFlagsByUserId(userId)) {
-      featureFlags.put(feature.code(), feature.enabled());
+    for (FeatureFlagRecord feature : authMapper.findFeatureFlagsByAccountId(accountId)) {
+      featureFlags.put(feature.code(), active && feature.enabled());
     }
     List<String> enabledFeatures = featureFlags
       .entrySet()
@@ -264,19 +384,17 @@ public class AuthService {
       .map(Map.Entry::getKey)
       .sorted()
       .toList();
-    QuotaPayload quota = authMapper.findCurrentQuotaByUserId(userId, clock.instant()).map(this::quotaPayload).orElse(null);
-    List<MenuPayload> menus = menus(permissions, featureFlags);
+    QuotaPayload quota = active
+      ? authMapper.findCurrentQuotaByAccountId(accountId, clock.instant()).map(this::quotaPayload).orElse(null)
+      : null;
+    List<MenuPayload> menus = active ? menus(accountId) : List.of();
     return new CapabilitiesPayload(roles, permissions, featureFlags, enabledFeatures, quota, menus);
   }
 
-  private List<MenuPayload> menus(List<String> permissions, Map<String, Boolean> featureFlags) {
-    if (!Boolean.TRUE.equals(featureFlags.get("admin.portal"))) {
-      return List.of();
-    }
+  private List<MenuPayload> menus(String accountId) {
     return authMapper
-      .findVisibleMenus()
+      .findVisibleMenus(accountId)
       .stream()
-      .filter(menu -> menu.requiredPermissionCode() == null || permissions.contains(menu.requiredPermissionCode()))
       .map(this::menuPayload)
       .toList();
   }
@@ -296,8 +414,17 @@ public class AuthService {
     );
   }
 
-  private MenuPayload menuPayload(AdminMenuRecord menu) {
-    return new MenuPayload(menu.code(), menu.name(), menu.path(), menu.icon(), menu.parentId(), menu.menuType(), menu.sortNo());
+  private MenuPayload menuPayload(ClientMenuRecord menu) {
+    return new MenuPayload(
+      menu.clientApplicationCode(),
+      menu.code(),
+      menu.name(),
+      menu.path(),
+      menu.icon(),
+      menu.parentId(),
+      menu.menuType(),
+      menu.sortNo()
+    );
   }
 
   private List<String> sortedUnique(List<String> values) {

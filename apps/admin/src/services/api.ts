@@ -1,62 +1,132 @@
-const BASE_URL = '/api'
+import {
+  createJavaApiClient,
+  createMemoryAccessTokenStore,
+  type components,
+} from '../../../../packages/api-client/src'
 
-function getToken(): string | null {
-  return localStorage.getItem('accessToken')
+type ApiEnvelope<T> = {
+  code?: string
+  data?: T
+  message?: string
+  traceId?: string
 }
 
-export function setToken(token: string): void {
-  localStorage.setItem('accessToken', token)
+type ApiResult<T> = {
+  data?: ApiEnvelope<T>
+  error?: unknown
+  response: Response
 }
 
-export function clearToken(): void {
-  localStorage.removeItem('accessToken')
-}
+export type AdminAuthentication = components['schemas']['AuthResponse']
+export type AdminAccount = components['schemas']['AdminAccountPayload']
+export type AdminAccountPage = components['schemas']['PageResponseAdminAccountPayload']
+export type AdminAdventure = components['schemas']['AdminAdventureRecord']
+export type AdminAdventurePage = components['schemas']['PageResponseAdminAdventureRecord']
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getToken()
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(init?.headers as Record<string, string> || {})
+export const AUTH_EXPIRED_EVENT = 'intavern:admin-auth-expired'
+
+const accessTokens = createMemoryAccessTokenStore()
+const javaApi = createJavaApiClient('', accessTokens)
+let refreshPromise: Promise<AdminAuthentication> | null = null
+
+export class AdminApiError extends Error {
+  readonly code: string
+  readonly status: number
+  readonly traceId?: string
+
+  constructor(code: string, message: string, status: number, traceId?: string) {
+    super(message)
+    this.name = 'AdminApiError'
+    this.code = code
+    this.status = status
+    this.traceId = traceId
   }
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`
-  }
-  const res = await fetch(`${BASE_URL}${path}`, { ...init, headers })
-  if (res.status === 401) {
-    clearToken()
-    window.location.reload()
-    throw new Error('Unauthorized')
-  }
-  if (!res.ok) {
-    throw new Error(`API error: ${res.status}`)
-  }
-  return res.json()
 }
 
-export async function login(username: string, password: string): Promise<string> {
-  const res = await fetch(`${BASE_URL}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
-  })
-  if (!res.ok) throw new Error('登录失败')
-  const data = await res.json()
-  const token = data.accessToken ?? data.token ?? data.access_token
-  if (!token) throw new Error('未获取到 token')
-  setToken(token)
-  return token
+function unwrap<T>(result: ApiResult<T>): T {
+  if (result.data?.data !== undefined) {
+    return result.data.data
+  }
+  const error = result.error as ApiEnvelope<never> | undefined
+  throw new AdminApiError(
+    error?.code ?? 'HTTP_ERROR',
+    error?.message ?? `请求失败 (${result.response.status})`,
+    result.response.status,
+    error?.traceId,
+  )
 }
 
-// ops-console
-export const getOverview = () => apiFetch<Record<string, unknown>>('/ops-console/overview')
-export const getPipelines = () => apiFetch<unknown[]>('/ops-console/pipelines')
-export const getReleases = () => apiFetch<unknown[]>('/ops-console/releases')
-export const getDeployments = () => apiFetch<unknown[]>('/ops-console/deployments')
+function storeAuthentication(authentication: AdminAuthentication): AdminAuthentication {
+  if (!authentication.accessToken || !authentication.account?.accountId) {
+    throw new AdminApiError('INVALID_RESPONSE', '认证响应不完整', 500)
+  }
+  accessTokens.set(authentication.accessToken)
+  return authentication
+}
 
-// admin
-export const getUsers = () => apiFetch<unknown[]>('/admin/users')
-export const updateUserRole = (id: string, role: string) =>
-  apiFetch<unknown>(`/admin/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) })
-export const getSessions = () => apiFetch<unknown[]>('/admin/sessions')
-export const deleteSession = (id: string) =>
-  apiFetch<unknown>(`/admin/sessions/${id}`, { method: 'DELETE' })
+async function requestWithRefresh<T>(request: () => Promise<ApiResult<T>>): Promise<T> {
+  let result = await request()
+  if (result.response.status === 401) {
+    try {
+      await refreshAuthentication()
+      result = await request()
+    } catch (error) {
+      accessTokens.clear()
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
+      throw error
+    }
+  }
+  return unwrap(result)
+}
+
+export async function loginWithPassword(email: string, password: string): Promise<AdminAuthentication> {
+  const authentication = unwrap(await javaApi.POST('/api/v1/auth/login', {
+    body: { email, password },
+  }))
+  return storeAuthentication(authentication)
+}
+
+export function refreshAuthentication(): Promise<AdminAuthentication> {
+  if (!refreshPromise) {
+    refreshPromise = javaApi.POST('/api/v1/auth/refresh')
+      .then(unwrap)
+      .then(storeAuthentication)
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+  return refreshPromise
+}
+
+export async function logoutAuthentication(): Promise<void> {
+  unwrap(await javaApi.POST('/api/v1/auth/logout'))
+  accessTokens.clear()
+}
+
+export function clearAuthentication(): void {
+  accessTokens.clear()
+}
+
+export function getAccounts(page = 1, limit = 20): Promise<AdminAccountPage> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/accounts', {
+    params: { query: { page, limit } },
+  }))
+}
+
+export function assignAccountRole(accountId: string, roleCode: string): Promise<AdminAccount> {
+  return requestWithRefresh(() => javaApi.PUT('/api/v1/admin/accounts/{accountId}/roles/{roleCode}', {
+    params: { path: { accountId, roleCode } },
+  }))
+}
+
+export function revokeAccountRole(accountId: string, roleCode: string): Promise<AdminAccount> {
+  return requestWithRefresh(() => javaApi.DELETE('/api/v1/admin/accounts/{accountId}/roles/{roleCode}', {
+    params: { path: { accountId, roleCode } },
+  }))
+}
+
+export function getAdventures(page = 1, limit = 20): Promise<AdminAdventurePage> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures', {
+    params: { query: { page, limit } },
+  }))
+}

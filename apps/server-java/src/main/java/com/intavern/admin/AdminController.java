@@ -1,9 +1,8 @@
 package com.intavern.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.intavern.admin.AdminService.DeleteSessionResponse;
-import com.intavern.admin.persistence.AdminSessionRecord;
-import com.intavern.admin.persistence.AdminUserRecord;
+import com.intavern.admin.AdminService.AdminAccountPayload;
+import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.api.PageResponse;
@@ -15,15 +14,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/admin")
+@RequestMapping("/api/v1/admin")
 public class AdminController {
 
   private final AdminService adminService;
@@ -34,40 +32,50 @@ public class AdminController {
     this.responses = responses;
   }
 
-  @GetMapping("/users")
-  @SaCheckPermission(PermissionCatalog.USER_READ)
-  public ApiResponse<PageResponse<AdminUserRecord>> users(
+  @GetMapping("/accounts")
+  @SaCheckPermission(PermissionCatalog.ACCOUNT_READ)
+  public ApiResponse<PageResponse<AdminAccountPayload>> accounts(
     @RequestParam(defaultValue = "1") int page,
     @RequestParam(defaultValue = "20") int limit,
     HttpServletRequest request
   ) {
-    return responses.ok(adminService.listUsers(principal(), page, limit), traceId(request));
+    return responses.ok(adminService.listAccounts(principal(), page, limit), traceId(request));
   }
 
-  @GetMapping("/sessions")
-  @SaCheckPermission(PermissionCatalog.GAME_SESSION_READ)
-  public ApiResponse<PageResponse<AdminSessionRecord>> sessions(
+  @GetMapping("/adventures")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_READ)
+  public ApiResponse<PageResponse<AdminAdventureRecord>> adventures(
     @RequestParam(defaultValue = "1") int page,
     @RequestParam(defaultValue = "20") int limit,
     HttpServletRequest request
   ) {
-    return responses.ok(adminService.listSessions(principal(), page, limit), traceId(request));
+    return responses.ok(adminService.listAdventures(principal(), page, limit), traceId(request));
   }
 
-  @PatchMapping("/users/{id}/role")
-  @SaCheckPermission(PermissionCatalog.USER_MANAGE)
-  public ApiResponse<AdminUserRecord> updateUserRole(
-    @PathVariable String id,
-    @RequestBody Map<String, String> body,
+  @PutMapping("/accounts/{accountId}/roles/{roleCode}")
+  @SaCheckPermission(PermissionCatalog.ACCESS_ROLE_ASSIGN)
+  public ApiResponse<AdminAccountPayload> assignRole(
+    @PathVariable String accountId,
+    @PathVariable String roleCode,
     HttpServletRequest request
   ) {
-    return responses.ok(adminService.updateUserRole(principal(), id, body == null ? null : body.get("role")), traceId(request));
+    return responses.ok(
+      adminService.assignRole(principal(), accountId, roleCode, traceId(request)),
+      traceId(request)
+    );
   }
 
-  @DeleteMapping("/sessions/{id}")
-  @SaCheckPermission(PermissionCatalog.GAME_SESSION_MANAGE)
-  public ApiResponse<DeleteSessionResponse> deleteSession(@PathVariable String id, HttpServletRequest request) {
-    return responses.ok(adminService.deleteSession(principal(), id), traceId(request));
+  @DeleteMapping("/accounts/{accountId}/roles/{roleCode}")
+  @SaCheckPermission(PermissionCatalog.ACCESS_ROLE_ASSIGN)
+  public ApiResponse<AdminAccountPayload> revokeRole(
+    @PathVariable String accountId,
+    @PathVariable String roleCode,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adminService.revokeRole(principal(), accountId, roleCode, traceId(request)),
+      traceId(request)
+    );
   }
 
   private AuthenticatedPrincipal principal() {

@@ -1,14 +1,17 @@
 package com.intavern.admin;
 
 import com.intavern.admin.persistence.AdminMapper;
-import com.intavern.admin.persistence.AdminSessionRecord;
-import com.intavern.admin.persistence.AdminUserRecord;
+import com.intavern.admin.persistence.AdminAccountRow;
+import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.security.AuthenticatedPrincipal;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,63 +26,103 @@ public class AdminService {
     this.clock = clock;
   }
 
-  public PageResponse<AdminUserRecord> listUsers(AuthenticatedPrincipal principal, int page, int limit) {
-    requireAdmin(principal);
+  public PageResponse<AdminAccountPayload> listAccounts(AuthenticatedPrincipal principal, int page, int limit) {
     Pagination pagination = normalize(page, limit);
     return new PageResponse<>(
-      adminMapper.listUsers(pagination.limit(), pagination.offset()),
-      adminMapper.countUsers(),
+      adminMapper.listAccounts(pagination.limit(), pagination.offset()).stream().map(this::toPayload).toList(),
+      adminMapper.countAccounts(),
       pagination.page(),
       pagination.limit()
     );
   }
 
-  public PageResponse<AdminSessionRecord> listSessions(AuthenticatedPrincipal principal, int page, int limit) {
-    requireAdmin(principal);
+  public PageResponse<AdminAdventureRecord> listAdventures(AuthenticatedPrincipal principal, int page, int limit) {
     Pagination pagination = normalize(page, limit);
     return new PageResponse<>(
-      adminMapper.listSessions(pagination.limit(), pagination.offset()),
-      adminMapper.countSessions(),
+      adminMapper.listAdventures(pagination.limit(), pagination.offset()),
+      adminMapper.countAdventures(),
       pagination.page(),
       pagination.limit()
     );
   }
 
   @Transactional
-  public AdminUserRecord updateUserRole(AuthenticatedPrincipal principal, String userId, String role) {
-    requireAdmin(principal);
-    if (!"USER".equals(role) && !"ADMIN".equals(role)) {
-      throw new BusinessException(ErrorCode.BAD_REQUEST);
-    }
-
-    AdminUserRecord existing = adminMapper.findUserById(userId);
+  public AdminAccountPayload assignRole(
+    AuthenticatedPrincipal principal,
+    String accountId,
+    String roleCode,
+    String requestId
+  ) {
+    AdminAccountRow existing = adminMapper.findAccountById(accountId);
     if (existing == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    if ("ADMIN".equals(existing.role()) && "USER".equals(role) && adminMapper.countAdmins() <= 1) {
-      throw new BusinessException(ErrorCode.FORBIDDEN);
+    if (!adminMapper.roleExists(roleCode)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-
-    adminMapper.updateUserRole(userId, role, clock.instant());
-    return adminMapper.findUserById(userId);
+    Instant changedAt = clock.instant();
+    int changed = adminMapper.assignRole(accountId, roleCode, principal.accountId(), changedAt);
+    auditRoleChange(
+      principal.accountId(),
+      accountId,
+      roleCode,
+      "ACCOUNT_ROLE_ASSIGNED",
+      changed == 0 ? "UNCHANGED" : "ASSIGNED",
+      requestId,
+      changedAt
+    );
+    return toPayload(adminMapper.findAccountById(accountId));
   }
 
   @Transactional
-  public DeleteSessionResponse deleteSession(AuthenticatedPrincipal principal, String sessionId) {
-    requireAdmin(principal);
-    if (!adminMapper.sessionExists(sessionId)) {
+  public AdminAccountPayload revokeRole(
+    AuthenticatedPrincipal principal,
+    String accountId,
+    String roleCode,
+    String requestId
+  ) {
+    AdminAccountRow existing = adminMapper.findAccountById(accountId);
+    if (existing == null || !adminMapper.roleExists(roleCode)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    adminMapper.deleteSession(sessionId);
-    return new DeleteSessionResponse(true, sessionId);
-  }
-
-  private void requireAdmin(AuthenticatedPrincipal principal) {
-    List<String> roles = principal.capabilities().roles();
-    List<String> permissions = principal.capabilities().permissionCodes();
-    if (!roles.contains("ADMIN") && !permissions.contains("user.manage") && !permissions.contains("game.session.manage")) {
+    if ("ADMIN".equals(roleCode) && existing.roleCodes().contains("ADMIN") && adminMapper.countRoleAssignments("ADMIN") <= 1) {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
+    if (adminMapper.revokeRole(accountId, roleCode) == 0) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    Instant changedAt = clock.instant();
+    auditRoleChange(
+      principal.accountId(),
+      accountId,
+      roleCode,
+      "ACCOUNT_ROLE_REVOKED",
+      "REVOKED",
+      requestId,
+      changedAt
+    );
+    return toPayload(adminMapper.findAccountById(accountId));
+  }
+
+  private void auditRoleChange(
+    String actorAccountId,
+    String targetAccountId,
+    String roleCode,
+    String action,
+    String outcome,
+    String requestId,
+    Instant createdAt
+  ) {
+    adminMapper.insertRoleAssignmentAudit(
+      UUID.randomUUID().toString(),
+      actorAccountId,
+      action,
+      targetAccountId,
+      requestId,
+      roleCode,
+      outcome,
+      createdAt
+    );
   }
 
   private Pagination normalize(int page, int limit) {
@@ -88,9 +131,32 @@ public class AdminService {
     return new Pagination(normalizedPage, normalizedLimit, (normalizedPage - 1) * normalizedLimit);
   }
 
+  private AdminAccountPayload toPayload(AdminAccountRow row) {
+    List<String> roles = row.roleCodes().isBlank()
+      ? List.of()
+      : Arrays.stream(row.roleCodes().split(",")).toList();
+    return new AdminAccountPayload(
+      row.accountId(),
+      row.email(),
+      row.nickname(),
+      row.status(),
+      roles,
+      row.createdAt(),
+      row.lastLoginAt()
+    );
+  }
+
   private record Pagination(int page, int limit, int offset) {
   }
 
-  public record DeleteSessionResponse(boolean ok, String sessionId) {
+  public record AdminAccountPayload(
+    String accountId,
+    String email,
+    String nickname,
+    String status,
+    List<String> roles,
+    Instant createdAt,
+    Instant lastLoginAt
+  ) {
   }
 }

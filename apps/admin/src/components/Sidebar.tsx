@@ -1,35 +1,63 @@
 import { NavLink } from 'react-router-dom'
+import { useAdminAuth } from './LoginGate'
 
 const items = [
-  { to: '/', label: 'Dashboard', icon: '📊' },
-  { to: '/pipelines', label: 'Pipelines', icon: '🔗' },
-  { to: '/releases', label: 'Releases', icon: '📦' },
-  { to: '/deployments', label: 'Deployments', icon: '🚀' },
-  { to: '/users', label: 'Users', icon: '👥' },
-  { to: '/sessions', label: 'Sessions', icon: '🔑' }
+  { to: '/accounts', label: '账号管理', menuCode: 'accounts' },
+  { to: '/adventures', label: '冒险观察', menuCode: 'adventures' },
 ]
 
-export default function Sidebar() {
+export default function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { authentication } = useAdminAuth()
+  const visibleMenus = new Set(
+    (authentication.capabilities?.menus ?? [])
+      .filter(menu => {
+        const clientCode = menu.clientApplicationCode
+        return !clientCode || clientCode === 'ADMIN_CONSOLE'
+      })
+      .map(menu => menu.code),
+  )
+
   return (
-    <aside className="w-56 bg-gray-900 text-white flex flex-col min-h-screen">
-      <div className="p-4 text-lg font-bold border-b border-gray-700">⚙️ Admin Panel</div>
-      <nav className="flex-1 py-2">
-        {items.map(item => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.to === '/'}
-            className={({ isActive }) =>
-              `flex items-center gap-2 px-4 py-2.5 text-sm transition-colors ${
-                isActive ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-800'
-              }`
-            }
+    <>
+      {open && (
+        <button
+          type="button"
+          aria-label="关闭导航"
+          onClick={onClose}
+          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+        />
+      )}
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-neutral-950 text-white transition-transform md:static md:w-56 md:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="flex h-14 items-center justify-between border-b border-neutral-800 px-4">
+          <span className="font-semibold">叙事酒馆管理端</span>
+          <button
+            type="button"
+            aria-label="关闭导航"
+            title="关闭导航"
+            onClick={onClose}
+            className="flex h-9 w-9 items-center justify-center rounded text-xl text-neutral-400 hover:bg-neutral-800 hover:text-white md:hidden"
           >
-            <span>{item.icon}</span>
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
-      </nav>
-    </aside>
+            ×
+          </button>
+        </div>
+        <nav className="flex-1 space-y-1 p-3">
+          {items.filter(item => visibleMenus.has(item.menuCode)).map(item => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              onClick={onClose}
+              className={({ isActive }) =>
+                `block rounded px-3 py-2.5 text-sm transition-colors ${
+                  isActive ? 'bg-emerald-600 text-white' : 'text-neutral-300 hover:bg-neutral-800 hover:text-white'
+                }`
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+    </>
   )
 }

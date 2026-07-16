@@ -2,6 +2,7 @@ package com.intavern.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -65,7 +66,15 @@ class OpenApiContractTest {
 
     assertThat(response.statusCode()).isEqualTo(200);
     JsonNode actualContract = OBJECT_MAPPER.readTree(response.body());
-    assertThat(actualContract.at("/paths/~1api~1auth~1login/post").isMissingNode()).isFalse();
+    assertThat(actualContract.at("/paths/~1api~1v1~1auth~1login/post").isMissingNode()).isFalse();
+    assertThat(actualContract.at("/paths/~1api~1v1~1account~1me/get").isMissingNode()).isFalse();
+    assertThat(actualContract.at("/paths/~1api~1v1~1admin~1accounts/get").isMissingNode()).isFalse();
+    assertThat(actualContract.at("/paths/~1api~1v1~1admin~1adventures/get").isMissingNode()).isFalse();
+    assertThat(actualContract.at("/paths/~1api~1v1~1admin~1adventures~1{id}/delete").isMissingNode()).isTrue();
+    assertThat(actualContract.at("/paths/~1api~1v1~1admin~1sessions").isMissingNode()).isTrue();
+    assertThat(actualContract.at("/paths/~1api~1v1~1admin~1users~1{id}~1role").isMissingNode()).isTrue();
+    assertThat(actualContract.at("/components/schemas/UserPayload").isMissingNode()).isTrue();
+    assertThat(actualContract.at("/components/schemas/AdminUserRecord").isMissingNode()).isTrue();
     assertThat(actualContract.at("/paths/~1api~1health/get").isMissingNode()).isFalse();
 
     String canonicalContract = canonicalJson(actualContract);
@@ -98,7 +107,7 @@ class OpenApiContractTest {
     var unknownMenuPermissions = jdbcTemplate.queryForList(
       """
       SELECT DISTINCT m."requiredPermissionCode"
-      FROM "AdminMenu" m
+      FROM "ClientMenu" m
       LEFT JOIN "Permission" p ON p."code" = m."requiredPermissionCode"
       WHERE m."requiredPermissionCode" IS NOT NULL AND p."id" IS NULL
       """,
@@ -114,8 +123,13 @@ class OpenApiContractTest {
       .extracting(HandlerMethod::getMethod)
       .allSatisfy(method -> {
         PublicEndpoint publicEndpoint = AnnotatedElementUtils.findMergedAnnotation(method, PublicEndpoint.class);
+        SaCheckLogin authenticatedEndpoint = AnnotatedElementUtils.findMergedAnnotation(method, SaCheckLogin.class);
         SaCheckPermission protectedEndpoint = AnnotatedElementUtils.findMergedAnnotation(method, SaCheckPermission.class);
-        assertThat((publicEndpoint != null ? 1 : 0) + (protectedEndpoint != null ? 1 : 0))
+        assertThat(
+          (publicEndpoint != null ? 1 : 0)
+            + (authenticatedEndpoint != null ? 1 : 0)
+            + (protectedEndpoint != null ? 1 : 0)
+        )
           .as("%s must declare exactly one access policy", method.toGenericString())
           .isEqualTo(1);
         if (protectedEndpoint != null) {
@@ -125,6 +139,20 @@ class OpenApiContractTest {
             .allMatch(PermissionCatalog.codes()::contains);
         }
       });
+
+    var enforcedPermissions = new TreeSet<String>();
+    applicationHandlers.forEach(handler -> {
+      SaCheckPermission protectedEndpoint = AnnotatedElementUtils.findMergedAnnotation(
+        handler.getMethod(),
+        SaCheckPermission.class
+      );
+      if (protectedEndpoint != null) {
+        enforcedPermissions.addAll(java.util.List.of(protectedEndpoint.value()));
+      }
+    });
+    assertThat(PermissionCatalog.codes())
+      .as("Every catalog Permission must be enforced by a Java endpoint in the current slice")
+      .containsExactlyElementsOf(enforcedPermissions);
   }
 
   private static String canonicalJson(JsonNode node) throws Exception {

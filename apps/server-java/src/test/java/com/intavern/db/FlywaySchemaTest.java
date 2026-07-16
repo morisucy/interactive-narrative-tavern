@@ -24,6 +24,10 @@ class FlywaySchemaTest {
     "AuthSession",
     "Permission",
     "RoleDefinition",
+    "RoleTemplate",
+    "ClientApplication",
+    "ClientMenu",
+    "RoleMenuGrant",
     "QuotaPlan",
     "WorldTemplate",
     "GameSession",
@@ -37,19 +41,19 @@ class FlywaySchemaTest {
   );
 
   @Test
-  void initMigrationContainsRequiredTables() throws Exception {
-    ClassPathResource migration = new ClassPathResource("db/migration/V1__init_schema.sql");
-
-    assertThat(migration.exists()).isTrue();
-
-    String sql = migration.getContentAsString(StandardCharsets.UTF_8);
+  void migrationsContainRequiredTables() throws Exception {
+    String sql = String.join("\n",
+      migrationSql("db/migration/V1__init_schema.sql"),
+      migrationSql("db/migration/V5__account_email_verification.sql"),
+      migrationSql("db/migration/V6__client_menus_and_role_templates.sql")
+    );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");
     }
   }
 
   @Test
-  void commercialSeedMigrationContainsCoreFoundationData() throws Exception {
+  void productionMigrationContainsReferenceDataButNoAccountsOrDemoRecords() throws Exception {
     ClassPathResource migration = new ClassPathResource("db/migration/V2__commercial_seed.sql");
 
     assertThat(migration.exists()).isTrue();
@@ -59,20 +63,18 @@ class FlywaySchemaTest {
       .contains("INSERT INTO \"Permission\"")
       .contains("INSERT INTO \"RoleDefinition\"")
       .contains("INSERT INTO \"QuotaPlan\"")
-      .contains("INSERT INTO \"User\"")
       .contains("INSERT INTO \"AdminMenu\"")
-      .contains("INSERT INTO \"DeploymentTarget\"")
       .contains("role-admin")
       .contains("role-tester")
       .contains("role-user")
       .contains("quota-admin-full")
       .contains("quota-tester-full")
       .contains("quota-free")
-      .contains("user-admin")
-      .contains("user-tester")
-      .contains("user-normal")
-      .contains("pipeline-local-bootstrap")
-      .contains("deployment-local-bootstrap");
+      .doesNotContain("INSERT INTO \"User\"")
+      .doesNotContain("INSERT INTO \"PlayerProfile\"")
+      .doesNotContain("INSERT INTO \"DeploymentTarget\"")
+      .doesNotContain("INSERT INTO \"PipelineRun\"")
+      .doesNotContain("INSERT INTO \"DeploymentRecord\"");
   }
 
   @Test
@@ -121,8 +123,10 @@ class FlywaySchemaTest {
             assertThat(tables.next()).as("table %s exists", tableName).isTrue();
           }
         }
-        assertThat(queryString(connection, "SELECT \"email\" FROM \"User\" WHERE \"id\" = 'user-admin'"))
-          .isEqualTo("admin@example.com");
+        assertThat(queryString(connection, "SELECT COUNT(*)::text FROM \"User\""))
+          .isEqualTo("0");
+        assertThat(queryString(connection, "SELECT COUNT(*)::text FROM \"DeploymentRecord\""))
+          .isEqualTo("0");
         assertThat(queryString(connection, """
           SELECT udt_name
           FROM information_schema.columns
@@ -141,6 +145,17 @@ class FlywaySchemaTest {
           .containsExactly("ADMIN_FULL", "FREE", "TESTER_FULL");
         assertThat(queryStrings(connection, "SELECT \"code\" FROM \"Permission\" ORDER BY \"code\""))
           .containsExactlyElementsOf(PermissionCatalog.codes());
+        assertThat(queryStrings(connection, "SELECT \"code\" FROM \"ClientApplication\" ORDER BY \"code\""))
+          .containsExactly("ADMIN_CONSOLE", "PLAYER_WEB");
+        assertThat(queryStrings(connection, "SELECT \"code\" FROM \"RoleTemplate\" ORDER BY \"code\""))
+          .containsExactly("ADMINISTRATOR", "PLAYER_BASELINE", "SUPPORT");
+        assertThat(queryString(connection, """
+          SELECT COUNT(*)::text
+          FROM "ClientMenu" m
+          LEFT JOIN "Permission" p ON p."code" = m."requiredPermissionCode"
+          WHERE m."requiredPermissionCode" IS NOT NULL AND p."id" IS NULL
+          """))
+          .isEqualTo("0");
         assertThat(queryStrings(connection, "SELECT \"code\" FROM \"FeatureFlag\" ORDER BY \"code\""))
           .containsExactly(
             "admin.portal",
@@ -156,12 +171,8 @@ class FlywaySchemaTest {
           ORDER BY "code"
           """))
           .containsExactly(
-            "dashboard:ops.console.read",
-            "ops:ops.console.read",
-            "ops-console:ops.console.read",
-            "releases:release.read",
-            "sessions:game.session.read",
-            "users:user.read"
+            "accounts:account.read",
+            "adventures:adventure.read"
           );
         assertThat(queryStrings(connection, """
           SELECT r."code" || ':' || COUNT(*)::text
@@ -170,7 +181,17 @@ class FlywaySchemaTest {
           GROUP BY r."code"
           ORDER BY r."code"
           """))
-          .containsExactly("ADMIN:12", "TESTER:6", "USER:4");
+          .containsExactly("ADMIN:6", "TESTER:4", "USER:3");
+        assertThat(queryStrings(connection, """
+          SELECT application."code" || ':' || menu."code"
+          FROM "RoleTemplateMenuGrant" grant_row
+          JOIN "RoleTemplate" template ON template."id" = grant_row."roleTemplateId"
+          JOIN "ClientMenu" menu ON menu."id" = grant_row."menuId"
+          JOIN "ClientApplication" application ON application."id" = menu."clientApplicationId"
+          WHERE template."code" = 'SUPPORT'
+          ORDER BY application."code", menu."code"
+          """))
+          .containsExactly("ADMIN_CONSOLE:accounts", "ADMIN_CONSOLE:adventures");
       }
     }
   }
@@ -180,6 +201,12 @@ class FlywaySchemaTest {
       assertThat(result.next()).as("query returned a row: %s", sql).isTrue();
       return result.getString(1);
     }
+  }
+
+  private static String migrationSql(String location) throws Exception {
+    ClassPathResource migration = new ClassPathResource(location);
+    assertThat(migration.exists()).as("migration %s exists", location).isTrue();
+    return migration.getContentAsString(StandardCharsets.UTF_8);
   }
 
   private static List<String> queryStrings(Connection connection, String sql) throws Exception {

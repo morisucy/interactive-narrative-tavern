@@ -8,25 +8,37 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface AdminMapper {
 
-  long countUsers();
+  long countAccounts();
 
-  List<AdminUserRecord> listUsers(@Param("limit") int limit, @Param("offset") int offset);
+  List<AdminAccountRow> listAccounts(@Param("limit") int limit, @Param("offset") int offset);
 
-  AdminUserRecord findUserById(@Param("userId") String userId);
+  AdminAccountRow findAccountById(@Param("accountId") String accountId);
 
-  long countAdmins();
+  long countRoleAssignments(@Param("roleCode") String roleCode);
 
-  void updateUserRole(
-    @Param("userId") String userId,
-    @Param("role") String role,
-    @Param("updatedAt") Instant updatedAt
+  boolean roleExists(@Param("roleCode") String roleCode);
+
+  int assignRole(
+    @Param("accountId") String accountId,
+    @Param("roleCode") String roleCode,
+    @Param("actorAccountId") String actorAccountId,
+    @Param("assignedAt") Instant assignedAt
   );
 
-  long countSessions();
+  int revokeRole(@Param("accountId") String accountId, @Param("roleCode") String roleCode);
 
-  List<AdminSessionRecord> listSessions(@Param("limit") int limit, @Param("offset") int offset);
+  void insertRoleAssignmentAudit(
+    @Param("id") String id,
+    @Param("actorAccountId") String actorAccountId,
+    @Param("action") String action,
+    @Param("targetAccountId") String targetAccountId,
+    @Param("requestId") String requestId,
+    @Param("roleCode") String roleCode,
+    @Param("outcome") String outcome,
+    @Param("createdAt") Instant createdAt
+  );
 
-  boolean sessionExists(@Param("sessionId") String sessionId);
+  long countAdventures();
 
-  void deleteSession(@Param("sessionId") String sessionId);
+  List<AdminAdventureRecord> listAdventures(@Param("limit") int limit, @Param("offset") int offset);
 }
