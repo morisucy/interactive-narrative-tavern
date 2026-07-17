@@ -32,6 +32,9 @@ export type ConfigureEphemeralProviderRequest = components['schemas']['Configure
 export type EphemeralModelProfile = components['schemas']['EphemeralModelProfile']
 export type EphemeralProviderProbe = components['schemas']['EphemeralProviderProbe']
 export type FixtureResult = components['schemas']['FixtureResult']
+export type QuotaSummary = components['schemas']['QuotaSummary']
+export type QuotaAdjustment = components['schemas']['QuotaAdjustmentRecord']
+export type QuotaAdjustmentRequest = components['schemas']['AdjustmentRequest']
 
 export const AUTH_EXPIRED_EVENT = 'intavern:admin-auth-expired'
 
@@ -138,6 +141,22 @@ export function revokeAccountRole(accountId: string, roleCode: string): Promise<
 export function getAdventures(page = 1, limit = 20): Promise<AdminAdventurePage> {
   return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures', {
     params: { query: { page, limit } },
+  }))
+}
+
+export function getAccountQuota(accountId: string): Promise<QuotaSummary> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/accounts/{accountId}/quota', {
+    params: { path: { accountId } },
+  }))
+}
+
+export function appendQuotaAdjustment(
+  accountId: string,
+  body: QuotaAdjustmentRequest,
+): Promise<QuotaAdjustment> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/accounts/{accountId}/quota-adjustments', {
+    params: { path: { accountId } },
+    body,
   }))
 }
 

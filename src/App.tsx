@@ -11,6 +11,9 @@ import { LoginView } from './components/LoginView';
 import { usePlayerAuth } from './components/PlayerAuthProvider';
 import { parseCustomWorld } from './services/llmService';
 import { projectPlayerMenus, type PlayerMenuItem } from './services/playerQueries';
+import { useQuery } from '@tanstack/react-query';
+import { getMyQuota, playerQuotaQueryKey } from './services/quotaClient';
+import { playerQueryClient } from './services/playerQueries';
 import {
   createDraftAdventure,
   getAdventure,
@@ -306,6 +309,7 @@ function App() {
     setPendingOptions(choices);
     if (result.status !== 'STARTED') {
       setActiveGeneration(null);
+      void playerQueryClient.invalidateQueries({ queryKey: playerQuotaQueryKey });
     }
     if (result.status === 'SUCCEEDED' || (commandKind === 'INTENT' && result.status !== 'STARTED')) {
       setSetupPhase(result.adventure.status === 'COMPLETED' ? 'endgame' : 'playing');
@@ -522,7 +526,6 @@ function App() {
                   email={authUser?.email}
                   nickname={authUser?.profile?.displayName || authUser?.nickname || 'Player'}
                   roles={capabilities?.roles ?? []}
-                  quotaName={capabilities?.currentQuota?.planName}
                   onLogout={() => void logout()}
                 />
               ) : (
@@ -740,17 +743,17 @@ function PlayerAccountView({
   email,
   nickname,
   roles,
-  quotaName,
   onLogout,
 }: {
   email?: string | null;
   nickname: string;
   roles: string[];
-  quotaName?: string;
   onLogout: () => void;
 }) {
+  const quotaQuery = useQuery({ queryKey: playerQuotaQueryKey, queryFn: getMyQuota });
+  const quota = quotaQuery.data;
   return (
-    <main className="flex min-h-screen w-full items-center justify-center px-4 pb-24 pt-40 sm:p-6 sm:pb-24">
+    <main className="flex min-h-screen w-full items-center justify-center px-4 pb-24 pt-16 sm:p-6 sm:pb-24">
       <section className="glass-card neon-container w-full max-w-lg p-6 sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200">Account</p>
         <h1 className="mt-4 text-2xl font-bold text-white">{nickname}</h1>
@@ -765,9 +768,35 @@ function PlayerAccountView({
           </div>
           <div>
             <dt className="text-gray-500">配额方案</dt>
-            <dd className="mt-1 text-gray-100">{quotaName || '-'}</dd>
+            <dd className="mt-1 text-gray-100">{quota?.planName || '-'}</dd>
           </div>
         </dl>
+        <div className="mt-6 border-t border-white/10 pt-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-white">当前额度</h2>
+            {quotaQuery.isFetching && <span className="text-xs text-gray-500">更新中...</span>}
+          </div>
+          {quotaQuery.isError && <p className="mt-3 text-sm text-rose-200">额度加载失败，请稍后重试。</p>}
+          <div className="mt-3 divide-y divide-white/10">
+            {(quota?.meters ?? []).map(meter => (
+              <div key={`${meter.metric}-${meter.windowUnit}-${meter.windowSize}`} className="py-2 sm:py-3">
+                <div className="flex items-baseline justify-between gap-4">
+                  <span className="text-sm text-gray-200">
+                    {quotaMetricLabel(meter.metric, meter.windowUnit, meter.windowSize)}
+                  </span>
+                  <span className="font-mono text-sm text-cyan-100">
+                    {meter.remaining ?? 0} / {(meter.limit ?? 0) + (meter.adjustment ?? 0)}
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+                  <span>已用 {meter.consumed ?? 0}</span>
+                  <span>预占 {meter.reserved ?? 0}</span>
+                  {meter.resetAt && <span>重置 {formatQuotaReset(meter.resetAt)}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
         <button
           type="button"
           onClick={onLogout}
@@ -778,6 +807,31 @@ function PlayerAccountView({
       </section>
     </main>
   );
+}
+
+function quotaMetricLabel(metric?: string, windowUnit?: string, windowSize = 1): string {
+  const metricName = metric === 'GENERATION_COUNT'
+    ? '生成次数'
+    : metric === 'TOKEN_COUNT'
+      ? 'Token'
+      : metric === 'CONCURRENT_ATTEMPTS'
+        ? '并发生成'
+        : metric || '额度';
+  const windowName = windowUnit === 'DAY'
+    ? windowSize === 1 ? '日额度' : `${windowSize} 日额度`
+    : windowUnit === 'WEEK'
+      ? windowSize === 1 ? '周额度' : `${windowSize} 周额度`
+      : '实时';
+  return `${metricName}（${windowName}）`;
+}
+
+function formatQuotaReset(value: string): string {
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value));
 }
 
 function AccountAccessStatus({

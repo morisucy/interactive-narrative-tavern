@@ -153,15 +153,6 @@ public interface AdventureMapper {
     @Param("now") Instant now
   );
 
-  void insertQuotaReservation(
-    @Param("reservationId") String reservationId,
-    @Param("attemptId") String attemptId,
-    @Param("accountId") String accountId,
-    @Param("adventureId") String adventureId,
-    @Param("quotaPlanRevisionId") String quotaPlanRevisionId,
-    @Param("now") Instant now
-  );
-
   void insertTurn(AdventureTurnInsert turn);
 
   int activateAdventureWithOpening(

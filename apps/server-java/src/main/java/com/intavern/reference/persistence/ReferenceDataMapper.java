@@ -57,6 +57,8 @@ public interface ReferenceDataMapper {
 
   int countModelProfilesByCodes(@Param("codes") List<String> codes);
 
+  int countRequiredQuotaLimits(@Param("quotaPlanRevisionId") String quotaPlanRevisionId);
+
   void insertAudit(
     @Param("id") String id,
     @Param("operatorUserId") String operatorUserId,

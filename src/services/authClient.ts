@@ -78,6 +78,7 @@ function capabilities(payload: components['schemas']['CapabilitiesPayload'] | un
       ? {
           planCode: quota.planCode,
           planName: quota.planName,
+          quotaPlanRevisionId: quota.quotaPlanRevisionId,
           dailyTurnLimit: quota.dailyTurnLimit ?? 0,
           dailyTokenLimit: quota.dailyTokenLimit ?? 0,
           maxCharacterCount: quota.maxCharacterCount ?? 0,
@@ -86,6 +87,18 @@ function capabilities(payload: components['schemas']['CapabilitiesPayload'] | un
           canUsePremiumModels: quota.canUsePremiumModels ?? false,
           effectiveFrom: quota.effectiveFrom,
           effectiveTo: quota.effectiveTo,
+          meters: (quota.meters ?? []).map(meter => ({
+            metric: meter.metric ?? '',
+            windowUnit: meter.windowUnit ?? '',
+            windowSize: meter.windowSize ?? 1,
+            limit: meter.limit ?? 0,
+            consumed: meter.consumed ?? 0,
+            reserved: meter.reserved ?? 0,
+            adjustment: meter.adjustment ?? 0,
+            remaining: meter.remaining ?? 0,
+            windowStart: meter.windowStart,
+            resetAt: meter.resetAt,
+          })),
         }
       : null,
     menus,

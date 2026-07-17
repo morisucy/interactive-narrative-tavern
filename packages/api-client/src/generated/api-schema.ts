@@ -43,13 +43,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["account"];
+        get: operations["account_1"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch: operations["updateAccount"];
+        trace?: never;
+    };
+    "/api/v1/account/me/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/account/me/usage": {
@@ -78,6 +94,38 @@ export interface paths {
         get: operations["accounts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{accountId}/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["account"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{accountId}/quota-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["adjust"];
         delete?: never;
         options?: never;
         head?: never;
@@ -600,6 +648,17 @@ export interface components {
             revisionNo?: number;
             schemaVersion?: string;
         };
+        AdjustmentRequest: {
+            /** Format: int64 */
+            amount?: number;
+            /** Format: date-time */
+            effectiveFrom: string;
+            /** Format: date-time */
+            effectiveTo?: string;
+            metric: string;
+            reason: string;
+            relatedAttemptId?: string;
+        };
         AdminAccountPayload: {
             accountId?: string;
             /** Format: date-time */
@@ -833,6 +892,22 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseQuotaAdjustmentRecord: {
+            code?: string;
+            data?: components["schemas"]["QuotaAdjustmentRecord"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseQuotaSummary: {
+            code?: string;
+            data?: components["schemas"]["QuotaSummary"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseRegistrationResponse: {
             code?: string;
             data?: components["schemas"]["RegistrationResponse"];
@@ -1039,6 +1114,64 @@ export interface components {
             locale?: string;
             timezone?: string;
         };
+        QuotaAdjustmentRecord: {
+            accountId?: string;
+            actorAccountId?: string;
+            adjustmentId?: string;
+            /** Format: int64 */
+            amount?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            effectiveFrom?: string;
+            /** Format: date-time */
+            effectiveTo?: string;
+            metric?: string;
+            reason?: string;
+            relatedAttemptId?: string;
+        };
+        QuotaMeter: {
+            /** Format: int64 */
+            adjustment?: number;
+            /** Format: int64 */
+            consumed?: number;
+            /** Format: int64 */
+            limit?: number;
+            /** @enum {string} */
+            metric?: "GENERATION_COUNT" | "TOKEN_COUNT" | "CONCURRENT_ATTEMPTS";
+            /** Format: int64 */
+            remaining?: number;
+            /** Format: int64 */
+            reserved?: number;
+            /** Format: date-time */
+            resetAt?: string;
+            /** Format: int32 */
+            windowSize?: number;
+            /** Format: date-time */
+            windowStart?: string;
+            /** @enum {string} */
+            windowUnit?: "DAY" | "WEEK" | "CONCURRENT";
+        };
+        QuotaMeterPayload: {
+            /** Format: int64 */
+            adjustment?: number;
+            /** Format: int64 */
+            consumed?: number;
+            /** Format: int64 */
+            limit?: number;
+            metric?: string;
+            /** Format: int64 */
+            remaining?: number;
+            /** Format: int64 */
+            reserved?: number;
+            /** Format: date-time */
+            resetAt?: string;
+            /** Format: int32 */
+            windowSize?: number;
+            /** Format: date-time */
+            windowStart?: string;
+            windowUnit?: string;
+        };
         QuotaPayload: {
             canUploadCustomWorld?: boolean;
             canUsePremiumModels?: boolean;
@@ -1054,8 +1187,20 @@ export interface components {
             maxActiveSessionCount?: number;
             /** Format: int32 */
             maxCharacterCount?: number;
+            meters?: components["schemas"]["QuotaMeterPayload"][];
             planCode?: string;
             planName?: string;
+            quotaPlanRevisionId?: string;
+        };
+        QuotaSummary: {
+            /** Format: date-time */
+            effectiveFrom?: string;
+            /** Format: date-time */
+            effectiveTo?: string;
+            meters?: components["schemas"]["QuotaMeter"][];
+            planCode?: string;
+            planName?: string;
+            quotaPlanRevisionId?: string;
         };
         RegisterRequest: {
             email: string;
@@ -1197,7 +1342,7 @@ export interface operations {
             };
         };
     };
-    account: {
+    account_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1241,6 +1386,26 @@ export interface operations {
             };
         };
     };
+    mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaSummary"];
+                };
+            };
+        };
+    };
     usage: {
         parameters: {
             query?: never;
@@ -1280,6 +1445,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResponseAdminAccountPayload"];
+                };
+            };
+        };
+    };
+    account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaSummary"];
+                };
+            };
+        };
+    };
+    adjust: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaAdjustmentRecord"];
                 };
             };
         };

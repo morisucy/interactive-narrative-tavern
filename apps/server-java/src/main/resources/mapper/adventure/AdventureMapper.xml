@@ -72,6 +72,7 @@
       world_revision."manifestJson"::text AS "worldManifestJson",
       model_profile."id" AS "modelProfileId",
       model_revision."id" AS "modelProfileRevisionId",
+      model_revision."maxTokensPerAttempt",
       model_profile."code" AS "modelProfileCode",
       model_profile."name" AS "modelProfileName",
       policy_release."id" AS "generationPolicyReleaseId",
@@ -87,8 +88,9 @@
     JOIN "QuotaPlanAssignment" assignment ON assignment."userId" = #{accountId}
       AND assignment."effectiveFrom" &lt;= #{now}
       AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{now})
-    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."quotaPlanId" = assignment."quotaPlanId"
-      AND quota_revision."lifecycle" = 'ACTIVE'
+    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."id" = assignment."quotaPlanRevisionId"
+      AND quota_revision."quotaPlanId" = assignment."quotaPlanId"
+      AND quota_revision."lifecycle" IN ('ACTIVE', 'RETIRED')
       AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(#{modelProfileCode})
     WHERE world_revision."id" = #{worldRevisionId} AND world_revision."lifecycle" = 'ACTIVE'
     ORDER BY assignment."effectiveFrom" DESC, model_revision."activatedAt" DESC, policy_release."activatedAt" DESC
@@ -149,8 +151,9 @@
     JOIN "QuotaPlanAssignment" assignment ON assignment."userId" = #{accountId}
       AND assignment."effectiveFrom" &lt;= #{now}
       AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{now})
-    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."quotaPlanId" = assignment."quotaPlanId"
-      AND quota_revision."lifecycle" = 'ACTIVE'
+    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."id" = assignment."quotaPlanRevisionId"
+      AND quota_revision."quotaPlanId" = assignment."quotaPlanId"
+      AND quota_revision."lifecycle" IN ('ACTIVE', 'RETIRED')
       AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(model_profile."code")
     WHERE world_revision."lifecycle" = 'ACTIVE'
     ORDER BY world."name", world_revision."id", model_profile."name", model_profile."code"
@@ -168,6 +171,7 @@
       world_revision."id" AS "worldRevisionId",
       world_revision."manifestJson"::text AS "worldManifestJson",
       model_revision."id" AS "modelProfileRevisionId",
+      model_revision."maxTokensPerAttempt",
       policy_release."id" AS "generationPolicyReleaseId",
       quota_revision."id" AS "quotaPlanRevisionId"
     FROM "GameSession" adventure
@@ -180,8 +184,9 @@
     JOIN "QuotaPlanAssignment" assignment ON assignment."userId" = #{accountId}
       AND assignment."effectiveFrom" &lt;= #{now}
       AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{now})
-    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."quotaPlanId" = assignment."quotaPlanId"
-      AND quota_revision."lifecycle" = 'ACTIVE'
+    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."id" = assignment."quotaPlanRevisionId"
+      AND quota_revision."quotaPlanId" = assignment."quotaPlanId"
+      AND quota_revision."lifecycle" IN ('ACTIVE', 'RETIRED')
     JOIN "ModelProfile" model_profile ON model_profile."id" = adventure."preferredModelProfileId"
       AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(model_profile."code")
     WHERE adventure."id" = #{adventureId} AND adventure."userId" = #{accountId}
@@ -198,6 +203,7 @@
     attempt."cancellationRequestedAt", attempt."cancelledAt",
     attempt."promptSnapshot", attempt."requestTraceId", attempt."providerRequestCount",
     reservation."id" AS "reservationId", reservation."status" AS "reservationStatus",
+    reservation."reservedTokens",
     attempt."createdAt", attempt."completedAt"
   </sql>
 
@@ -337,16 +343,6 @@
     SET "lastErrorCode" = #{errorCode}, "updatedAt" = #{now}
     WHERE "attemptId" = #{attemptId} AND "status" = 'RUNNING' AND "leaseOwner" = #{leaseOwner}
   </update>
-
-  <insert id="insertQuotaReservation">
-    INSERT INTO "QuotaReservation" (
-      "id", "attemptId", "accountId", "adventureId", "quotaPlanRevisionId", "status",
-      "reservedTurns", "reservedTokens", "createdAt", "updatedAt"
-    ) VALUES (
-      #{reservationId}, #{attemptId}, #{accountId}, #{adventureId}, #{quotaPlanRevisionId}, 'RESERVED',
-      1, 0, #{now}, #{now}
-    )
-  </insert>
 
   <insert id="insertTurn">
     INSERT INTO "GameTurn" (

@@ -21,9 +21,7 @@ public interface AuthMapper {
 
   void assignRegisteredAccountRole(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
 
-  void assignRegisteredAccountQuota(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
-
-  void assignRegisteredQuotaPlan(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
+  int assignRegisteredQuotaPlan(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
 
   void assignRegisteredDefaultFeatures(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
 

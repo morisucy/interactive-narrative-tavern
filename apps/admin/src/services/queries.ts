@@ -22,6 +22,9 @@ import {
   transitionConfiguration,
   type ActivateScenarioRequest,
   type ConfigureEphemeralProviderRequest,
+  appendQuotaAdjustment,
+  getAccountQuota,
+  type QuotaAdjustmentRequest,
 } from './api'
 
 export const adminQueryKeys = {
@@ -29,6 +32,7 @@ export const adminQueryKeys = {
   adventures: ['admin', 'adventures'] as const,
   referenceData: ['admin', 'reference-data'] as const,
   testConsole: ['admin', 'test-console'] as const,
+  quota: ['admin', 'quota'] as const,
 }
 
 export function referenceDataDetailQueryOptions(kind: string, id: string) {
@@ -78,6 +82,25 @@ export function useAccountsQuery(page = 1, limit = 20) {
 
 export function useAdventuresQuery(page = 1, limit = 20) {
   return useQuery(adventuresQueryOptions(page, limit))
+}
+
+export function useAccountQuotaQuery(accountId: string) {
+  return useQuery({
+    queryKey: [...adminQueryKeys.quota, accountId],
+    queryFn: () => getAccountQuota(accountId),
+    enabled: Boolean(accountId),
+  })
+}
+
+export function useAppendQuotaAdjustmentMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ accountId, body }: { accountId: string; body: QuotaAdjustmentRequest }) =>
+      appendQuotaAdjustment(accountId, body),
+    onSuccess: (_adjustment, variables) => queryClient.invalidateQueries({
+      queryKey: [...adminQueryKeys.quota, variables.accountId],
+    }),
+  })
 }
 
 export function useReferenceDataQuery() {

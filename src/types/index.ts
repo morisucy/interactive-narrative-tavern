@@ -185,6 +185,7 @@ export interface CapabilityMenu {
 }
 
 export interface CapabilityQuota {
+  quotaPlanRevisionId?: string;
   planCode: string;
   planName: string;
   dailyTurnLimit: number;
@@ -195,6 +196,20 @@ export interface CapabilityQuota {
   canUsePremiumModels: boolean;
   effectiveFrom: string;
   effectiveTo?: string | null;
+  meters: CapabilityQuotaMeter[];
+}
+
+export interface CapabilityQuotaMeter {
+  metric: string;
+  windowUnit: string;
+  windowSize: number;
+  limit: number;
+  consumed: number;
+  reserved: number;
+  adjustment: number;
+  remaining: number;
+  windowStart?: string | null;
+  resetAt?: string | null;
 }
 
 export interface UserCapabilities {

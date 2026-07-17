@@ -3,6 +3,7 @@ package com.intavern.auth.persistence;
 import java.time.Instant;
 
 public record QuotaPlanRecord(
+  String quotaPlanRevisionId,
   String planCode,
   String planName,
   int dailyTurnLimit,

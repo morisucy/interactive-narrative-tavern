@@ -9,6 +9,7 @@ import com.intavern.auth.model.AuthPayloads.MeResponse;
 import com.intavern.auth.model.AuthPayloads.MenuPayload;
 import com.intavern.auth.model.AuthPayloads.ProfilePayload;
 import com.intavern.auth.model.AuthPayloads.QuotaPayload;
+import com.intavern.auth.model.AuthPayloads.QuotaMeterPayload;
 import com.intavern.auth.model.AuthPayloads.SessionPayload;
 import com.intavern.auth.model.AuthPayloads.AccountPayload;
 import com.intavern.auth.model.AuthPayloads.RegistrationResponse;
@@ -31,6 +32,7 @@ import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.security.AccessTokenLoginState;
 import com.intavern.security.PasswordHasher;
 import com.intavern.security.TokenService;
+import com.intavern.quota.QuotaService;
 import com.intavern.testconsole.TestConsoleAvailability;
 import com.intavern.testconsole.TestScenarioCode;
 import com.intavern.testconsole.TestScenarioRegistry;
@@ -61,6 +63,7 @@ public class AuthService {
   private final VerificationDelivery verificationDelivery;
   private final long accessTokenTtlSeconds;
   private final long refreshTokenTtlSeconds;
+  private final QuotaService quotaService;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   @Autowired
@@ -74,7 +77,8 @@ public class AuthService {
     EmailVerificationProperties emailVerificationProperties,
     VerificationDelivery verificationDelivery,
     TestScenarioRegistry testScenarios,
-    TestConsoleAvailability testConsoleAvailability
+    TestConsoleAvailability testConsoleAvailability,
+    QuotaService quotaService
   ) {
     this(
       authMapper,
@@ -87,7 +91,8 @@ public class AuthService {
       () -> testScenarios.isActive(TestScenarioCode.EMAIL_VERIFICATION_BYPASS, "global"),
       emailVerificationProperties.tokenTtlSeconds(),
       verificationDelivery,
-      testConsoleAvailability.available()
+      testConsoleAvailability.available(),
+      quotaService
     );
   }
 
@@ -114,7 +119,8 @@ public class AuthService {
       () -> emailVerificationBypass,
       emailVerificationTokenTtlSeconds,
       verificationDelivery,
-      true
+      true,
+      null
     );
   }
 
@@ -129,7 +135,8 @@ public class AuthService {
     BooleanSupplier emailVerificationBypass,
     long emailVerificationTokenTtlSeconds,
     VerificationDelivery verificationDelivery,
-    boolean testConsoleAvailable
+    boolean testConsoleAvailable,
+    QuotaService quotaService
   ) {
     this.authMapper = authMapper;
     this.passwordHasher = passwordHasher;
@@ -142,6 +149,7 @@ public class AuthService {
     this.verificationDelivery = verificationDelivery;
     this.accessTokenTtlSeconds = accessTokenTtlSeconds;
     this.refreshTokenTtlSeconds = refreshTokenTtlSeconds;
+    this.quotaService = quotaService;
   }
 
   public long refreshTokenTtlSeconds() {
@@ -404,9 +412,11 @@ public class AuthService {
 
   private void assignBaselineAccess(String accountId, Instant assignedAt) {
     authMapper.assignRegisteredAccountRole(accountId, assignedAt);
-    authMapper.assignRegisteredAccountQuota(accountId, assignedAt);
-    authMapper.assignRegisteredQuotaPlan(accountId, assignedAt);
+    int assignedQuotaPlans = authMapper.assignRegisteredQuotaPlan(accountId, assignedAt);
     authMapper.assignRegisteredDefaultFeatures(accountId, assignedAt);
+    if (assignedQuotaPlans != 1) {
+      throw new BusinessException(ErrorCode.SYSTEM_INTERNAL_ERROR);
+    }
   }
 
   private CapabilitiesPayload capabilities(AuthAccountRecord account) {
@@ -428,7 +438,8 @@ public class AuthService {
       .sorted()
       .toList();
     QuotaPayload quota = active
-      ? authMapper.findCurrentQuotaByAccountId(accountId, clock.instant()).map(this::quotaPayload).orElse(null)
+      ? authMapper.findCurrentQuotaByAccountId(accountId, clock.instant())
+        .map(value -> quotaPayload(accountId, value)).orElse(null)
       : null;
     List<MenuPayload> menus = active ? menus(accountId) : List.of();
     return new CapabilitiesPayload(roles, permissions, featureFlags, enabledFeatures, quota, menus);
@@ -443,8 +454,9 @@ public class AuthService {
       .toList();
   }
 
-  private QuotaPayload quotaPayload(QuotaPlanRecord quota) {
+  private QuotaPayload quotaPayload(String accountId, QuotaPlanRecord quota) {
     return new QuotaPayload(
+      quota.quotaPlanRevisionId(),
       quota.planCode(),
       quota.planName(),
       quota.dailyTurnLimit(),
@@ -454,7 +466,21 @@ public class AuthService {
       quota.canUploadCustomWorld(),
       quota.canUsePremiumModels(),
       quota.effectiveFrom(),
-      quota.effectiveTo()
+      quota.effectiveTo(),
+      quotaService == null ? List.of() : quotaService.meters(
+        accountId, quota.quotaPlanRevisionId(), clock.instant()
+      ).stream().map(meter -> new QuotaMeterPayload(
+        meter.metric().name(),
+        meter.windowUnit().name(),
+        meter.windowSize(),
+        meter.limit(),
+        meter.consumed(),
+        meter.reserved(),
+        meter.adjustment(),
+        meter.remaining(),
+        meter.windowStart(),
+        meter.resetAt()
+      )).toList()
     );
   }
 

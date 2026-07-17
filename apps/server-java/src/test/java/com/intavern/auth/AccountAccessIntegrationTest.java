@@ -187,6 +187,7 @@ class AccountAccessIntegrationTest {
 
   @Test
   void emailVerificationActivatesAccountExactlyOnce() throws Exception {
+    publishFreeQuotaRevision();
     String email = "verified@example.com";
     send(HttpRequest.newBuilder(uri("/api/v1/auth/register"))
       .header("Content-Type", "application/json")
@@ -401,6 +402,43 @@ class AccountAccessIntegrationTest {
     return send(HttpRequest.newBuilder(uri(path))
       .header("Authorization", "Bearer " + accessToken)
       .GET()
+      .build());
+  }
+
+  private void publishFreeQuotaRevision() throws Exception {
+    String adminToken = login("admin@example.com", "Admin123456!");
+    JsonNode revisions = OBJECT_MAPPER.readTree(authorizedGet(
+      "/api/v1/admin/reference-data/revisions",
+      adminToken
+    ).body()).path("data");
+    JsonNode quota = null;
+    for (JsonNode revision : revisions) {
+      if ("quota-free-r1".equals(revision.path("id").asText())) {
+        quota = revision;
+        break;
+      }
+    }
+    assertThat(quota).isNotNull();
+    String lifecycle = quota.path("lifecycle").asText();
+    if ("DRAFT".equals(lifecycle)) {
+      assertThat(authorizedPost(
+        "/api/v1/admin/reference-data/revisions/quota-plan-revision/quota-free-r1/validate",
+        adminToken
+      ).statusCode()).isEqualTo(200);
+      lifecycle = "VALIDATED";
+    }
+    if (!"ACTIVE".equals(lifecycle)) {
+      assertThat(authorizedPost(
+        "/api/v1/admin/reference-data/revisions/quota-plan-revision/quota-free-r1/activate",
+        adminToken
+      ).statusCode()).isEqualTo(200);
+    }
+  }
+
+  private HttpResponse<String> authorizedPost(String path, String accessToken) throws Exception {
+    return send(HttpRequest.newBuilder(uri(path))
+      .header("Authorization", "Bearer " + accessToken)
+      .POST(HttpRequest.BodyPublishers.noBody())
       .build());
   }
 

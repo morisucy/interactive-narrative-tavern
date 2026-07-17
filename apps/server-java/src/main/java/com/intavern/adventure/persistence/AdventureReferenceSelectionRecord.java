@@ -7,6 +7,7 @@ public record AdventureReferenceSelectionRecord(
   String worldManifestJson,
   String modelProfileId,
   String modelProfileRevisionId,
+  int maxTokensPerAttempt,
   String modelProfileCode,
   String modelProfileName,
   String generationPolicyReleaseId,

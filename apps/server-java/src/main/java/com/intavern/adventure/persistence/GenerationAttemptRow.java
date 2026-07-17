@@ -27,6 +27,7 @@ public record GenerationAttemptRow(
   int providerRequestCount,
   String reservationId,
   String reservationStatus,
+  int reservedTokens,
   Instant createdAt,
   Instant completedAt
 ) {

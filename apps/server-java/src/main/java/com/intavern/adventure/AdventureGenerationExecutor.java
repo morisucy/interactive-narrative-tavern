@@ -226,6 +226,23 @@ public class AdventureGenerationExecutor {
     NarrativeModelClient.GenerationResponse response,
     String leaseOwner
   ) {
+    if ((long) response.promptTokens() + response.completionTokens() > work.reservedTokens()) {
+      generations.recordProviderFailure(
+        work.accountId(), work.attemptId(), providerRequest.requestNo(),
+        ProviderRequestStatus.FAILED, "MODEL_TOKEN_LIMIT_EXCEEDED", leaseOwner
+      );
+      GenerationAttemptRow refreshed = generations.generationWork(work.attemptId());
+      if (refreshed.providerRequestCount() >= 2) {
+        return fail(
+          refreshed,
+          GenerationAttemptStatus.FAILED,
+          "MODEL_TOKEN_LIMIT_EXCEEDED",
+          "Narrative model exceeded the reserved token ceiling",
+          leaseOwner
+        );
+      }
+      return null;
+    }
     try {
       NarrativeProposalParser.NarrativeProposal proposal = proposalParser.parse(response.rawOutput());
       return "OPENING".equals(work.kind())

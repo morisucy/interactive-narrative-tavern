@@ -138,6 +138,17 @@
     </foreach>
   </select>
 
+  <select id="countRequiredQuotaLimits" resultType="_int">
+    SELECT COUNT(DISTINCT "metric")
+    FROM "QuotaPlanLimit"
+    WHERE "quotaPlanRevisionId" = #{quotaPlanRevisionId}
+      AND (
+        ("metric" = 'GENERATION_COUNT' AND "windowUnit" IN ('DAY', 'WEEK'))
+        OR ("metric" = 'TOKEN_COUNT' AND "windowUnit" IN ('DAY', 'WEEK'))
+        OR ("metric" = 'CONCURRENT_ATTEMPTS' AND "windowUnit" = 'CONCURRENT')
+      )
+  </select>
+
   <update id="updateLifecycle">
     <choose>
       <when test="kind == 'WORLD_REVISION'">

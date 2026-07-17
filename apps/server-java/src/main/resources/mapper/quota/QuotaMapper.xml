@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.quota.persistence.QuotaMapper">
+
+  <select id="lockAccount" resultType="java.lang.String">
+    SELECT "id" FROM "User" WHERE "id" = #{accountId} FOR UPDATE
+  </select>
+
+  <select id="listLimits" resultType="com.intavern.quota.persistence.QuotaLimitRecord">
+    SELECT "metric", "windowUnit", "windowSize", "limitAmount"
+    FROM "QuotaPlanLimit"
+    WHERE "quotaPlanRevisionId" = #{quotaPlanRevisionId}
+    ORDER BY "metric", "windowUnit", "windowSize"
+  </select>
+
+  <select id="findEffectivePlan" resultType="com.intavern.quota.persistence.EffectiveQuotaPlanRecord">
+    SELECT assignment."quotaPlanRevisionId", root."code" AS "planCode", root."name" AS "planName",
+      assignment."effectiveFrom", assignment."effectiveTo"
+    FROM "QuotaPlanAssignment" assignment
+    JOIN "QuotaPlanRevision" revision ON revision."id" = assignment."quotaPlanRevisionId"
+      AND revision."quotaPlanId" = assignment."quotaPlanId"
+      AND revision."lifecycle" IN ('ACTIVE', 'RETIRED')
+    JOIN "QuotaPlan" root ON root."id" = revision."quotaPlanId"
+    WHERE assignment."userId" = #{accountId} AND assignment."effectiveFrom" &lt;= #{now}
+      AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{now})
+    ORDER BY assignment."effectiveFrom" DESC, assignment."id"
+    LIMIT 1
+  </select>
+
+  <select id="consumption" resultType="com.intavern.quota.persistence.QuotaConsumptionRecord">
+    SELECT
+      COALESCE((
+        SELECT SUM(CASE
+          WHEN #{metric} = 'GENERATION_COUNT' THEN usage."turnUnits"
+          WHEN #{metric} = 'TOKEN_COUNT' THEN usage."promptTokens" + usage."completionTokens"
+          ELSE 0
+        END)
+        FROM "QuotaUsage" usage
+        WHERE usage."accountId" = #{accountId}
+        <if test="windowStart != null">
+          AND usage."occurredAt" &gt;= #{windowStart}
+        </if>
+        <if test="windowEnd != null">
+          AND usage."occurredAt" &lt; #{windowEnd}
+        </if>
+      ), 0) AS "consumed",
+      COALESCE((
+        SELECT SUM(CASE
+          WHEN #{metric} = 'GENERATION_COUNT' THEN reservation."reservedTurns"
+          WHEN #{metric} = 'TOKEN_COUNT' THEN reservation."reservedTokens"
+          WHEN #{metric} = 'CONCURRENT_ATTEMPTS' THEN 1
+          ELSE 0
+        END)
+        FROM "QuotaReservation" reservation
+        WHERE reservation."accountId" = #{accountId} AND reservation."status" = 'RESERVED'
+      ), 0) AS "reserved",
+      COALESCE((
+        SELECT SUM(adjustment."amount")
+        FROM "QuotaAdjustment" adjustment
+        WHERE adjustment."accountId" = #{accountId} AND adjustment."metric" = #{metric}
+          AND adjustment."effectiveFrom" &lt;= #{now}
+          AND (adjustment."effectiveTo" IS NULL OR adjustment."effectiveTo" &gt; #{now})
+      ), 0) AS "adjustment"
+  </select>
+
+  <insert id="insertReservation">
+    INSERT INTO "QuotaReservation" (
+      "id", "attemptId", "accountId", "adventureId", "quotaPlanRevisionId", "status",
+      "reservedTurns", "reservedTokens", "createdAt", "expiresAt", "updatedAt"
+    ) VALUES (
+      #{reservationId}, #{attemptId}, #{accountId}, #{adventureId}, #{quotaPlanRevisionId}, 'RESERVED',
+      #{reservedTurns}, #{reservedTokens}, #{now}, #{expiresAt}, #{now}
+    )
+  </insert>
+
+  <insert id="insertAdjustment">
+    INSERT INTO "QuotaAdjustment" (
+      "id", "accountId", "metric", "amount", "reason", "relatedAttemptId",
+      "effectiveFrom", "effectiveTo", "actorAccountId", "createdAt"
+    ) VALUES (
+      #{adjustment.adjustmentId}, #{adjustment.accountId}, #{adjustment.metric},
+      #{adjustment.amount}, #{adjustment.reason}, #{adjustment.relatedAttemptId},
+      #{adjustment.effectiveFrom}, #{adjustment.effectiveTo},
+      #{adjustment.actorAccountId}, #{adjustment.createdAt}
+    )
+  </insert>
+
+  <insert id="insertAdjustmentAudit">
+    INSERT INTO "AuditLog" (
+      "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
+    ) VALUES (
+      #{auditId}, #{adjustment.actorAccountId}, 'QUOTA_ADJUSTMENT_APPENDED',
+      'QUOTA_ADJUSTMENT', #{adjustment.adjustmentId},
+      #{requestId}, jsonb_build_object(
+        'accountId', #{adjustment.accountId},
+        'metric', #{adjustment.metric},
+        'amount', #{adjustment.amount},
+        'reason', #{adjustment.reason},
+        'relatedAttemptId', CAST(#{adjustment.relatedAttemptId} AS text),
+        'effectiveFrom', CAST(#{adjustment.effectiveFrom} AS timestamp),
+        'effectiveTo', CAST(#{adjustment.effectiveTo} AS timestamp)
+      ), #{adjustment.createdAt}
+    )
+  </insert>
+
+  <select id="findAdjustment" resultType="com.intavern.quota.persistence.QuotaAdjustmentRecord">
+    SELECT "id" AS "adjustmentId", "accountId", "metric", "amount", "reason",
+      "relatedAttemptId", "effectiveFrom", "effectiveTo", "actorAccountId", "createdAt"
+    FROM "QuotaAdjustment" WHERE "id" = #{adjustmentId}
+  </select>
+
+  <select id="findExpiredReservationForUpdate" resultType="com.intavern.quota.persistence.ExpiredReservationRecord">
+    SELECT attempt."id" AS "attemptId", attempt."accountId", attempt."status" AS "attemptStatus"
+    FROM "QuotaReservation" reservation
+    JOIN "GenerationAttempt" attempt ON attempt."id" = reservation."attemptId"
+    JOIN "GenerationJob" job ON job."attemptId" = attempt."id"
+    WHERE reservation."status" = 'RESERVED' AND reservation."expiresAt" &lt;= #{now}
+      AND (
+        attempt."status" &lt;&gt; 'STARTED'
+        OR job."status" = 'READY'
+        OR (job."status" = 'RUNNING' AND job."leaseExpiresAt" &lt;= #{now})
+      )
+    ORDER BY reservation."expiresAt", reservation."id"
+    LIMIT 1
+    FOR UPDATE OF reservation, attempt, job SKIP LOCKED
+  </select>
+
+  <update id="failExpiredAttempt">
+    UPDATE "GenerationAttempt"
+    SET "status" = 'FAILED', "failureCode" = 'RESERVATION_EXPIRED',
+      "failureMessage" = 'Quota Reservation expired before generation completed',
+      "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "id" = #{attemptId} AND "status" = 'STARTED'
+  </update>
+
+  <update id="releaseExpiredReservation">
+    UPDATE "QuotaReservation"
+    SET "status" = 'RELEASED', "releasedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "status" = 'RESERVED'
+  </update>
+
+  <update id="completeExpiredGenerationJob">
+    UPDATE "GenerationJob"
+    SET "status" = 'COMPLETED', "leaseOwner" = NULL, "leaseExpiresAt" = NULL,
+      "lastErrorCode" = 'RESERVATION_EXPIRED', "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "status" IN ('READY', 'RUNNING')
+  </update>
+</mapper>

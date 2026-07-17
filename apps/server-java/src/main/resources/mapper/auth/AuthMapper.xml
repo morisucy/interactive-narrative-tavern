@@ -41,6 +41,7 @@
 
   <resultMap id="QuotaPlanRecordMap" type="com.intavern.auth.persistence.QuotaPlanRecord">
     <constructor>
+      <arg column="quotaPlanRevisionId" javaType="java.lang.String"/>
       <arg column="planCode" javaType="java.lang.String"/>
       <arg column="planName" javaType="java.lang.String"/>
       <arg column="dailyTurnLimit" javaType="_int"/>
@@ -122,33 +123,20 @@
     ON CONFLICT ("userId", "roleId") DO NOTHING
   </insert>
 
-  <insert id="assignRegisteredAccountQuota">
-    INSERT INTO "UserQuota" (
-      "id", "userId", "planCode", "dailyTurnLimit", "dailyTokenLimit",
-      "maxCharacterCount", "maxActiveSessionCount", "canUploadCustomWorld",
-      "canUsePremiumModels", "effectiveFrom", "createdAt", "updatedAt"
-    )
-    SELECT
-      #{accountId} || '-quota',
-      #{accountId},
-      q."code",
-      q."dailyTurnLimit",
-      q."dailyTokenLimit",
-      q."maxCharacterCount",
-      q."maxActiveSessionCount",
-      q."canUploadCustomWorld",
-      q."canUsePremiumModels",
-      #{assignedAt},
-      #{assignedAt},
-      #{assignedAt}
-    FROM "QuotaPlan" q
-    WHERE q."code" = 'FREE'
-  </insert>
-
   <insert id="assignRegisteredQuotaPlan">
-    INSERT INTO "QuotaPlanAssignment" ("id", "userId", "quotaPlanId", "assignmentSource", "effectiveFrom", "createdAt", "updatedAt")
-    SELECT #{accountId} || '-quota-plan', #{accountId}, q."id", 'SYSTEM', #{assignedAt}, #{assignedAt}, #{assignedAt}
+    INSERT INTO "QuotaPlanAssignment" (
+      "id", "userId", "quotaPlanId", "quotaPlanRevisionId", "assignmentSource",
+      "effectiveFrom", "createdAt", "updatedAt"
+    )
+    SELECT #{accountId} || '-quota-plan', #{accountId}, q."id", revision."id", 'SYSTEM',
+      #{assignedAt}, #{assignedAt}, #{assignedAt}
     FROM "QuotaPlan" q
+    JOIN LATERAL (
+      SELECT candidate."id" FROM "QuotaPlanRevision" candidate
+      WHERE candidate."quotaPlanId" = q."id" AND candidate."lifecycle" = 'ACTIVE'
+      ORDER BY candidate."revisionNo" DESC
+      LIMIT 1
+    ) revision ON true
     WHERE q."code" = 'FREE'
   </insert>
 
@@ -306,18 +294,22 @@
 
   <select id="findCurrentQuotaByAccountId" resultMap="QuotaPlanRecordMap">
     SELECT
+      revision."id" AS "quotaPlanRevisionId",
       q."code" AS "planCode",
       q."name" AS "planName",
-      q."dailyTurnLimit",
-      q."dailyTokenLimit",
-      q."maxCharacterCount",
-      q."maxActiveSessionCount",
-      q."canUploadCustomWorld",
-      q."canUsePremiumModels",
+      revision."dailyTurnLimit",
+      revision."dailyTokenLimit",
+      revision."maxCharacterCount",
+      revision."maxActiveAdventureCount" AS "maxActiveSessionCount",
+      revision."canUploadCustomWorld",
+      (jsonb_array_length(revision."eligibleModelProfileCodesJson") &gt; 1) AS "canUsePremiumModels",
       qpa."effectiveFrom",
       qpa."effectiveTo"
     FROM "QuotaPlanAssignment" qpa
     JOIN "QuotaPlan" q ON q."id" = qpa."quotaPlanId"
+    JOIN "QuotaPlanRevision" revision ON revision."id" = qpa."quotaPlanRevisionId"
+      AND revision."quotaPlanId" = qpa."quotaPlanId"
+      AND revision."lifecycle" IN ('ACTIVE', 'RETIRED')
     WHERE qpa."userId" = #{accountId}
       AND qpa."effectiveFrom" &lt;= #{evaluatedAt}
       AND (qpa."effectiveTo" IS NULL OR qpa."effectiveTo" &gt; #{evaluatedAt})

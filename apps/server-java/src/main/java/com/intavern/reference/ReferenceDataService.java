@@ -239,7 +239,7 @@ public class ReferenceDataService {
         case WORLD_REVISION -> validateWorld(record, details);
         case MODEL_PROFILE_REVISION -> validateModelProfile(details);
         case GENERATION_POLICY_RELEASE -> validateGenerationPolicy(details);
-        case QUOTA_PLAN_REVISION -> validateQuotaPlan(details);
+        case QUOTA_PLAN_REVISION -> validateQuotaPlan(id, details);
       }
     } catch (IllegalStateException exception) {
       throw new BusinessException(ErrorCode.VALIDATION_FAILED);
@@ -280,7 +280,7 @@ public class ReferenceDataService {
     }
   }
 
-  private void validateQuotaPlan(JsonNode details) {
+  private void validateQuotaPlan(String revisionId, JsonNode details) {
     for (String field : List.of(
       "dailyTurnLimit",
       "dailyTokenLimit",
@@ -295,6 +295,9 @@ public class ReferenceDataService {
     profiles.forEach(this::requireConfigurationCode);
     if (profiles.isEmpty() || mapper.countModelProfilesByCodes(profiles) != profiles.size()) {
       throw new IllegalStateException("Quota Plan contains an unknown Model Profile");
+    }
+    if (mapper.countRequiredQuotaLimits(revisionId) != 3) {
+      throw new IllegalStateException("Quota Plan must define generation, token, and concurrent limits");
     }
   }
 

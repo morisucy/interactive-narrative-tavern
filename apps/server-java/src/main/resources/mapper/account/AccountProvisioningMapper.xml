@@ -56,11 +56,19 @@
 
   <insert id="assignQuotaPlan">
     INSERT INTO "QuotaPlanAssignment" (
-      "id", "userId", "quotaPlanId", "assignmentSource", "effectiveFrom", "createdAt", "updatedAt"
+      "id", "userId", "quotaPlanId", "quotaPlanRevisionId", "assignmentSource",
+      "effectiveFrom", "createdAt", "updatedAt"
     )
-    SELECT #{accountId} || '-quota-' || LOWER(q."code"), #{accountId}, q."id", 'SYSTEM',
-      #{assignedAt}, #{assignedAt}, #{assignedAt}
+    SELECT #{accountId} || '-quota-' || LOWER(q."code"), #{accountId}, q."id", revision."id",
+      'SYSTEM', #{assignedAt}, #{assignedAt}, #{assignedAt}
     FROM "QuotaPlan" q
+    JOIN LATERAL (
+      SELECT candidate."id" FROM "QuotaPlanRevision" candidate
+      WHERE candidate."quotaPlanId" = q."id"
+      ORDER BY CASE candidate."lifecycle" WHEN 'ACTIVE' THEN 0 ELSE 1 END,
+        candidate."revisionNo" DESC
+      LIMIT 1
+    ) revision ON true
     WHERE q."code" = #{quotaPlanCode}
     ON CONFLICT ("id") DO NOTHING
   </insert>

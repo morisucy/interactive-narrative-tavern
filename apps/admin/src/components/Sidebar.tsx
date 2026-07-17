@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 const items = [
   { to: '/accounts', label: '账号管理', menuCode: 'accounts' },
   { to: '/adventures', label: '冒险观察', menuCode: 'adventures' },
+  { to: '/quota', label: '配额与用量', menuCode: 'quota' },
   { to: '/reference-data', label: '版本化配置', menuCode: 'reference-data' },
   { to: '/test-console', label: '测试控制台', menuCode: 'test-console' },
 ]

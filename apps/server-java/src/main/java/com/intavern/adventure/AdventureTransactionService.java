@@ -27,6 +27,7 @@ import com.intavern.adventure.persistence.CharacterInsert;
 import com.intavern.adventure.persistence.GenerationAttemptRow;
 import com.intavern.adventure.persistence.OpeningReferenceRecord;
 import com.intavern.generation.NarrativeModelClient.GenerationResponse;
+import com.intavern.quota.QuotaService;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.security.AuthenticatedPrincipal;
@@ -53,19 +54,22 @@ public class AdventureTransactionService {
   private final Clock clock;
   private final AdventureRules adventureRules;
   private final GenerationTransactionService generationTransactions;
+  private final QuotaService quotaService;
 
   public AdventureTransactionService(
     AdventureMapper mapper,
     ObjectMapper objectMapper,
     Clock clock,
     AdventureRules adventureRules,
-    GenerationTransactionService generationTransactions
+    GenerationTransactionService generationTransactions,
+    QuotaService quotaService
   ) {
     this.mapper = mapper;
     this.objectMapper = objectMapper;
     this.clock = clock;
     this.adventureRules = adventureRules;
     this.generationTransactions = generationTransactions;
+    this.quotaService = quotaService;
   }
 
   @Transactional
@@ -204,13 +208,9 @@ public class AdventureTransactionService {
       traceId,
       now
     );
-    mapper.insertQuotaReservation(
-      UUID.randomUUID().toString(),
-      attemptId,
-      principal.accountId(),
-      adventureId,
-      reference.quotaPlanRevisionId(),
-      now
+    quotaService.reserve(
+      attemptId, principal.accountId(), adventureId, reference.quotaPlanRevisionId(),
+      reference.maxTokensPerAttempt(), now
     );
     mapper.insertGenerationJob(UUID.randomUUID().toString(), attemptId, now);
     return new OpeningStart(
@@ -303,9 +303,9 @@ public class AdventureTransactionService {
       traceId,
       now
     );
-    mapper.insertQuotaReservation(
-      UUID.randomUUID().toString(), attemptId, principal.accountId(), adventureId,
-      reference.quotaPlanRevisionId(), now
+    quotaService.reserve(
+      attemptId, principal.accountId(), adventureId, reference.quotaPlanRevisionId(),
+      reference.maxTokensPerAttempt(), now
     );
     mapper.insertGenerationJob(UUID.randomUUID().toString(), attemptId, now);
     return new IntentStart(

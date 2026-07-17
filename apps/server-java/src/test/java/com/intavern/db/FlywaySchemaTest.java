@@ -183,7 +183,7 @@ class FlywaySchemaTest {
           WHERE application."code" = 'ADMIN_CONSOLE'
           ORDER BY menu."code"
           """))
-          .contains("reference-data", "test-console");
+          .contains("quota", "reference-data", "test-console");
         assertThat(queryStrings(connection, "SELECT \"code\" FROM \"RoleTemplate\" ORDER BY \"code\""))
           .containsExactly("ADMINISTRATOR", "PLAYER_BASELINE", "SUPPORT");
         assertThat(queryString(connection, """
@@ -218,7 +218,7 @@ class FlywaySchemaTest {
           GROUP BY r."code"
           ORDER BY r."code"
           """))
-          .containsExactly("ADMIN:13", "TESTER:5", "USER:4");
+          .containsExactly("ADMIN:14", "TESTER:5", "USER:4");
         assertThat(queryStrings(connection, """
           SELECT application."code" || ':' || menu."code"
           FROM "RoleTemplateMenuGrant" grant_row

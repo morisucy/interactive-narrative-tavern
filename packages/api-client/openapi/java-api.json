@@ -218,6 +218,33 @@
         },
         "type" : "object"
       },
+      "AdjustmentRequest" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "effectiveFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "metric" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "relatedAttemptId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "effectiveFrom", "metric", "reason" ],
+        "type" : "object"
+      },
       "AdminAccountPayload" : {
         "properties" : {
           "accountId" : {
@@ -843,6 +870,48 @@
         },
         "type" : "object"
       },
+      "ApiResponseQuotaAdjustmentRecord" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/QuotaAdjustmentRecord"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseQuotaSummary" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/QuotaSummary"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseRegistrationResponse" : {
         "properties" : {
           "code" : {
@@ -1423,6 +1492,133 @@
         },
         "type" : "object"
       },
+      "QuotaAdjustmentRecord" : {
+        "properties" : {
+          "accountId" : {
+            "type" : "string"
+          },
+          "actorAccountId" : {
+            "type" : "string"
+          },
+          "adjustmentId" : {
+            "type" : "string"
+          },
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "metric" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "relatedAttemptId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "QuotaMeter" : {
+        "properties" : {
+          "adjustment" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "consumed" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "limit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "metric" : {
+            "enum" : [ "GENERATION_COUNT", "TOKEN_COUNT", "CONCURRENT_ATTEMPTS" ],
+            "type" : "string"
+          },
+          "remaining" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reserved" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "resetAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "windowSize" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "windowStart" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "windowUnit" : {
+            "enum" : [ "DAY", "WEEK", "CONCURRENT" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "QuotaMeterPayload" : {
+        "properties" : {
+          "adjustment" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "consumed" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "limit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "metric" : {
+            "type" : "string"
+          },
+          "remaining" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reserved" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "resetAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "windowSize" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "windowStart" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "windowUnit" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "QuotaPayload" : {
         "properties" : {
           "canUploadCustomWorld" : {
@@ -1455,10 +1651,47 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "meters" : {
+            "items" : {
+              "$ref" : "#/components/schemas/QuotaMeterPayload"
+            },
+            "type" : "array"
+          },
           "planCode" : {
             "type" : "string"
           },
           "planName" : {
+            "type" : "string"
+          },
+          "quotaPlanRevisionId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "QuotaSummary" : {
+        "properties" : {
+          "effectiveFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "meters" : {
+            "items" : {
+              "$ref" : "#/components/schemas/QuotaMeter"
+            },
+            "type" : "array"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "quotaPlanRevisionId" : {
             "type" : "string"
           }
         },
@@ -1779,7 +2012,7 @@
     },
     "/api/v1/account/me" : {
       "get" : {
-        "operationId" : "account",
+        "operationId" : "account_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -1819,6 +2052,24 @@
           }
         },
         "tags" : [ "account-controller" ]
+      }
+    },
+    "/api/v1/account/me/quota" : {
+      "get" : {
+        "operationId" : "mine",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-controller" ]
       }
     },
     "/api/v1/account/me/usage" : {
@@ -1874,6 +2125,68 @@
           }
         },
         "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/accounts/{accountId}/quota" : {
+      "get" : {
+        "operationId" : "account",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-controller" ]
+      }
+    },
+    "/api/v1/admin/accounts/{accountId}/quota-adjustments" : {
+      "post" : {
+        "operationId" : "adjust",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdjustmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaAdjustmentRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-controller" ]
       }
     },
     "/api/v1/admin/accounts/{accountId}/roles/{roleCode}" : {

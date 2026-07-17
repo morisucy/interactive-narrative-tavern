@@ -236,11 +236,8 @@ class AuthControllerTest {
     }
 
     @Override
-    public void assignRegisteredAccountQuota(String accountId, Instant assignedAt) {
-    }
-
-    @Override
-    public void assignRegisteredQuotaPlan(String accountId, Instant assignedAt) {
+    public int assignRegisteredQuotaPlan(String accountId, Instant assignedAt) {
+      return 1;
     }
 
     @Override
@@ -371,9 +368,9 @@ class AuthControllerTest {
     public Optional<QuotaPlanRecord> findCurrentQuotaByAccountId(String accountId, Instant evaluatedAt) {
       lastQuotaEvaluationAt = evaluatedAt;
       if (!"user-tester".equals(accountId)) {
-        return Optional.of(new QuotaPlanRecord("FREE", "基础免费版", 30, 60_000, 3, 5, false, false, Instant.parse("2026-01-01T00:00:00Z"), null));
+        return Optional.of(new QuotaPlanRecord("quota-free-r1", "FREE", "基础免费版", 30, 60_000, 3, 5, false, false, Instant.parse("2026-01-01T00:00:00Z"), null));
       }
-      return Optional.of(new QuotaPlanRecord("TESTER_FULL", "测试全量版", 999, 3_000_000, 99, 99, true, true, Instant.parse("2026-01-01T00:00:00Z"), null));
+      return Optional.of(new QuotaPlanRecord("quota-tester-full-r1", "TESTER_FULL", "测试全量版", 999, 3_000_000, 99, 99, true, true, Instant.parse("2026-01-01T00:00:00Z"), null));
     }
 
     @Override

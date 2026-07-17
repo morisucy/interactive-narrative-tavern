@@ -295,6 +295,7 @@ class ReferenceDataAndTestConsoleIntegrationTest {
   @Test
   void emailBypassIsActivatedThroughAnExpiringTestScenario() throws Exception {
     String adminToken = login("admin@example.com", "Admin123456!");
+    publishRevision(adminToken, "QUOTA_PLAN_REVISION", "quota-free-r1");
     HttpResponse<String> activated = post(
       "/api/v1/admin/test-console/scenarios/email-verification-bypass",
       adminToken,
@@ -307,7 +308,7 @@ class ReferenceDataAndTestConsoleIntegrationTest {
       null,
       "{\"email\":\"scenario-player@example.com\",\"password\":\"Scenario123456!\",\"nickname\":\"scenario\"}"
     );
-    assertThat(registration.statusCode()).isEqualTo(200);
+    assertThat(registration.statusCode()).as(registration.body()).isEqualTo(200);
     JsonNode registrationBody = OBJECT_MAPPER.readTree(registration.body());
     assertThat(registrationBody.at("/data/verificationRequired").asBoolean()).isFalse();
     assertThat(registrationBody.at("/data/account/status").asText()).isEqualTo("ACTIVE");
