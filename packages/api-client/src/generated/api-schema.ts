@@ -1061,9 +1061,17 @@ export interface components {
         };
         TurnPayload: {
             actionType?: string;
+            attributeChanges?: {
+                [key: string]: number;
+            };
             choices?: components["schemas"]["ChoicePayload"][];
             /** Format: date-time */
             createdAt?: string;
+            endingType?: string;
+            eventCode?: string;
+            eventDescription?: string;
+            generationPolicyReleaseId?: string;
+            ruleVersion?: string;
             storyText?: string;
             turnId?: string;
             /** Format: int32 */

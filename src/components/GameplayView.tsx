@@ -1,11 +1,9 @@
 import { useRef, useEffect, useState, type CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
-import { submitAdventureIntent } from '../services/adventureClient';
-import { sendToLLM } from '../services/llmService';
+import { submitAdventureIntent, type PlayerAdventure } from '../services/adventureClient';
 import { getWorldConfig, hexToRgbStr } from '../worldConfigs';
-import type { LLMResponsePayload, GameEvent } from '../types';
-import { EventEngine } from '../services/eventSystem';
+import type { LLMResponsePayload } from '../types';
 
 interface GameplayViewProps {
   onEndGame: () => void;
@@ -30,47 +28,6 @@ function getLoadingMode(option: ChatOption | null) {
   return 'fate';
 }
 
-function buildFallbackOptions(
-    sourceText: string,
-    talents: string[],
-    config: ReturnType<typeof getWorldConfig>
-): ChatOption[] {
-  const firstTalentId = talents[0];
-  const firstTalent = config.talents.find((item) => item.id === firstTalentId);
-
-  const baseOptions: Array<{ text: string; impact?: Record<string, number> }> = [
-    {
-      text: `重新审视“${sourceText.slice(0, 10)}”引发的变化`,
-      impact: {},
-    },
-    {
-      text: '稳住局势，谨慎试探下一步',
-      impact: {},
-    },
-    {
-      text: '寻找能改变局面的新线索',
-      impact: {},
-    },
-  ];
-
-  if (firstTalent?.name) {
-    baseOptions[0] = {
-      text: `[${firstTalent.name}] 借助这份特质强行破局`,
-      impact: {},
-    };
-  }
-
-  return baseOptions.map((opt, idx) => ({
-    id: `fallback-opt-${idx}-${Date.now()}`,
-    text: opt.text,
-    impact: opt.impact,
-  }));
-}
-
-function buildFallbackStory(actionText: string, config: ReturnType<typeof getWorldConfig>) {
-  return `你的选择“${actionText}”已经让局势发生了细微偏转。${config.title}的空气仍在震颤，新的因果尚未完全显形，但前路并没有中断。你必须立刻决定下一步，要么继续逼近真相，要么先稳住自己在这场叙事中的位置。`;
-}
-
 export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: GameplayViewProps) {
   const {
     setup,
@@ -79,12 +36,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     history,
     roundCount,
     isLoading,
-    modelConfig,
-    showModelPanel,
-    updateAttributes,
-    addHistory,
     setLoading,
-    setShowModelPanel,
     resetGame,
     customWorldConfig,
     pendingOptions,
@@ -92,16 +44,11 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     pendingEvent,
     setPendingEvent,
     characterInfo,
-    activeEvent,
-    setActiveEvent,
-    addEventToHistory,
-    setAttributes,
     persistedSessionId,
     applyServerAdventure,
   } = useGameStore();
 
   const config = getWorldConfig(setup.worldType, customWorldConfig);
-  const engineRef = useRef(new EventEngine((config as { events?: GameEvent[] }).events || []));
 
   const toChatOptions = (nextOptions: LLMResponsePayload['next_options']) =>
       nextOptions.map((opt, idx) => ({
@@ -187,32 +134,18 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     }
   };
 
-  const applyTurnResult = (result: LLMResponsePayload, fallbackSourceText: string) => {
-    addHistory({ role: 'assistant', content: result.story_text || buildFallbackStory(fallbackSourceText, config) });
-    updateAttributes(result.score_changes || {}, result.breakthrough_flags || {});
-
-    if (result.random_event?.triggered) {
-      setCurrentEvent(result.random_event.event_desc);
+  const applyServerTurn = (adventure: PlayerAdventure) => {
+    applyServerAdventure(adventure);
+    const latestTurn = adventure.turns.at(-1);
+    setCurrentEvent(latestTurn?.eventDescription ?? '');
+    setOptions(toChatOptions(adventure.snapshot.choices.map((choice) => ({
+      choiceId: choice.choiceId,
+      text: choice.text,
+      impact: {},
+    }))));
+    if (adventure.status === 'COMPLETED') {
+      setTimeout(() => onEndGame(), 0);
     }
-
-    const nextOptions =
-        result.next_options && result.next_options.length > 0
-            ? toChatOptions(result.next_options)
-            : buildFallbackOptions(fallbackSourceText, talents, config);
-
-    setOptions(nextOptions);
-
-    if (result.is_dead_end) {
-      setTimeout(() => onEndGame(), 3000);
-    }
-  };
-
-  const applyFallbackTurn = (sourceText: string) => {
-    addHistory({
-      role: 'assistant',
-      content: buildFallbackStory(sourceText, config),
-    });
-    setOptions(buildFallbackOptions(sourceText, talents, config));
   };
 
   const handleOptionSelect = async (option: ChatOption) => {
@@ -227,12 +160,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
           expectedVersion: roundCount,
           choiceId: option.id,
         });
-        applyServerAdventure(result.adventure);
-        setOptions(toChatOptions(result.adventure.snapshot.choices.map((choice) => ({
-          choiceId: choice.choiceId,
-          text: choice.text,
-          impact: {},
-        }))));
+        applyServerTurn(result.adventure);
         if (result.status !== 'SUCCEEDED') {
           console.error('Server rejected choice intent:', result.failureMessage);
         }
@@ -243,61 +171,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       }
       return;
     }
-
-    const currentSessionId = useGameStore.getState().sessionId;
-    setLoadingMode(getLoadingMode(option));
-    addHistory({ role: 'user', content: option.text });
-    setOptions([]);
-    setCurrentEvent('');
-    setActiveEvent(null);
-    setLoading(true);
-
-    // 独立随机事件引擎评估
-    const eventRound = useGameStore.getState().roundCount;
-    engineRef.current.setCurrentRound(eventRound);
-    const triggeredEvent = engineRef.current.evaluateEvents(eventRound, attributes);
-    let eventInjection: string | undefined;
-    let currentAttrs = attributes;
-    if (triggeredEvent) {
-      setActiveEvent(triggeredEvent);
-      addEventToHistory(triggeredEvent, eventRound);
-      currentAttrs = engineRef.current.applyEvent(triggeredEvent, attributes);
-      setAttributes(currentAttrs);
-      eventInjection = triggeredEvent.effects.promptInjection;
-      setTimeout(() => setActiveEvent(null), 3000);
-    }
-
-    try {
-      const result = await sendToLLM(
-          setup,
-          currentAttrs,
-          talents,
-          history.concat({ role: 'user', content: option.text }),
-          `玩家选择了：${option.text}`,
-          modelConfig,
-          customWorldConfig,
-          eventInjection
-      );
-
-      if (useGameStore.getState().sessionId !== currentSessionId) return;
-
-      if (result) {
-        applyTurnResult(result, option.text);
-      } else {
-        applyFallbackTurn(option.text);
-      }
-      setTimeout(() => {
-        void useGameStore.getState().saveCurrentToHistory();
-      }, 0);
-    } catch (error) {
-      console.error('Action error:', error);
-      applyFallbackTurn(option.text);
-      setTimeout(() => {
-        void useGameStore.getState().saveCurrentToHistory();
-      }, 0);
-    } finally {
-      setLoading(false);
-    }
+    console.error('Player Intent requires a Java-backed Adventure.');
   };
 
   const handleCustomSubmit = async () => {
@@ -314,12 +188,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
           expectedVersion: roundCount,
           freeText: input,
         });
-        applyServerAdventure(result.adventure);
-        setOptions(toChatOptions(result.adventure.snapshot.choices.map((choice) => ({
-          choiceId: choice.choiceId,
-          text: choice.text,
-          impact: {},
-        }))));
+        applyServerTurn(result.adventure);
         if (result.status !== 'SUCCEEDED') {
           console.error('Server rejected free text intent:', result.failureMessage);
         }
@@ -330,61 +199,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       }
       return;
     }
-    const currentSessionId = useGameStore.getState().sessionId;
-    setLoadingMode(getLoadingMode(null));
-    setCustomInput('');
-    addHistory({ role: 'user', content: input });
-    setOptions([]);
-    setCurrentEvent('');
-    setActiveEvent(null);
-    setLoading(true);
-
-    // 独立随机事件引擎评估
-    const eventRound = useGameStore.getState().roundCount;
-    engineRef.current.setCurrentRound(eventRound);
-    const triggeredEvent = engineRef.current.evaluateEvents(eventRound, attributes);
-    let eventInjection: string | undefined;
-    let currentAttrs = attributes;
-    if (triggeredEvent) {
-      setActiveEvent(triggeredEvent);
-      addEventToHistory(triggeredEvent, eventRound);
-      currentAttrs = engineRef.current.applyEvent(triggeredEvent, attributes);
-      setAttributes(currentAttrs);
-      eventInjection = triggeredEvent.effects.promptInjection;
-      setTimeout(() => setActiveEvent(null), 3000);
-    }
-
-    try {
-      const result = await sendToLLM(
-          setup,
-          currentAttrs,
-          talents,
-          history.concat({ role: 'user', content: input }),
-          input,
-          modelConfig,
-          customWorldConfig,
-          eventInjection
-      );
-
-      if (useGameStore.getState().sessionId !== currentSessionId) return;
-
-      if (result) {
-        applyTurnResult(result, input);
-      } else {
-        applyFallbackTurn(input);
-      }
-      setTimeout(() => {
-        void useGameStore.getState().saveCurrentToHistory();
-      }, 0);
-    } catch (error) {
-      console.error('Custom action error:', error);
-      applyFallbackTurn(input);
-      setTimeout(() => {
-        void useGameStore.getState().saveCurrentToHistory();
-      }, 0);
-    } finally {
-      setLoading(false);
-    }
+    console.error('FreeText Intent requires a Java-backed Adventure.');
   };
 
   return (
@@ -402,34 +217,6 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
               style={{ background: `radial-gradient(circle at center, rgba(${hexToRgbStr(config.color)}, 0.16) 0%, transparent 72%)` }}
           />
         </div>
-
-        {/* 独立随机事件卡片 */}
-        <AnimatePresence>
-          {activeEvent && (
-            <motion.div
-                initial={{ opacity: 0, y: -20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -20 }}
-                className={`fixed inset-x-4 top-20 mx-auto max-w-md p-4 rounded-xl border backdrop-blur-md z-50
-                  ${activeEvent.severity === 'catastrophic' ? 'bg-red-900/80 border-red-500' :
-                    activeEvent.severity === 'major' ? 'bg-orange-900/80 border-orange-500' :
-                    activeEvent.severity === 'moderate' ? 'bg-yellow-900/80 border-yellow-500' :
-                    'bg-slate-800/80 border-slate-500'}`}
-            >
-              <div className="font-bold text-lg">{activeEvent.name}</div>
-              <div className="text-sm opacity-80 mt-1">{activeEvent.description}</div>
-              {activeEvent.effects.attrChanges && (
-                <div className="mt-2 text-xs flex gap-3">
-                  {Object.entries(activeEvent.effects.attrChanges).map(([id, delta]) => (
-                    <span key={id} className={delta > 0 ? 'text-green-400' : 'text-red-400'}>
-                      {id}: {delta > 0 ? '+' : ''}{delta}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* 顶部状态仪表盘 - 悬浮玻璃设计 */}
         <div className="z-20 px-3 py-4 sm:px-6 pointer-events-none">
@@ -461,12 +248,6 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                   ROUND <span className="text-white font-bold">{roundCount}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <button
-                      onClick={() => setShowModelPanel(!showModelPanel)}
-                      className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-gray-400 hover:text-white transition-all border border-white/5"
-                  >
-                    ⚙️
-                  </button>
                   <button
                       onClick={() => {
                         if (confirm('确定要放弃本次冒险重开吗？')) {
@@ -740,13 +521,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
           </div>
         </div>
 
-        {/* 模型配置面板 */}
-        <AnimatePresence>
-          {showModelPanel && (
-              <FloatingModelPanel onClose={() => setShowModelPanel(false)} />
-          )}
-        </AnimatePresence>
-
+        {/* 服务端生成状态 */}
         <AnimatePresence>
           {isLoading && (
               <motion.div
@@ -818,126 +593,5 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
           )}
         </AnimatePresence>
       </div>
-  );
-}
-
-function FloatingModelPanel({ onClose }: { onClose: () => void }) {
-  const { modelConfig, setModelConfig, getDefaultModelConfig } = useGameStore();
-  const [position, setPosition] = useState({ x: 20, y: 100 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    setIsDragging(true);
-    setDragOffset({
-      x: e.clientX - position.x,
-      y: e.clientY - position.y,
-    });
-  };
-
-  useEffect(() => {
-    if (!isDragging) return;
-    const handleMouseMove = (e: MouseEvent) => {
-      setPosition({
-        x: Math.max(0, Math.min(window.innerWidth - 280, e.clientX - dragOffset.x)),
-        y: Math.max(0, Math.min(window.innerHeight - 200, e.clientY - dragOffset.y)),
-      });
-    };
-    const handleMouseUp = () => setIsDragging(false);
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, [isDragging, dragOffset]);
-
-  return (
-      <motion.div
-          ref={panelRef}
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.9 }}
-          style={{ left: position.x, top: position.y }}
-          className="fixed z-50 glass-card p-4 w-72 cursor-move bg-black/60 backdrop-blur-xl shadow-2xl rounded-2xl border border-white/10"
-          onMouseDown={handleMouseDown}
-      >
-        <div className="flex items-center justify-between mb-3 border-b border-white/5 pb-2">
-          <span className="text-xs font-black uppercase tracking-widest text-gray-300">System Config</span>
-          <button
-              onClick={onClose}
-              className="w-5 h-5 flex items-center justify-center rounded bg-white/5 hover:bg-white/10 text-gray-500 transition-all"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="space-y-4">
-          <div>
-            <label className="text-[10px] text-gray-500 uppercase tracking-widest block mb-1.5">Provider</label>
-            <select
-                value={modelConfig.provider}
-                onChange={(e) => {
-                  const newProvider = e.target.value as 'ollama' | 'deepseek' | 'lmstudio';
-                  setModelConfig(getDefaultModelConfig(newProvider));
-                }}
-                className="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-white/10 text-xs text-white focus:border-purple-500 outline-none transition-all"
-            >
-              <option value="ollama">Ollama (Local)</option>
-              <option value="lmstudio">LM Studio (Local)</option>
-              <option value="deepseek">DeepSeek</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[10px] text-gray-500 uppercase tracking-widest block mb-1.5">Model Name</label>
-            <input
-                type="text"
-                value={modelConfig.modelName}
-                onChange={(e) => setModelConfig({ modelName: e.target.value })}
-                placeholder="e.g. qwen2.5:7b"
-                className="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-white/10 text-xs text-white focus:border-purple-500 outline-none transition-all"
-            />
-          </div>
-
-          {modelConfig.provider !== 'ollama' && (
-              <div className="space-y-4 pt-2 border-t border-white/5">
-                <div>
-                  <label className="text-[10px] text-gray-500 uppercase tracking-widest block mb-1.5">API Key</label>
-                  <input
-                      type="password"
-                      value={modelConfig.apiKey || ''}
-                      onChange={(e) => setModelConfig({ apiKey: e.target.value })}
-                      placeholder="sk-..."
-                      className="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-white/10 text-xs text-white focus:border-purple-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] text-gray-500 uppercase tracking-widest block mb-1.5">Base URL</label>
-                  <input
-                      type="text"
-                      value={modelConfig.baseUrl || ''}
-                      onChange={(e) => setModelConfig({ baseUrl: e.target.value })}
-                      placeholder="https://api.xxx.com"
-                      className="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-white/10 text-xs text-white focus:border-purple-500 outline-none"
-                  />
-                </div>
-              </div>
-          )}
-
-          {modelConfig.provider === 'ollama' && (
-              <div className="pt-2 border-t border-white/5">
-                <label className="text-[10px] text-gray-500 uppercase tracking-widest block mb-1.5">Ollama URL</label>
-                <input
-                    type="text"
-                    value={modelConfig.baseUrl || '/api'}
-                    onChange={(e) => setModelConfig({ baseUrl: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-white/10 text-xs text-white focus:border-purple-500 outline-none"
-                />
-              </div>
-          )}
-        </div>
-      </motion.div>
   );
 }

@@ -4,7 +4,7 @@ import {
 } from '../../packages/api-client/src';
 import { ApiError, accessTokenStore } from './apiClient';
 import { attemptTokenRefresh } from './authClient';
-import type { AdventureRecord, WorldType } from '../types';
+import type { AdventureRecord, EndingRoute, WorldType } from '../types';
 
 const javaApi = createJavaApiClient('', accessTokenStore);
 
@@ -67,6 +67,12 @@ export interface PlayerAdventure {
     actionType: string;
     storyText: string;
     choices: Array<{ choiceId: string; text: string }>;
+    eventCode: string;
+    eventDescription: string;
+    attributeChanges: Record<string, number>;
+    generationPolicyReleaseId: string;
+    ruleVersion: string;
+    endingType: string;
     createdAt: string;
   }>;
   createdAt: string;
@@ -168,6 +174,8 @@ export async function submitAdventureIntent(
 }
 
 export function mapAdventureToRecord(payload: PlayerAdventure): AdventureRecord {
+  const latestTurn = payload.turns.at(-1);
+  const ending = endingPresentation(latestTurn?.endingType);
   return {
     id: payload.adventureId,
     date: new Date(payload.updatedAt).toLocaleString(),
@@ -190,14 +198,17 @@ export function mapAdventureToRecord(payload: PlayerAdventure): AdventureRecord 
     talents: payload.character.talentIds,
     history: payload.turns.map((turn) => ({ role: 'assistant' as const, content: turn.storyText })),
     roundCount: payload.turns.length,
-    isFinished: payload.status === 'FINISHED',
+    finalTitle: payload.status === 'COMPLETED' ? ending.title : undefined,
+    finalComment: payload.status === 'COMPLETED' ? latestTurn?.storyText : undefined,
+    endingRoute: payload.status === 'COMPLETED' ? ending.route : undefined,
+    isFinished: payload.status === 'COMPLETED',
     customWorldConfig: null,
     pendingOptions: payload.snapshot.choices.map((choice) => ({
       choiceId: choice.choiceId,
       text: choice.text,
       impact: {},
     })),
-    pendingEvent: '',
+    pendingEvent: latestTurn?.eventDescription ?? '',
   };
 }
 
@@ -260,11 +271,27 @@ function adventure(payload: components['schemas']['AdventurePayload']): PlayerAd
       actionType: required(turn.actionType, 'Turn action type'),
       storyText: required(turn.storyText, 'Turn story text'),
       choices: (turn.choices ?? []).map(choice),
+      eventCode: turn.eventCode ?? '',
+      eventDescription: turn.eventDescription ?? '',
+      attributeChanges: turn.attributeChanges ?? {},
+      generationPolicyReleaseId: turn.generationPolicyReleaseId ?? '',
+      ruleVersion: turn.ruleVersion ?? '',
+      endingType: turn.endingType ?? '',
       createdAt: required(turn.createdAt, 'Turn creation time'),
     })),
     createdAt: required(payload.createdAt, 'Adventure creation time'),
     updatedAt: required(payload.updatedAt, 'Adventure update time'),
   };
+}
+
+function endingPresentation(endingType?: string): { route: EndingRoute; title: string } {
+  const endings: Record<string, { route: EndingRoute; title: string }> = {
+    FALLEN: { route: 'destroyer', title: '陨落者' },
+    WARDEN: { route: 'hero', title: '守望者' },
+    SEER: { route: 'sage', title: '洞见者' },
+    WANDERER: { route: 'wanderer', title: '远行者' },
+  };
+  return endings[endingType ?? ''] ?? { route: 'wanderer', title: '远行者' };
 }
 
 function choice(payload: components['schemas']['ChoicePayload']) {

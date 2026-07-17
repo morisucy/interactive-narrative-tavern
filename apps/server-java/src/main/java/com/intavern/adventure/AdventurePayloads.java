@@ -54,6 +54,12 @@ public final class AdventurePayloads {
     String actionType,
     String storyText,
     List<ChoicePayload> choices,
+    String eventCode,
+    String eventDescription,
+    Map<String, Integer> attributeChanges,
+    String generationPolicyReleaseId,
+    String ruleVersion,
+    String endingType,
     Instant createdAt
   ) {
   }

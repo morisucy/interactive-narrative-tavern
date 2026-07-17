@@ -324,6 +324,90 @@ class AdventureOpeningIntegrationTest {
   }
 
   @Test
+  void commitsServerOwnedNormalEventAndEndingTurnsThenRejectsFurtherIntent() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Rule-Mira");
+    JsonNode adventure = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"opening-rules-1\",\"expectedVersion\":0}"
+    ).body()).at("/data/adventure");
+
+    adventure = submitCurrentChoice(playerToken, adventureId, adventure, "rules-turn-2");
+    JsonNode normalTurn = adventure.at("/turns/1");
+    assertThat(normalTurn.at("/turnNo").asInt()).isEqualTo(2);
+    assertThat(normalTurn.at("/eventCode").asText("")).isEmpty();
+    assertThat(normalTurn.at("/attributeChanges/resolve").asInt()).isEqualTo(1);
+    assertThat(normalTurn.at("/generationPolicyReleaseId").asText())
+      .isEqualTo("generation-policy-baseline-r1");
+    assertThat(normalTurn.at("/ruleVersion").asText()).isEqualTo("world-emberfall-r1");
+
+    adventure = submitCurrentChoice(playerToken, adventureId, adventure, "rules-turn-3");
+    JsonNode eventTurn = adventure.at("/turns/2");
+    assertThat(eventTurn.at("/turnNo").asInt()).isEqualTo(3);
+    assertThat(eventTurn.at("/eventCode").asText()).isIn("EMBER_WIND", "GUIDING_EMBER");
+    assertThat(eventTurn.at("/eventDescription").asText()).isNotBlank();
+    assertThat(eventTurn.at("/ruleVersion").asText()).isEqualTo("world-emberfall-r1");
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "promptVersion", "ruleVersion", "rawLlmResponseJson"::text AS proposal,
+        "ruleFactsJson"::text AS facts
+      FROM "GameTurn" WHERE "sessionId" = ? AND "turnNo" = 3
+      """, adventureId))
+      .containsEntry("promptVersion", "generation-policy-baseline-r1")
+      .containsEntry("ruleVersion", "world-emberfall-r1");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"ruleFactsJson\" ->> 'proposalValidationOutcome' FROM \"GameTurn\" WHERE \"sessionId\" = ? AND \"turnNo\" = 3",
+      String.class,
+      adventureId
+    )).isEqualTo("ACCEPTED");
+
+    while (!"COMPLETED".equals(adventure.at("/status").asText())) {
+      int nextVersion = adventure.at("/version").asInt() + 1;
+      adventure = submitCurrentChoice(
+        playerToken,
+        adventureId,
+        adventure,
+        "rules-turn-" + nextVersion
+      );
+    }
+
+    assertThat(adventure.at("/version").asInt()).isEqualTo(7);
+    assertThat(adventure.at("/snapshot/choices").isEmpty()).isTrue();
+    assertThat(adventure.at("/snapshot/attributes/resolve").asInt()).isEqualTo(10);
+    JsonNode endingTurn = adventure.at("/turns/6");
+    assertThat(endingTurn.at("/endingType").asText()).isEqualTo("WARDEN");
+
+    JsonNode reloaded = OBJECT_MAPPER.readTree(get(
+      "/api/v1/adventures/" + adventureId,
+      playerToken
+    ).body()).at("/data");
+    assertThat(reloaded.at("/status").asText()).isEqualTo("COMPLETED");
+    assertThat(reloaded.at("/turns/2/eventCode").asText()).isEqualTo(eventTurn.at("/eventCode").asText());
+    assertThat(reloaded.at("/turns/6/endingType").asText()).isEqualTo("WARDEN");
+
+    int attemptsBeforeRejectedIntent = jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ?",
+      Integer.class,
+      adventureId
+    );
+    HttpResponse<String> rejected = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"after-ending-1\",\"expectedVersion\":7,\"freeText\":\"继续\"}"
+    );
+    assertThat(rejected.statusCode()).isEqualTo(409);
+    assertThat(OBJECT_MAPPER.readTree(rejected.body()).at("/data/status").asText()).isEqualTo("COMPLETED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(attemptsBeforeRejectedIntent);
+  }
+
+  @Test
   void rejectsSecondTabWhileAnIntentAttemptIsActiveAndReturnsCurrentVersion() throws Exception {
     publishInitialConfiguration();
     String adminToken = login("admin@example.com", "Admin123456!");
@@ -528,6 +612,11 @@ class AdventureOpeningIntegrationTest {
     assertThat(result.at("/failureCode").asText()).isEqualTo("NARRATIVE_PROPOSAL_INVALID");
     assertThat(result.at("/adventure/status").asText()).isEqualTo("DRAFT");
     assertThat(result.at("/adventure/turns").isEmpty()).isTrue();
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"providerRequestCount\" FROM \"GenerationAttempt\" WHERE \"id\" = ?",
+      Integer.class,
+      result.at("/attemptId").asText()
+    )).isEqualTo(2);
     assertThat(jdbcTemplate.queryForObject(
       "SELECT \"status\" FROM \"QuotaReservation\" WHERE \"adventureId\" = ?",
       String.class,
@@ -735,6 +824,26 @@ class AdventureOpeningIntegrationTest {
     );
     assertThat(created.statusCode()).isEqualTo(200);
     return OBJECT_MAPPER.readTree(created.body()).at("/data/adventureId").asText();
+  }
+
+  private JsonNode submitCurrentChoice(
+    String playerToken,
+    String adventureId,
+    JsonNode adventure,
+    String commandId
+  ) throws Exception {
+    int expectedVersion = adventure.at("/version").asInt();
+    String choiceId = adventure.at("/snapshot/choices/0/choiceId").asText();
+    HttpResponse<String> response = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"" + commandId + "\",\"expectedVersion\":" + expectedVersion
+        + ",\"choiceId\":\"" + choiceId + "\"}"
+    );
+    assertThat(response.statusCode()).isEqualTo(200);
+    JsonNode result = OBJECT_MAPPER.readTree(response.body()).at("/data");
+    assertThat(result.at("/status").asText()).isEqualTo("SUCCEEDED");
+    return result.at("/adventure");
   }
 
   private JsonNode findAdventure(JsonNode adventures, String adventureId) {

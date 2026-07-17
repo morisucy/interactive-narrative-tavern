@@ -24,12 +24,12 @@ public class OpeningProposalParser {
       }
       String narrative = requiredText(root.path("narrative"), 20_000);
       JsonNode choicesNode = root.path("choices");
-      if (!choicesNode.isArray() || choicesNode.isEmpty() || choicesNode.size() > 6) {
+      if (!choicesNode.isArray() || choicesNode.isEmpty() || choicesNode.size() > 100) {
         throw new InvalidNarrativeProposalException();
       }
       List<String> choices = new ArrayList<>();
       for (JsonNode choice : choicesNode) {
-        choices.add(requiredText(choice, 300));
+        choices.add(requiredText(choice, 4000));
       }
       return new OpeningProposal(narrative, List.copyOf(choices));
     } catch (JsonProcessingException exception) {

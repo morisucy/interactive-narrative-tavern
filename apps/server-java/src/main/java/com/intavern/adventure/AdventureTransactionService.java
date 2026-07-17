@@ -2,6 +2,7 @@ package com.intavern.adventure;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.intavern.adventure.AdventurePayloads.AdventurePayload;
 import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
@@ -24,7 +25,7 @@ import com.intavern.adventure.persistence.AdventureTurnRow;
 import com.intavern.adventure.persistence.CharacterInsert;
 import com.intavern.adventure.persistence.OpeningAttemptRow;
 import com.intavern.adventure.persistence.OpeningReferenceRecord;
-import com.intavern.adventure.persistence.OpeningTurnInsert;
+import com.intavern.adventure.persistence.AdventureTurnInsert;
 import com.intavern.generation.NarrativeModelClient.GenerationResponse;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
@@ -35,6 +36,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,11 +51,18 @@ public class AdventureTransactionService {
   private final AdventureMapper mapper;
   private final ObjectMapper objectMapper;
   private final Clock clock;
+  private final AdventureRules adventureRules;
 
-  public AdventureTransactionService(AdventureMapper mapper, ObjectMapper objectMapper, Clock clock) {
+  public AdventureTransactionService(
+    AdventureMapper mapper,
+    ObjectMapper objectMapper,
+    Clock clock,
+    AdventureRules adventureRules
+  ) {
     this.mapper = mapper;
     this.objectMapper = objectMapper;
     this.clock = clock;
+    this.adventureRules = adventureRules;
   }
 
   @Transactional
@@ -70,6 +79,14 @@ public class AdventureTransactionService {
     String characterId = UUID.randomUUID().toString();
     String adventureId = UUID.randomUUID().toString();
     CreateCharacterRequest character = request.character();
+    try {
+      adventureRules.validateInitialAttributes(
+        adventureRules.parseConfig(selection.worldManifestJson()),
+        character.attributes()
+      );
+    } catch (AdventureRules.InvalidRuleInputException exception) {
+      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+    }
     String attributesJson = json(character.attributes());
     mapper.insertCharacter(new CharacterInsert(
       characterId,
@@ -215,70 +232,7 @@ public class AdventureTransactionService {
       throw conflict(adventure);
     }
 
-    Instant now = clock.instant();
-    String turnId = UUID.randomUUID().toString();
-    List<ChoicePayload> choices = proposal.choices().stream()
-      .map(text -> new ChoicePayload(UUID.randomUUID().toString(), text))
-      .toList();
-    String choicesJson = json(choices);
-    Map<String, Integer> attributes = read(adventure.attributesJson(), ATTRIBUTE_MAP);
-    String snapshotJson = json(Map.of(
-      "narrative", proposal.narrative(),
-      "choices", choices,
-      "attributes", attributes
-    ));
-    mapper.insertOpeningTurn(new OpeningTurnInsert(
-      turnId,
-      adventure.adventureId(),
-      attempt.attemptId(),
-      1,
-      "OPENING",
-      proposal.narrative(),
-      choicesJson,
-      adventure.attributesJson(),
-      traceId,
-      attempt.generationPolicyReleaseId(),
-      now
-    ));
-    if (mapper.activateAdventureWithOpening(
-      adventure.adventureId(),
-      attempt.expectedVersion(),
-      choicesJson,
-      snapshotJson,
-      generation.providerModel(),
-      now
-    ) != 1) {
-      throw conflict(adventure);
-    }
-    mapper.markAttemptSucceeded(
-      attempt.attemptId(),
-      generation.providerModel(),
-      generation.promptTokens(),
-      generation.completionTokens(),
-      now
-    );
-    mapper.settleReservation(
-      attempt.attemptId(),
-      generation.promptTokens() + generation.completionTokens(),
-      now
-    );
-    mapper.insertQuotaUsage(
-      UUID.randomUUID().toString(),
-      attempt.reservationId(),
-      attempt.attemptId(),
-      principal.accountId(),
-      adventure.adventureId(),
-      turnId,
-      generation.promptTokens(),
-      generation.completionTokens(),
-      now
-    );
-    OpeningAttemptRow completed = mapper.findAttemptByCommand(
-      principal.accountId(),
-      adventure.adventureId(),
-      attempt.commandId()
-    ).orElseThrow();
-    return attemptPayload(principal.accountId(), completed);
+    return commitTurn(principal, attempt, adventure, proposal, generation, traceId, "OPENING", 1);
   }
 
   @Transactional
@@ -308,7 +262,7 @@ public class AdventureTransactionService {
     if (hasChoice == hasFreeText) {
       throw new BusinessException(ErrorCode.VALIDATION_FAILED);
     }
-    Map<String, Integer> attributes = read(adventure.attributesJson(), ATTRIBUTE_MAP);
+    Map<String, Integer> attributes = read(adventure.currentAttributesJson(), ATTRIBUTE_MAP);
     AdventureSnapshotPayload current = snapshot(adventure.snapshotJson(), attributes);
     if (hasChoice && current.choices().stream().noneMatch(choice -> choice.choiceId().equals(request.choiceId()))) {
       throw new BusinessException(ErrorCode.VALIDATION_FAILED);
@@ -362,27 +316,55 @@ public class AdventureTransactionService {
     if (!"ACTIVE".equals(adventure.status()) || adventure.version() != attempt.expectedVersion()) {
       throw conflict(adventure);
     }
-    Instant now = clock.instant();
     int turnNo = adventure.version() + 1;
+    String actionType = "CHOICE".equals(attempt.kind()) ? "OPTION" : "FREE_TEXT";
+    return commitTurn(principal, attempt, adventure, proposal, generation, traceId, actionType, turnNo);
+  }
+
+  private OpeningAttemptPayload commitTurn(
+    AuthenticatedPrincipal principal,
+    OpeningAttemptRow attempt,
+    AdventureRow adventure,
+    OpeningProposalParser.OpeningProposal proposal,
+    GenerationResponse generation,
+    String traceId,
+    String actionType,
+    int turnNo
+  ) {
+    Instant now = clock.instant();
     String turnId = UUID.randomUUID().toString();
-    List<ChoicePayload> choices = proposal.choices().stream()
+    AdventureRules.Evaluation evaluation = evaluate(
+      adventure,
+      actionType,
+      turnNo,
+      proposal.choices()
+    );
+    List<ChoicePayload> choices = evaluation.choices().stream()
       .map(text -> new ChoicePayload(UUID.randomUUID().toString(), text))
       .toList();
     String choicesJson = json(choices);
-    Map<String, Integer> attributes = read(adventure.attributesJson(), ATTRIBUTE_MAP);
     String snapshotJson = json(Map.of(
-      "narrative", proposal.narrative(), "choices", choices, "attributes", attributes
+      "narrative", proposal.narrative(), "choices", choices, "attributes", evaluation.attributesAfter()
     ));
-    mapper.insertIntentTurn(new OpeningTurnInsert(
+    mapper.insertTurn(new AdventureTurnInsert(
       turnId, adventure.adventureId(), attempt.attemptId(), turnNo,
-      "CHOICE".equals(attempt.kind()) ? "OPTION" : "FREE_TEXT",
-      proposal.narrative(), choicesJson, adventure.attributesJson(), traceId,
-      attempt.generationPolicyReleaseId(), now
+      actionType, proposal.narrative(), choicesJson,
+      json(evaluation.attributesBefore()), json(evaluation.attributesAfter()),
+      eventJson(evaluation), json(evaluation.attributeChanges()), traceId,
+      generation.rawOutput(), attempt.generationPolicyReleaseId(), evaluation.ruleVersion(),
+      acceptedRuleFacts(evaluation), now
     ));
-    if (mapper.activateAdventureWithIntent(
-      adventure.adventureId(), attempt.expectedVersion(), turnNo, choicesJson,
-      snapshotJson, generation.providerModel(), now
-    ) != 1) {
+    String nextStatus = evaluation.ended() ? "FINISHED" : "ACTIVE";
+    int updated = "OPENING".equals(actionType)
+      ? mapper.activateAdventureWithOpening(
+        adventure.adventureId(), attempt.expectedVersion(), choicesJson, snapshotJson,
+        json(evaluation.attributesAfter()), nextStatus, generation.providerModel(), now
+      )
+      : mapper.activateAdventureWithIntent(
+        adventure.adventureId(), attempt.expectedVersion(), turnNo, choicesJson, snapshotJson,
+        json(evaluation.attributesAfter()), nextStatus, generation.providerModel(), now
+      );
+    if (updated != 1) {
       throw conflict(adventure);
     }
     mapper.markAttemptSucceeded(
@@ -431,6 +413,13 @@ public class AdventureTransactionService {
     return attemptPayload(accountId, attempt);
   }
 
+  @Transactional
+  public void recordProviderRequest(String accountId, String attemptId) {
+    if (mapper.incrementProviderRequestCount(accountId, attemptId, clock.instant()) != 1) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+  }
+
   private void assertCanPlay(AuthenticatedPrincipal principal) {
     if (!"ACTIVE".equals(principal.account().status())
       || !Boolean.TRUE.equals(principal.capabilities().featureFlags().get("gameplay.core"))
@@ -440,12 +429,13 @@ public class AdventureTransactionService {
   }
 
   private AdventurePayload payload(AdventureRow row) {
-    Map<String, Integer> attributes = read(row.attributesJson(), ATTRIBUTE_MAP);
-    AdventureSnapshotPayload snapshot = snapshot(row.snapshotJson(), attributes);
+    Map<String, Integer> characterAttributes = read(row.attributesJson(), ATTRIBUTE_MAP);
+    Map<String, Integer> currentAttributes = read(row.currentAttributesJson(), ATTRIBUTE_MAP);
+    AdventureSnapshotPayload snapshot = snapshot(row.snapshotJson(), currentAttributes);
     List<TurnPayload> turns = mapper.listTurns(row.adventureId()).stream().map(this::turnPayload).toList();
     return new AdventurePayload(
       row.adventureId(),
-      row.status(),
+      apiStatus(row.status()),
       row.version(),
       row.worldRevisionId(),
       row.worldCode(),
@@ -460,7 +450,7 @@ public class AdventureTransactionService {
         row.gender(),
         row.personality(),
         row.origin(),
-        attributes,
+        characterAttributes,
         read(row.talentsJson(), STRING_LIST)
       ),
       snapshot,
@@ -502,6 +492,8 @@ public class AdventureTransactionService {
   }
 
   private TurnPayload turnPayload(AdventureTurnRow row) {
+    JsonNode event = tree(row.eventJson());
+    JsonNode ruleFacts = tree(row.ruleFactsJson());
     return new TurnPayload(
       row.turnId(),
       row.turnNo(),
@@ -509,8 +501,57 @@ public class AdventureTransactionService {
       row.storyText(),
       read(row.choicesJson(), new TypeReference<List<ChoicePayload>>() {
       }),
+      textOrNull(event.path("code")),
+      textOrNull(event.path("description")),
+      read(row.scoreChangesJson(), ATTRIBUTE_MAP),
+      row.promptVersion(),
+      row.ruleVersion(),
+      textOrNull(ruleFacts.path("endingType")),
       row.createdAt()
     );
+  }
+
+  private AdventureRules.Evaluation evaluate(
+    AdventureRow adventure,
+    String actionType,
+    int turnNo,
+    List<String> proposedChoices
+  ) {
+    AdventureRules.RulesConfig config = adventureRules.parseConfig(adventure.worldManifestJson());
+    Map<String, Integer> lastEventTurns = new LinkedHashMap<>();
+    for (AdventureTurnRow turn : mapper.listTurns(adventure.adventureId())) {
+      String eventCode = textOrNull(tree(turn.eventJson()).path("code"));
+      if (eventCode != null) {
+        lastEventTurns.put(eventCode, turn.turnNo());
+      }
+    }
+    return adventureRules.evaluate(
+      config,
+      adventure.worldRevisionId(),
+      actionType,
+      turnNo,
+      read(adventure.currentAttributesJson(), ATTRIBUTE_MAP),
+      proposedChoices,
+      lastEventTurns,
+      ThreadLocalRandom.current().nextInt()
+    );
+  }
+
+  private String eventJson(AdventureRules.Evaluation evaluation) {
+    if (evaluation.eventCode() == null) {
+      return json(Map.of());
+    }
+    return json(Map.of(
+      "code", evaluation.eventCode(),
+      "description", evaluation.eventDescription(),
+      "effects", evaluation.eventEffects()
+    ));
+  }
+
+  private String acceptedRuleFacts(AdventureRules.Evaluation evaluation) {
+    Map<String, Object> facts = new LinkedHashMap<>(evaluation.facts());
+    facts.put("proposalValidationOutcome", "ACCEPTED");
+    return json(facts);
   }
 
   private String openingPrompt(OpeningReferenceRecord reference, AdventureRow adventure) {
@@ -540,7 +581,7 @@ public class AdventureTransactionService {
       ErrorCode.CONFLICT,
       new AdventureConflictPayload(
         adventure.adventureId(),
-        adventure.status(),
+        apiStatus(adventure.status()),
         adventure.version(),
         mapper.findActiveAttemptId(adventure.adventureId()).orElse(null)
       )
@@ -553,6 +594,22 @@ public class AdventureTransactionService {
     } catch (JsonProcessingException exception) {
       throw new IllegalArgumentException("Adventure input is not valid JSON", exception);
     }
+  }
+
+  private JsonNode tree(String value) {
+    try {
+      return objectMapper.readTree(value);
+    } catch (JsonProcessingException exception) {
+      throw new IllegalStateException("Persisted Adventure JSON is invalid", exception);
+    }
+  }
+
+  private String textOrNull(JsonNode node) {
+    return node.isTextual() && !node.textValue().isBlank() ? node.textValue() : null;
+  }
+
+  private String apiStatus(String persistedStatus) {
+    return "FINISHED".equals(persistedStatus) ? "COMPLETED" : persistedStatus;
   }
 
   private <T> T read(String value, TypeReference<T> type) {

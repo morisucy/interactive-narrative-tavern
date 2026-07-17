@@ -1,0 +1,260 @@
+package com.intavern.adventure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+
+class AdventureRulesTest {
+
+  private final AdventureRules rules = new AdventureRules(new ObjectMapper());
+  private final AdventureRules.RulesConfig config = loadEmberfallRules();
+
+  @Test
+  void validatesInitialAttributesAgainstThePinnedWorldRules() {
+    assertThatThrownBy(() -> rules.validateInitialAttributes(
+      config,
+      Map.of("resolve", 3, "insight", 3, "unknown", 3)
+    )).isInstanceOf(AdventureRules.InvalidRuleInputException.class);
+
+    assertThatThrownBy(() -> rules.validateInitialAttributes(
+      config,
+      Map.of("resolve", 3, "insight", 3, "vitality", 11)
+    )).isInstanceOf(AdventureRules.InvalidRuleInputException.class);
+  }
+
+  @Test
+  void appliesOnlyConfiguredEffectsAndRecordsTheActualBoundedChange() {
+    AdventureRules.Evaluation result = rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPTION",
+      2,
+      Map.of("resolve", 10, "insight", 3, "vitality", 3),
+      List.of("Continue onward"),
+      Map.of(),
+      0
+    );
+
+    assertThat(result.attributesAfter()).containsEntry("resolve", 10);
+    assertThat(result.attributeChanges()).containsEntry("resolve", 0);
+    assertThat(result.attributesAfter()).containsEntry("insight", 3);
+  }
+
+  @Test
+  void rejectsDuplicateAndOversizedCandidateChoices() {
+    assertThatThrownBy(() -> rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPTION",
+      2,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("Continue", " Continue "),
+      Map.of(),
+      0
+    )).isInstanceOf(AdventureRules.InvalidRuleInputException.class);
+
+    assertThatThrownBy(() -> rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPTION",
+      2,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("x".repeat(301)),
+      Map.of(),
+      0
+    )).isInstanceOf(AdventureRules.InvalidRuleInputException.class);
+  }
+
+  @Test
+  void rejectsChoiceCountsAndTurnNumbersOutsideTheConfiguredBounds() {
+    assertThatThrownBy(() -> rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPTION",
+      2,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of(),
+      Map.of(),
+      0
+    )).isInstanceOf(AdventureRules.InvalidRuleInputException.class);
+    assertThatThrownBy(() -> rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPTION",
+      2,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("1", "2", "3", "4", "5", "6", "7"),
+      Map.of(),
+      0
+    )).isInstanceOf(AdventureRules.InvalidRuleInputException.class);
+    assertThatThrownBy(() -> rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPTION",
+      0,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("Continue"),
+      Map.of(),
+      0
+    )).isInstanceOf(AdventureRules.InvalidRuleInputException.class);
+    assertThatThrownBy(() -> rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPTION",
+      13,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("Continue"),
+      Map.of(),
+      0
+    )).isInstanceOf(AdventureRules.InvalidRuleInputException.class);
+  }
+
+  @Test
+  void openingNeverEndsBeforeTheAdventureBecomesActive() {
+    AdventureRules.Evaluation opening = rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPENING",
+      1,
+      Map.of("resolve", 10, "insight", 10, "vitality", 0),
+      List.of("Begin"),
+      Map.of(),
+      0
+    );
+
+    assertThat(opening.endingType()).isNull();
+    assertThat(opening.choices()).containsExactly("Begin");
+  }
+
+  @Test
+  void maxTurnEndingAppliesWhenNoHigherPriorityEndingMatches() {
+    AdventureRules.Evaluation result = rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPTION",
+      12,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("Walk beyond the border"),
+      Map.of(),
+      0
+    );
+
+    assertThat(result.endingType()).isEqualTo("WANDERER");
+  }
+
+  @Test
+  void rejectsConfiguredEffectsBeyondTheMaximumChangeMagnitude() {
+    var manifest = loadEmberfallManifest();
+    ((com.fasterxml.jackson.databind.node.ObjectNode) manifest.at("/rules/actionEffects/OPTION"))
+      .put("resolve", 3);
+
+    assertThatThrownBy(() -> rules.parseConfig(manifest))
+      .isInstanceOf(AdventureRules.InvalidRulesConfigurationException.class);
+  }
+
+  @Test
+  void selectsEligibleEventsByConfiguredWeightUsingControlledRandomness() {
+    AdventureRules.Evaluation firstBucket = rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "FREE_TEXT",
+      3,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("Seek shelter"),
+      Map.of(),
+      0
+    );
+    AdventureRules.Evaluation secondBucket = rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "FREE_TEXT",
+      3,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("Seek shelter"),
+      Map.of(),
+      2
+    );
+
+    assertThat(firstBucket.eventCode()).isEqualTo("EMBER_WIND");
+    assertThat(firstBucket.attributesAfter()).containsEntry("vitality", 2);
+    assertThat(secondBucket.eventCode()).isEqualTo("GUIDING_EMBER");
+    assertThat(secondBucket.attributesAfter()).containsEntry("insight", 5);
+  }
+
+  @Test
+  void excludesAnEventUntilItsOwnCooldownExpires() {
+    AdventureRules.Evaluation result = rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "FREE_TEXT",
+      6,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("Follow the light"),
+      Map.of("EMBER_WIND", 5),
+      0
+    );
+
+    assertThat(result.eventCode()).isEqualTo("GUIDING_EMBER");
+  }
+
+  @Test
+  void endingPrecedenceIsConfiguredAndClearsFurtherChoices() {
+    AdventureRules.Evaluation result = rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "OPTION",
+      12,
+      Map.of("resolve", 9, "insight", 10, "vitality", 0),
+      List.of("Stand at the gate"),
+      Map.of(),
+      0
+    );
+
+    assertThat(result.endingType()).isEqualTo("FALLEN");
+    assertThat(result.choices()).isEmpty();
+  }
+
+  @Test
+  void replayWithCommittedInputsAndRandomDrawProducesIdenticalFacts() {
+    AdventureRules.Evaluation first = rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "FREE_TEXT",
+      3,
+      Map.of("resolve", 3, "insight", 3, "vitality", 3),
+      List.of("Seek shelter", "Watch the ridge"),
+      Map.of(),
+      2
+    );
+    AdventureRules.Evaluation replay = rules.evaluate(
+      config,
+      "world-emberfall-r1",
+      "FREE_TEXT",
+      3,
+      first.attributesBefore(),
+      List.of("Seek shelter", "Watch the ridge"),
+      Map.of(),
+      2
+    );
+
+    assertThat(replay).isEqualTo(first);
+    assertThat(first.facts()).containsEntry("randomDraw", 2);
+  }
+
+  private AdventureRules.RulesConfig loadEmberfallRules() {
+    return rules.parseConfig(loadEmberfallManifest());
+  }
+
+  private com.fasterxml.jackson.databind.node.ObjectNode loadEmberfallManifest() {
+    try (var input = new ClassPathResource("reference/worlds/emberfall-v1.json").getInputStream()) {
+      return (com.fasterxml.jackson.databind.node.ObjectNode) new ObjectMapper().readTree(input);
+    } catch (Exception exception) {
+      throw new IllegalStateException(exception);
+    }
+  }
+}

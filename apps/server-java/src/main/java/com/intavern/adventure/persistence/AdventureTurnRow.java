@@ -8,6 +8,11 @@ public record AdventureTurnRow(
   String actionType,
   String storyText,
   String choicesJson,
+  String eventJson,
+  String scoreChangesJson,
+  String promptVersion,
+  String ruleVersion,
+  String ruleFactsJson,
   Instant createdAt
 ) {
 }

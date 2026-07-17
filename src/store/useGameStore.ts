@@ -30,7 +30,6 @@ import type {
 } from '../types';
 import { DEFAULT_MODEL_CONFIGS, DEFAULT_PROVIDER, NG_PLUS } from '../config';
 import { getWorldConfig } from '../worldConfigs';
-import { determineEndingRoute } from '../services/endingService';
 
 interface GameState {
   phase: GamePhase;
@@ -222,7 +221,10 @@ export const useGameStore = create<GameState>()(
           history: [...record.history],
           roundCount: record.roundCount,
           pendingOptions: record.pendingOptions || [],
-          pendingEvent: '',
+          pendingEvent: record.pendingEvent || '',
+          finalTitle: record.finalTitle || '',
+          finalComment: record.finalComment || '',
+          endingRoute: record.endingRoute || null,
           persistedSessionId: record.id,
           persistedTurnCount: adventure.turns.length,
           syncStatus: 'synced',
@@ -238,10 +240,7 @@ export const useGameStore = create<GameState>()(
       setEndingRoute: (route) => set({ endingRoute: route }),
 
       endGame: () =>
-        set((state) => ({
-          endingRoute: determineEndingRoute(state.attributes),
-          phase: 'endgame'
-        })),
+        set({ phase: 'endgame' }),
 
       setModelConfig: (config) =>
         set((state) => ({

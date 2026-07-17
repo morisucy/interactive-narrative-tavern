@@ -98,18 +98,18 @@ public interface AdventureMapper {
     @Param("now") Instant now
   );
 
-  void insertOpeningTurn(OpeningTurnInsert turn);
+  void insertTurn(AdventureTurnInsert turn);
 
   int activateAdventureWithOpening(
     @Param("adventureId") String adventureId,
     @Param("expectedVersion") int expectedVersion,
     @Param("choicesJson") String choicesJson,
     @Param("snapshotJson") String snapshotJson,
+    @Param("attributesAfterJson") String attributesAfterJson,
+    @Param("nextStatus") String nextStatus,
     @Param("providerModel") String providerModel,
     @Param("now") Instant now
   );
-
-  void insertIntentTurn(OpeningTurnInsert turn);
 
   int activateAdventureWithIntent(
     @Param("adventureId") String adventureId,
@@ -117,6 +117,8 @@ public interface AdventureMapper {
     @Param("turnNo") int turnNo,
     @Param("choicesJson") String choicesJson,
     @Param("snapshotJson") String snapshotJson,
+    @Param("attributesAfterJson") String attributesAfterJson,
+    @Param("nextStatus") String nextStatus,
     @Param("providerModel") String providerModel,
     @Param("now") Instant now
   );
@@ -156,6 +158,12 @@ public interface AdventureMapper {
   );
 
   int releaseReservation(
+    @Param("attemptId") String attemptId,
+    @Param("now") Instant now
+  );
+
+  int incrementProviderRequestCount(
+    @Param("accountId") String accountId,
     @Param("attemptId") String attemptId,
     @Param("now") Instant now
   );

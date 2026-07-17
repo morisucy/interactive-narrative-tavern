@@ -1,36 +1,18 @@
 import { motion } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
-import { generateEnding } from '../services/llmService';
-import { useEffect, useState } from 'react';
 import { getWorldConfig } from '../worldConfigs';
-import { ENDING_CONFIGS, determineEndingRoute } from '../services/endingService';
+import { ENDING_CONFIGS } from '../services/endingService';
 import type { EndingRoute } from '../types';
 
 export function EndgameView({ onRestart }: { onRestart?: () => void }) {
-  const { setup, attributes, talents, resetGame, startNewCycle, ngPlus, finalTitle, finalComment, endingRoute, setFinalResult, modelConfig, customWorldConfig } = useGameStore();
-  const [isGenerating, setIsGenerating] = useState(!finalTitle);
-  const [title, setTitle] = useState(finalTitle);
-  const [comment, setComment] = useState(finalComment);
+  const { setup, attributes, talents, resetGame, startNewCycle, ngPlus, finalTitle, finalComment, endingRoute, customWorldConfig } = useGameStore();
+  const title = finalTitle;
+  const comment = finalComment;
 
-  const route: EndingRoute = endingRoute || determineEndingRoute(attributes);
+  const route: EndingRoute = endingRoute || 'wanderer';
   const routeConfig = ENDING_CONFIGS[route];
 
   const config = getWorldConfig(setup.worldType, customWorldConfig);
-
-  useEffect(() => {
-    if (!finalTitle) {
-      generateEnding(setup, attributes, talents, [], modelConfig, customWorldConfig, route).then((result) => {
-        if (result) {
-          setTitle(result.title);
-          setComment(result.comment);
-          setFinalResult(result.title, result.comment);
-          // 保存到历史记录
-          void useGameStore.getState().saveCurrentToHistory();
-        }
-        setIsGenerating(false);
-      });
-    }
-  }, [attributes, customWorldConfig, finalTitle, modelConfig, setFinalResult, setup, talents]);
 
   // Bug 6 修复：重置 store 状态后，通过 onRestart 通知 App.tsx 重置 setupPhase
   const handleRestart = () => {
@@ -91,16 +73,10 @@ export function EndgameView({ onRestart }: { onRestart?: () => void }) {
             <p className="text-xs sm:text-sm opacity-80">{routeConfig.description}</p>
           </div>
 
-          {isGenerating ? (
-              <p className="text-gray-400 animate-pulse text-sm">命运结算中...</p>
-          ) : (
-              <>
-                <p className="text-base sm:text-lg mb-1" style={{ color }}>
-                  {title || '冒险家'}
-                </p>
-                <p className="text-gray-400 text-xs sm:text-sm mb-4 sm:mb-6">{comment || '你的旅程到此结束。'}</p>
-              </>
-          )}
+          <p className="text-base sm:text-lg mb-1" style={{ color }}>
+            {title || '冒险家'}
+          </p>
+          <p className="text-gray-400 text-xs sm:text-sm mb-4 sm:mb-6">{comment || '你的旅程到此结束。'}</p>
 
           {/* 天赋展示 */}
           {talentNames.length > 0 && (

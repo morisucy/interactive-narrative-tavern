@@ -235,7 +235,7 @@ function App() {
       }));
       setOpeningInitialOptions(choices);
       setPendingOptions(choices);
-      setSetupPhase('playing');
+      setSetupPhase(result.adventure.status === 'COMPLETED' ? 'endgame' : 'playing');
       await refreshAdventureHistory();
     } catch (error) {
       console.error('Failed to start Adventure opening:', error);
@@ -334,7 +334,7 @@ function App() {
       setOpeningError(null);
       setSetupPhase('playing');
     } else {
-      setSetupPhase('setup');
+      setSetupPhase('endgame');
     }
   };
 

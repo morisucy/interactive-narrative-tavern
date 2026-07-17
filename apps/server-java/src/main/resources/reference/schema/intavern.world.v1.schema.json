@@ -67,8 +67,22 @@
     "rules": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["initialAttributes", "maxTurns"],
+      "required": [
+        "ruleSet",
+        "initialAttributes",
+        "attributeMinimum",
+        "attributeMaximum",
+        "maximumChangeMagnitude",
+        "maxTurns",
+        "choices",
+        "actionEffects",
+        "events",
+        "endings"
+      ],
       "properties": {
+        "ruleSet": {
+          "const": "intavern.adventure.v1"
+        },
         "initialAttributes": {
           "type": "object",
           "additionalProperties": false,
@@ -81,9 +95,109 @@
         },
         "maxTurns": {
           "type": "integer",
-          "minimum": 1,
+          "minimum": 2,
           "maximum": 1000
+        },
+        "attributeMinimum": {
+          "type": "integer",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "attributeMaximum": {
+          "type": "integer",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "maximumChangeMagnitude": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "choices": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["minimumCount", "maximumCount", "maximumTextLength"],
+          "properties": {
+            "minimumCount": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "maximumCount": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "maximumTextLength": { "type": "integer", "minimum": 1, "maximum": 4000 }
+          }
+        },
+        "actionEffects": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["OPENING", "OPTION", "FREE_TEXT"],
+          "properties": {
+            "OPENING": { "$ref": "#/$defs/attributeChanges" },
+            "OPTION": { "$ref": "#/$defs/attributeChanges" },
+            "FREE_TEXT": { "$ref": "#/$defs/attributeChanges" }
+          }
+        },
+        "events": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "description",
+              "minimumTurn",
+              "turnInterval",
+              "cooldownTurns",
+              "weight",
+              "effects"
+            ],
+            "properties": {
+              "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+              "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
+              "minimumTurn": { "type": "integer", "minimum": 1, "maximum": 1000 },
+              "turnInterval": { "type": "integer", "minimum": 1, "maximum": 1000 },
+              "cooldownTurns": { "type": "integer", "minimum": 0, "maximum": 1000 },
+              "weight": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+              "effects": { "$ref": "#/$defs/attributeChanges" }
+            }
+          }
+        },
+        "endings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "priority"],
+            "properties": {
+              "type": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+              "priority": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+              "attribute": { "enum": ["resolve", "insight", "vitality"] },
+              "comparison": { "enum": ["LTE", "GTE"] },
+              "threshold": { "type": "integer", "minimum": -1000, "maximum": 1000 },
+              "atMaxTurns": { "type": "boolean" }
+            },
+            "oneOf": [
+              {
+                "required": ["attribute", "comparison", "threshold"],
+                "not": { "required": ["atMaxTurns"] }
+              },
+              {
+                "required": ["atMaxTurns"],
+                "not": { "required": ["attribute"] }
+              }
+            ]
+          }
         }
+      }
+    }
+  },
+  "$defs": {
+    "attributeChanges": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resolve": { "type": "integer", "minimum": -1000, "maximum": 1000 },
+        "insight": { "type": "integer", "minimum": -1000, "maximum": 1000 },
+        "vitality": { "type": "integer", "minimum": -1000, "maximum": 1000 }
       }
     }
   }

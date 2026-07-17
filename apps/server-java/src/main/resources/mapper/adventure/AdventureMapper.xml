@@ -8,11 +8,13 @@
       <arg column="status" javaType="java.lang.String"/>
       <arg column="version" javaType="_int"/>
       <arg column="worldRevisionId" javaType="java.lang.String"/>
+      <arg column="worldManifestJson" javaType="java.lang.String"/>
       <arg column="worldCode" javaType="java.lang.String"/>
       <arg column="worldName" javaType="java.lang.String"/>
       <arg column="preferredModelProfileId" javaType="java.lang.String"/>
       <arg column="preferredModelProfileCode" javaType="java.lang.String"/>
       <arg column="snapshotJson" javaType="java.lang.String"/>
+      <arg column="currentAttributesJson" javaType="java.lang.String"/>
       <arg column="createdAt" javaType="java.time.Instant"/>
       <arg column="updatedAt" javaType="java.time.Instant"/>
       <arg column="characterId" javaType="java.lang.String"/>
@@ -33,11 +35,13 @@
     adventure."status"::text AS "status",
     adventure."version",
     adventure."worldRevisionId",
+    world_revision."manifestJson"::text AS "worldManifestJson",
     world."code" AS "worldCode",
     world."name" AS "worldName",
     adventure."preferredModelProfileId",
     model_profile."code" AS "preferredModelProfileCode",
     adventure."snapshotJson"::text AS "snapshotJson",
+    adventure."currentAttributesJson"::text AS "currentAttributesJson",
     adventure."createdAt",
     adventure."updatedAt",
     character."id" AS "characterId",
@@ -259,39 +263,38 @@
     )
   </insert>
 
-  <insert id="insertOpeningTurn">
+  <insert id="insertTurn">
     INSERT INTO "GameTurn" (
       "id", "sessionId", "generationAttemptId", "turnNo", "userActionType", "storyText", "optionsJson",
-      "attributesBeforeJson", "attributesAfterJson", "requestTraceId", "promptVersion", "createdAt"
+      "attributesBeforeJson", "attributesAfterJson", "randomEventJson", "scoreChangesJson", "requestTraceId",
+      "rawLlmResponseJson", "promptVersion", "ruleVersion", "ruleFactsJson", "createdAt"
     ) VALUES (
       #{turnId}, #{adventureId}, #{attemptId}, #{turnNo}, CAST(#{actionType} AS "TurnActionType"), #{storyText}, CAST(#{choicesJson} AS JSONB),
-      CAST(#{attributesJson} AS JSONB), CAST(#{attributesJson} AS JSONB), #{requestTraceId}, #{policyReleaseId}, #{now}
-    )
-  </insert>
-
-  <insert id="insertIntentTurn">
-    INSERT INTO "GameTurn" (
-      "id", "sessionId", "generationAttemptId", "turnNo", "userActionType", "storyText", "optionsJson",
-      "attributesBeforeJson", "attributesAfterJson", "requestTraceId", "promptVersion", "createdAt"
-    ) VALUES (
-      #{turnId}, #{adventureId}, #{attemptId}, #{turnNo}, CAST(#{actionType} AS "TurnActionType"), #{storyText}, CAST(#{choicesJson} AS JSONB),
-      CAST(#{attributesJson} AS JSONB), CAST(#{attributesJson} AS JSONB), #{requestTraceId}, #{policyReleaseId}, #{now}
+      CAST(#{attributesBeforeJson} AS JSONB), CAST(#{attributesAfterJson} AS JSONB), CAST(#{eventJson} AS JSONB),
+      CAST(#{scoreChangesJson} AS JSONB), #{requestTraceId}, CAST(#{rawProposalJson} AS JSONB), #{promptVersion},
+      #{ruleVersion}, CAST(#{ruleFactsJson} AS JSONB), #{now}
     )
   </insert>
 
   <update id="activateAdventureWithOpening">
     UPDATE "GameSession"
-    SET "status" = 'ACTIVE', "version" = "version" + 1, "roundCount" = 1,
+    SET "status" = CAST(#{nextStatus} AS "SessionStatus"), "version" = "version" + 1, "roundCount" = 1,
+      "currentAttributesJson" = CAST(#{attributesAfterJson} AS JSONB),
       "pendingOptionsJson" = CAST(#{choicesJson} AS JSONB), "snapshotJson" = CAST(#{snapshotJson} AS JSONB),
-      "lastCheckpointTurnNo" = 1, "llmModelName" = #{providerModel}, "updatedAt" = #{now}
+      "lastCheckpointTurnNo" = 1, "llmModelName" = #{providerModel},
+      "endedAt" = CASE WHEN #{nextStatus} = 'FINISHED' THEN #{now} ELSE "endedAt" END,
+      "updatedAt" = #{now}
     WHERE "id" = #{adventureId} AND "status" = 'DRAFT' AND "version" = #{expectedVersion}
   </update>
 
   <update id="activateAdventureWithIntent">
     UPDATE "GameSession"
-    SET "version" = "version" + 1, "roundCount" = #{turnNo},
+    SET "status" = CAST(#{nextStatus} AS "SessionStatus"), "version" = "version" + 1, "roundCount" = #{turnNo},
+      "currentAttributesJson" = CAST(#{attributesAfterJson} AS JSONB),
       "pendingOptionsJson" = CAST(#{choicesJson} AS JSONB), "snapshotJson" = CAST(#{snapshotJson} AS JSONB),
-      "lastCheckpointTurnNo" = #{turnNo}, "llmModelName" = #{providerModel}, "updatedAt" = #{now}
+      "lastCheckpointTurnNo" = #{turnNo}, "llmModelName" = #{providerModel},
+      "endedAt" = CASE WHEN #{nextStatus} = 'FINISHED' THEN #{now} ELSE "endedAt" END,
+      "updatedAt" = #{now}
     WHERE "id" = #{adventureId} AND "status" = 'ACTIVE' AND "version" = #{expectedVersion}
   </update>
 
@@ -331,9 +334,19 @@
     WHERE "attemptId" = #{attemptId} AND "status" = 'RESERVED'
   </update>
 
+  <update id="incrementProviderRequestCount">
+    UPDATE "GenerationAttempt"
+    SET "providerRequestCount" = "providerRequestCount" + 1, "updatedAt" = #{now}
+    WHERE "id" = #{attemptId} AND "accountId" = #{accountId} AND "status" = 'STARTED'
+      AND "providerRequestCount" &lt; 2
+  </update>
+
   <select id="listTurns" resultType="com.intavern.adventure.persistence.AdventureTurnRow">
     SELECT "id" AS "turnId", "turnNo", "userActionType"::text AS "actionType", "storyText",
-      COALESCE("optionsJson", '[]'::jsonb)::text AS "choicesJson", "createdAt"
+      COALESCE("optionsJson", '[]'::jsonb)::text AS "choicesJson",
+      COALESCE("randomEventJson", '{}'::jsonb)::text AS "eventJson",
+      COALESCE("scoreChangesJson", '{}'::jsonb)::text AS "scoreChangesJson",
+      "promptVersion", "ruleVersion", COALESCE("ruleFactsJson", '{}'::jsonb)::text AS "ruleFactsJson", "createdAt"
     FROM "GameTurn" WHERE "sessionId" = #{adventureId} ORDER BY "turnNo"
   </select>
 </mapper>

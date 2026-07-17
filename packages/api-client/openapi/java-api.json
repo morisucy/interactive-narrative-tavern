@@ -1630,6 +1630,13 @@
           "actionType" : {
             "type" : "string"
           },
+          "attributeChanges" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
           "choices" : {
             "items" : {
               "$ref" : "#/components/schemas/ChoicePayload"
@@ -1638,6 +1645,21 @@
           },
           "createdAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "endingType" : {
+            "type" : "string"
+          },
+          "eventCode" : {
+            "type" : "string"
+          },
+          "eventDescription" : {
+            "type" : "string"
+          },
+          "generationPolicyReleaseId" : {
+            "type" : "string"
+          },
+          "ruleVersion" : {
             "type" : "string"
           },
           "storyText" : {

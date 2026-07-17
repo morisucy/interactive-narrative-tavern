@@ -2,7 +2,7 @@ package com.intavern.adventure.persistence;
 
 import java.time.Instant;
 
-public record OpeningTurnInsert(
+public record AdventureTurnInsert(
   String turnId,
   String adventureId,
   String attemptId,
@@ -10,9 +10,15 @@ public record OpeningTurnInsert(
   String actionType,
   String storyText,
   String choicesJson,
-  String attributesJson,
+  String attributesBeforeJson,
+  String attributesAfterJson,
+  String eventJson,
+  String scoreChangesJson,
   String requestTraceId,
-  String policyReleaseId,
+  String rawProposalJson,
+  String promptVersion,
+  String ruleVersion,
+  String ruleFactsJson,
   Instant now
 ) {
 }
