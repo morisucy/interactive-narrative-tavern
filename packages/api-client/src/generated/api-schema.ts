@@ -292,6 +292,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/adventures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adventures/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adventures/{adventureId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adventures/{adventureId}/opening-attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["opening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -496,6 +560,36 @@ export interface components {
             worldName?: string;
             worldType?: string;
         };
+        AdventureOptionPayload: {
+            modelProfiles?: components["schemas"]["ModelProfileOptionPayload"][];
+            worldCode?: string;
+            worldName?: string;
+            worldRevisionId?: string;
+        };
+        AdventurePayload: {
+            adventureId?: string;
+            character?: components["schemas"]["CharacterPayload"];
+            /** Format: date-time */
+            createdAt?: string;
+            preferredModelProfileCode?: string;
+            snapshot?: components["schemas"]["AdventureSnapshotPayload"];
+            status?: string;
+            turns?: components["schemas"]["TurnPayload"][];
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+            worldCode?: string;
+            worldName?: string;
+            worldRevisionId?: string;
+        };
+        AdventureSnapshotPayload: {
+            attributes?: {
+                [key: string]: number;
+            };
+            choices?: components["schemas"]["ChoicePayload"][];
+            narrative?: string;
+        };
         ApiResponseAccountProfilePayload: {
             code?: string;
             data?: components["schemas"]["AccountProfilePayload"];
@@ -515,6 +609,14 @@ export interface components {
         ApiResponseAdminAccountPayload: {
             code?: string;
             data?: components["schemas"]["AdminAccountPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseAdventurePayload: {
+            code?: string;
+            data?: components["schemas"]["AdventurePayload"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -568,6 +670,22 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseListAdventureOptionPayload: {
+            code?: string;
+            data?: components["schemas"]["AdventureOptionPayload"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseListAdventurePayload: {
+            code?: string;
+            data?: components["schemas"]["AdventurePayload"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseListConfigurationRevisionRecord: {
             code?: string;
             data?: components["schemas"]["ConfigurationRevisionRecord"][];
@@ -607,6 +725,14 @@ export interface components {
         ApiResponseMeResponse: {
             code?: string;
             data?: components["schemas"]["MeResponse"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseOpeningAttemptPayload: {
+            code?: string;
+            data?: components["schemas"]["OpeningAttemptPayload"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -676,6 +802,24 @@ export interface components {
             permissionCodes?: string[];
             roles?: string[];
         };
+        CharacterPayload: {
+            age?: string;
+            attributes?: {
+                [key: string]: number;
+            };
+            bio?: string;
+            characterId?: string;
+            className?: string;
+            gender?: string;
+            name?: string;
+            origin?: string;
+            personality?: string;
+            talentIds?: string[];
+        };
+        ChoicePayload: {
+            choiceId?: string;
+            text?: string;
+        };
         ConfigurationRevisionDetail: {
             content?: components["schemas"]["JsonNode"];
             revision?: components["schemas"]["ConfigurationRevisionRecord"];
@@ -700,6 +844,24 @@ export interface components {
             scope: string;
             /** Format: int64 */
             ttlSeconds?: number;
+        };
+        CreateAdventureRequest: {
+            character: components["schemas"]["CreateCharacterRequest"];
+            modelProfileCode: string;
+            worldRevisionId: string;
+        };
+        CreateCharacterRequest: {
+            age?: string;
+            attributes: {
+                [key: string]: number;
+            };
+            bio?: string;
+            className: string;
+            gender?: string;
+            name: string;
+            origin?: string;
+            personality?: string;
+            talentIds: string[];
         };
         EphemeralModelProfile: {
             /** Format: date-time */
@@ -752,6 +914,23 @@ export interface components {
             path?: string;
             /** Format: int32 */
             sortNo?: number;
+        };
+        ModelProfileOptionPayload: {
+            capabilityTier?: string;
+            code?: string;
+            name?: string;
+        };
+        OpeningAttemptPayload: {
+            adventure?: components["schemas"]["AdventurePayload"];
+            attemptId?: string;
+            commandId?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            failureCode?: string;
+            failureMessage?: string;
+            status?: string;
         };
         PageResponseAdminAccountPayload: {
             items?: components["schemas"]["AdminAccountPayload"][];
@@ -811,6 +990,11 @@ export interface components {
             lastActiveAt?: string;
             sessionId?: string;
         };
+        StartOpeningRequest: {
+            commandId: string;
+            /** Format: int32 */
+            expectedVersion?: number;
+        };
         TestConsoleStatus: {
             activeScenarios?: components["schemas"]["TestScenarioActivation"][];
             catalog?: components["schemas"]["TestScenarioDefinition"][];
@@ -836,6 +1020,16 @@ export interface components {
             /** @enum {string} */
             code?: "EMAIL_VERIFICATION_BYPASS" | "CLOCK_FIXED" | "FAKE_LLM_SUCCESS" | "FAKE_LLM_MALFORMED" | "FAKE_LLM_EMPTY" | "FAKE_LLM_FAILURE" | "FAKE_LLM_TIMEOUT" | "FAKE_LLM_SLOW" | "GENERATION_CANCEL_PENDING" | "BROWSER_OLLAMA" | "BROWSER_LM_STUDIO";
             parameters?: string[];
+        };
+        TurnPayload: {
+            actionType?: string;
+            choices?: components["schemas"]["ChoicePayload"][];
+            /** Format: date-time */
+            createdAt?: string;
+            storyText?: string;
+            turnId?: string;
+            /** Format: int32 */
+            turnNo?: number;
         };
         UpdateProfileRequest: {
             displayName?: string;
@@ -1352,6 +1546,118 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseMapStringBoolean"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAdventurePayload"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdventureRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdventurePayload"];
+                };
+            };
+        };
+    };
+    options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAdventureOptionPayload"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdventurePayload"];
+                };
+            };
+        };
+    };
+    opening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartOpeningRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseOpeningAttemptPayload"];
                 };
             };
         };

@@ -281,6 +281,94 @@
         },
         "type" : "object"
       },
+      "AdventureOptionPayload" : {
+        "properties" : {
+          "modelProfiles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ModelProfileOptionPayload"
+            },
+            "type" : "array"
+          },
+          "worldCode" : {
+            "type" : "string"
+          },
+          "worldName" : {
+            "type" : "string"
+          },
+          "worldRevisionId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdventurePayload" : {
+        "properties" : {
+          "adventureId" : {
+            "type" : "string"
+          },
+          "character" : {
+            "$ref" : "#/components/schemas/CharacterPayload"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "preferredModelProfileCode" : {
+            "type" : "string"
+          },
+          "snapshot" : {
+            "$ref" : "#/components/schemas/AdventureSnapshotPayload"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "turns" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TurnPayload"
+            },
+            "type" : "array"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "worldCode" : {
+            "type" : "string"
+          },
+          "worldName" : {
+            "type" : "string"
+          },
+          "worldRevisionId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdventureSnapshotPayload" : {
+        "properties" : {
+          "attributes" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "choices" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChoicePayload"
+            },
+            "type" : "array"
+          },
+          "narrative" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseAccountProfilePayload" : {
         "properties" : {
           "code" : {
@@ -330,6 +418,27 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/AdminAccountPayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseAdventurePayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AdventurePayload"
           },
           "message" : {
             "type" : "string"
@@ -470,6 +579,54 @@
         },
         "type" : "object"
       },
+      "ApiResponseListAdventureOptionPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdventureOptionPayload"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseListAdventurePayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdventurePayload"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseListConfigurationRevisionRecord" : {
         "properties" : {
           "code" : {
@@ -570,6 +727,27 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/MeResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseOpeningAttemptPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/OpeningAttemptPayload"
           },
           "message" : {
             "type" : "string"
@@ -765,6 +943,59 @@
         },
         "type" : "object"
       },
+      "CharacterPayload" : {
+        "properties" : {
+          "age" : {
+            "type" : "string"
+          },
+          "attributes" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "bio" : {
+            "type" : "string"
+          },
+          "characterId" : {
+            "type" : "string"
+          },
+          "className" : {
+            "type" : "string"
+          },
+          "gender" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "type" : "string"
+          },
+          "personality" : {
+            "type" : "string"
+          },
+          "talentIds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ChoicePayload" : {
+        "properties" : {
+          "choiceId" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ConfigurationRevisionDetail" : {
         "properties" : {
           "content" : {
@@ -832,6 +1063,75 @@
           }
         },
         "required" : [ "apiKey", "baseUrl", "model", "scope" ],
+        "type" : "object"
+      },
+      "CreateAdventureRequest" : {
+        "properties" : {
+          "character" : {
+            "$ref" : "#/components/schemas/CreateCharacterRequest"
+          },
+          "modelProfileCode" : {
+            "type" : "string"
+          },
+          "worldRevisionId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "character", "modelProfileCode", "worldRevisionId" ],
+        "type" : "object"
+      },
+      "CreateCharacterRequest" : {
+        "properties" : {
+          "age" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "attributes" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "bio" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "className" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "gender" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "origin" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "personality" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "talentIds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "attributes", "className", "name", "talentIds" ],
         "type" : "object"
       },
       "EphemeralModelProfile" : {
@@ -964,6 +1264,51 @@
           "sortNo" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ModelProfileOptionPayload" : {
+        "properties" : {
+          "capabilityTier" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "OpeningAttemptPayload" : {
+        "properties" : {
+          "adventure" : {
+            "$ref" : "#/components/schemas/AdventurePayload"
+          },
+          "attemptId" : {
+            "type" : "string"
+          },
+          "commandId" : {
+            "type" : "string"
+          },
+          "completedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "failureCode" : {
+            "type" : "string"
+          },
+          "failureMessage" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -1118,6 +1463,22 @@
         },
         "type" : "object"
       },
+      "StartOpeningRequest" : {
+        "properties" : {
+          "commandId" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "expectedVersion" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "commandId" ],
+        "type" : "object"
+      },
       "TestConsoleStatus" : {
         "properties" : {
           "activeScenarios" : {
@@ -1195,6 +1556,34 @@
             },
             "type" : "array",
             "uniqueItems" : true
+          }
+        },
+        "type" : "object"
+      },
+      "TurnPayload" : {
+        "properties" : {
+          "actionType" : {
+            "type" : "string"
+          },
+          "choices" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChoicePayload"
+            },
+            "type" : "array"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "storyText" : {
+            "type" : "string"
+          },
+          "turnId" : {
+            "type" : "string"
+          },
+          "turnNo" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -1870,6 +2259,130 @@
           }
         },
         "tags" : [ "test-console-controller" ]
+      }
+    },
+    "/api/v1/adventures" : {
+      "get" : {
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAdventurePayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateAdventureRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdventurePayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
+      }
+    },
+    "/api/v1/adventures/options" : {
+      "get" : {
+        "operationId" : "options",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAdventureOptionPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
+      }
+    },
+    "/api/v1/adventures/{adventureId}" : {
+      "get" : {
+        "operationId" : "detail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdventurePayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
+      }
+    },
+    "/api/v1/adventures/{adventureId}/opening-attempts" : {
+      "post" : {
+        "operationId" : "opening",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StartOpeningRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseOpeningAttemptPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
       }
     },
     "/api/v1/auth/login" : {

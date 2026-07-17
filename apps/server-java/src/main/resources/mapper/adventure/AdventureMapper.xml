@@ -1,0 +1,303 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.adventure.persistence.AdventureMapper">
+
+  <resultMap id="adventureRow" type="com.intavern.adventure.persistence.AdventureRow">
+    <constructor>
+      <arg column="adventureId" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="version" javaType="_int"/>
+      <arg column="worldRevisionId" javaType="java.lang.String"/>
+      <arg column="worldCode" javaType="java.lang.String"/>
+      <arg column="worldName" javaType="java.lang.String"/>
+      <arg column="preferredModelProfileId" javaType="java.lang.String"/>
+      <arg column="preferredModelProfileCode" javaType="java.lang.String"/>
+      <arg column="snapshotJson" javaType="java.lang.String"/>
+      <arg column="createdAt" javaType="java.time.Instant"/>
+      <arg column="updatedAt" javaType="java.time.Instant"/>
+      <arg column="characterId" javaType="java.lang.String"/>
+      <arg column="characterName" javaType="java.lang.String"/>
+      <arg column="className" javaType="java.lang.String"/>
+      <arg column="bio" javaType="java.lang.String"/>
+      <arg column="age" javaType="java.lang.String"/>
+      <arg column="gender" javaType="java.lang.String"/>
+      <arg column="personality" javaType="java.lang.String"/>
+      <arg column="origin" javaType="java.lang.String"/>
+      <arg column="attributesJson" javaType="java.lang.String"/>
+      <arg column="talentsJson" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="adventureColumns">
+    adventure."id" AS "adventureId",
+    adventure."status"::text AS "status",
+    adventure."version",
+    adventure."worldRevisionId",
+    world."code" AS "worldCode",
+    world."name" AS "worldName",
+    adventure."preferredModelProfileId",
+    model_profile."code" AS "preferredModelProfileCode",
+    adventure."snapshotJson"::text AS "snapshotJson",
+    adventure."createdAt",
+    adventure."updatedAt",
+    character."id" AS "characterId",
+    character."name" AS "characterName",
+    character."className",
+    character."bio",
+    character."age",
+    character."gender",
+    character."personality",
+    character."origin",
+    character."attributesJson"::text AS "attributesJson",
+    character."talentsJson"::text AS "talentsJson"
+  </sql>
+
+  <sql id="adventureJoins">
+    FROM "GameSession" adventure
+    JOIN "Character" character ON character."id" = adventure."characterId"
+    JOIN "WorldRevision" world_revision ON world_revision."id" = adventure."worldRevisionId"
+    JOIN "World" world ON world."id" = world_revision."worldId"
+    JOIN "ModelProfile" model_profile ON model_profile."id" = adventure."preferredModelProfileId"
+  </sql>
+
+  <select id="findEligibleSelection" resultType="com.intavern.adventure.persistence.AdventureReferenceSelectionRecord">
+    SELECT
+      world_revision."id" AS "worldRevisionId",
+      world."code" AS "worldCode",
+      world."name" AS "worldName",
+      world_revision."manifestJson"::text AS "worldManifestJson",
+      model_profile."id" AS "modelProfileId",
+      model_revision."id" AS "modelProfileRevisionId",
+      model_profile."code" AS "modelProfileCode",
+      model_profile."name" AS "modelProfileName",
+      policy_release."id" AS "generationPolicyReleaseId",
+      quota_revision."id" AS "quotaPlanRevisionId"
+    FROM "WorldRevision" world_revision
+    JOIN "World" world ON world."id" = world_revision."worldId"
+    JOIN "ModelProfile" model_profile ON model_profile."code" = #{modelProfileCode}
+    JOIN "ModelProfileRevision" model_revision ON model_revision."modelProfileId" = model_profile."id"
+      AND model_revision."lifecycle" = 'ACTIVE'
+    JOIN "GenerationPolicyRelease" policy_release ON policy_release."lifecycle" = 'ACTIVE'
+      AND policy_release."worldSchemaVersion" = world_revision."schemaVersion"
+      AND policy_release."outputContract" = model_revision."outputContract"
+    JOIN "QuotaPlanAssignment" assignment ON assignment."userId" = #{accountId}
+      AND assignment."effectiveFrom" &lt;= #{now}
+      AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{now})
+    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."quotaPlanId" = assignment."quotaPlanId"
+      AND quota_revision."lifecycle" = 'ACTIVE'
+      AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(#{modelProfileCode})
+    WHERE world_revision."id" = #{worldRevisionId} AND world_revision."lifecycle" = 'ACTIVE'
+    ORDER BY assignment."effectiveFrom" DESC, model_revision."activatedAt" DESC, policy_release."activatedAt" DESC
+    LIMIT 1
+  </select>
+
+  <insert id="insertCharacter">
+    INSERT INTO "Character" (
+      "id", "userId", "worldTemplateId", "worldRevisionId", "name", "className", "bio", "age", "gender",
+      "personality", "origin", "attributesJson", "talentsJson", "worldSnapshotJson", "status", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{accountId}, NULL, #{worldRevisionId}, #{name}, #{className}, #{bio}, #{age}, #{gender},
+      #{personality}, #{origin}, CAST(#{attributesJson} AS JSONB), CAST(#{talentsJson} AS JSONB), NULL,
+      'ACTIVE', #{now}, #{now}
+    )
+  </insert>
+
+  <insert id="insertAdventure">
+    INSERT INTO "GameSession" (
+      "id", "userId", "characterId", "worldTemplateId", "worldRevisionId", "preferredModelProfileId",
+      "status", "version", "roundCount", "currentAttributesJson", "pendingOptionsJson", "snapshotJson",
+      "lastCheckpointTurnNo", "startedAt", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{accountId}, #{characterId}, NULL, #{worldRevisionId}, #{preferredModelProfileId},
+      'DRAFT', 0, 0, CAST(#{currentAttributesJson} AS JSONB), '[]'::jsonb, CAST(#{snapshotJson} AS JSONB),
+      0, #{now}, #{now}, #{now}
+    )
+  </insert>
+
+  <select id="findOwnedAdventure" resultMap="adventureRow">
+    SELECT <include refid="adventureColumns"/>
+    <include refid="adventureJoins"/>
+    WHERE adventure."id" = #{adventureId} AND adventure."userId" = #{accountId}
+  </select>
+
+  <select id="listOwnedAdventures" resultMap="adventureRow">
+    SELECT <include refid="adventureColumns"/>
+    <include refid="adventureJoins"/>
+    WHERE adventure."userId" = #{accountId}
+    ORDER BY adventure."updatedAt" DESC, adventure."id"
+  </select>
+
+  <select id="listAdventureOptions" resultType="com.intavern.adventure.persistence.AdventureOptionRecord">
+    SELECT DISTINCT
+      world_revision."id" AS "worldRevisionId",
+      world."code" AS "worldCode",
+      world."name" AS "worldName",
+      model_profile."code" AS "modelProfileCode",
+      model_profile."name" AS "modelProfileName",
+      model_revision."capabilityTier"
+    FROM "WorldRevision" world_revision
+    JOIN "World" world ON world."id" = world_revision."worldId"
+    JOIN "ModelProfileRevision" model_revision ON model_revision."lifecycle" = 'ACTIVE'
+    JOIN "ModelProfile" model_profile ON model_profile."id" = model_revision."modelProfileId"
+    JOIN "GenerationPolicyRelease" policy_release ON policy_release."lifecycle" = 'ACTIVE'
+      AND policy_release."worldSchemaVersion" = world_revision."schemaVersion"
+      AND policy_release."outputContract" = model_revision."outputContract"
+    JOIN "QuotaPlanAssignment" assignment ON assignment."userId" = #{accountId}
+      AND assignment."effectiveFrom" &lt;= #{now}
+      AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{now})
+    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."quotaPlanId" = assignment."quotaPlanId"
+      AND quota_revision."lifecycle" = 'ACTIVE'
+      AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(model_profile."code")
+    WHERE world_revision."lifecycle" = 'ACTIVE'
+    ORDER BY world."name", world_revision."id", model_profile."name", model_profile."code"
+  </select>
+
+  <select id="findOwnedAdventureForUpdate" resultMap="adventureRow">
+    SELECT <include refid="adventureColumns"/>
+    <include refid="adventureJoins"/>
+    WHERE adventure."id" = #{adventureId} AND adventure."userId" = #{accountId}
+    FOR UPDATE OF adventure
+  </select>
+
+  <select id="findOpeningReference" resultType="com.intavern.adventure.persistence.OpeningReferenceRecord">
+    SELECT
+      world_revision."id" AS "worldRevisionId",
+      world_revision."manifestJson"::text AS "worldManifestJson",
+      model_revision."id" AS "modelProfileRevisionId",
+      policy_release."id" AS "generationPolicyReleaseId",
+      quota_revision."id" AS "quotaPlanRevisionId"
+    FROM "GameSession" adventure
+    JOIN "WorldRevision" world_revision ON world_revision."id" = adventure."worldRevisionId"
+    JOIN "ModelProfileRevision" model_revision ON model_revision."modelProfileId" = adventure."preferredModelProfileId"
+      AND model_revision."lifecycle" = 'ACTIVE'
+    JOIN "GenerationPolicyRelease" policy_release ON policy_release."lifecycle" = 'ACTIVE'
+      AND policy_release."worldSchemaVersion" = world_revision."schemaVersion"
+      AND policy_release."outputContract" = model_revision."outputContract"
+    JOIN "QuotaPlanAssignment" assignment ON assignment."userId" = #{accountId}
+      AND assignment."effectiveFrom" &lt;= #{now}
+      AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{now})
+    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."quotaPlanId" = assignment."quotaPlanId"
+      AND quota_revision."lifecycle" = 'ACTIVE'
+    JOIN "ModelProfile" model_profile ON model_profile."id" = adventure."preferredModelProfileId"
+      AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(model_profile."code")
+    WHERE adventure."id" = #{adventureId} AND adventure."userId" = #{accountId}
+    ORDER BY assignment."effectiveFrom" DESC, model_revision."activatedAt" DESC, policy_release."activatedAt" DESC
+    LIMIT 1
+  </select>
+
+  <sql id="attemptColumns">
+    attempt."id" AS "attemptId", attempt."adventureId", attempt."accountId", attempt."commandId",
+    attempt."expectedVersion", attempt."status", attempt."modelProfileRevisionId",
+    attempt."generationPolicyReleaseId", attempt."providerModel", attempt."promptTokens",
+    attempt."completionTokens", attempt."failureCode", attempt."failureMessage",
+    reservation."id" AS "reservationId", reservation."status" AS "reservationStatus",
+    attempt."createdAt", attempt."completedAt"
+  </sql>
+
+  <select id="findAttemptByCommand" resultType="com.intavern.adventure.persistence.OpeningAttemptRow">
+    SELECT <include refid="attemptColumns"/>
+    FROM "GenerationAttempt" attempt
+    JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+    WHERE attempt."accountId" = #{accountId} AND attempt."adventureId" = #{adventureId}
+      AND attempt."commandId" = #{commandId}
+  </select>
+
+  <select id="findAttempt" resultType="com.intavern.adventure.persistence.OpeningAttemptRow">
+    SELECT <include refid="attemptColumns"/>
+    FROM "GenerationAttempt" attempt
+    JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+    WHERE attempt."accountId" = #{accountId} AND attempt."id" = #{attemptId}
+  </select>
+
+  <select id="findAttemptForUpdate" resultType="com.intavern.adventure.persistence.OpeningAttemptRow">
+    SELECT <include refid="attemptColumns"/>
+    FROM "GenerationAttempt" attempt
+    JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+    WHERE attempt."accountId" = #{accountId} AND attempt."id" = #{attemptId}
+    FOR UPDATE OF attempt
+  </select>
+
+  <select id="countActiveAttempts" resultType="_int">
+    SELECT COUNT(*) FROM "GenerationAttempt" WHERE "adventureId" = #{adventureId} AND "status" = 'STARTED'
+  </select>
+
+  <insert id="insertOpeningAttempt">
+    INSERT INTO "GenerationAttempt" (
+      "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "status",
+      "modelProfileRevisionId", "generationPolicyReleaseId", "createdAt", "updatedAt"
+    ) VALUES (
+      #{attemptId}, #{adventureId}, #{accountId}, #{commandId}, #{expectedVersion}, 'OPENING', 'STARTED',
+      #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{now}, #{now}
+    )
+  </insert>
+
+  <insert id="insertQuotaReservation">
+    INSERT INTO "QuotaReservation" (
+      "id", "attemptId", "accountId", "adventureId", "quotaPlanRevisionId", "status",
+      "reservedTurns", "reservedTokens", "createdAt", "updatedAt"
+    ) VALUES (
+      #{reservationId}, #{attemptId}, #{accountId}, #{adventureId}, #{quotaPlanRevisionId}, 'RESERVED',
+      1, 0, #{now}, #{now}
+    )
+  </insert>
+
+  <insert id="insertOpeningTurn">
+    INSERT INTO "GameTurn" (
+      "id", "sessionId", "generationAttemptId", "turnNo", "userActionType", "storyText", "optionsJson",
+      "attributesBeforeJson", "attributesAfterJson", "requestTraceId", "promptVersion", "createdAt"
+    ) VALUES (
+      #{turnId}, #{adventureId}, #{attemptId}, 1, 'OPENING', #{storyText}, CAST(#{choicesJson} AS JSONB),
+      CAST(#{attributesJson} AS JSONB), CAST(#{attributesJson} AS JSONB), #{requestTraceId}, #{policyReleaseId}, #{now}
+    )
+  </insert>
+
+  <update id="activateAdventureWithOpening">
+    UPDATE "GameSession"
+    SET "status" = 'ACTIVE', "version" = "version" + 1, "roundCount" = 1,
+      "pendingOptionsJson" = CAST(#{choicesJson} AS JSONB), "snapshotJson" = CAST(#{snapshotJson} AS JSONB),
+      "lastCheckpointTurnNo" = 1, "llmModelName" = #{providerModel}, "updatedAt" = #{now}
+    WHERE "id" = #{adventureId} AND "status" = 'DRAFT' AND "version" = #{expectedVersion}
+  </update>
+
+  <update id="markAttemptSucceeded">
+    UPDATE "GenerationAttempt"
+    SET "status" = 'SUCCEEDED', "providerModel" = #{providerModel}, "promptTokens" = #{promptTokens},
+      "completionTokens" = #{completionTokens}, "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "id" = #{attemptId} AND "status" = 'STARTED'
+  </update>
+
+  <update id="settleReservation">
+    UPDATE "QuotaReservation"
+    SET "status" = 'SETTLED', "settledTokens" = #{settledTokens}, "settledAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "status" = 'RESERVED'
+  </update>
+
+  <insert id="insertQuotaUsage">
+    INSERT INTO "QuotaUsage" (
+      "id", "reservationId", "attemptId", "accountId", "adventureId", "turnId", "turnUnits",
+      "promptTokens", "completionTokens", "occurredAt"
+    ) VALUES (
+      #{usageId}, #{reservationId}, #{attemptId}, #{accountId}, #{adventureId}, #{turnId}, 1,
+      #{promptTokens}, #{completionTokens}, #{now}
+    )
+  </insert>
+
+  <update id="markAttemptFailed">
+    UPDATE "GenerationAttempt"
+    SET "status" = #{status}, "failureCode" = #{failureCode}, "failureMessage" = #{failureMessage},
+      "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "id" = #{attemptId} AND "status" = 'STARTED'
+  </update>
+
+  <update id="releaseReservation">
+    UPDATE "QuotaReservation"
+    SET "status" = 'RELEASED', "releasedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "status" = 'RESERVED'
+  </update>
+
+  <select id="listTurns" resultType="com.intavern.adventure.persistence.AdventureTurnRow">
+    SELECT "id" AS "turnId", "turnNo", "userActionType"::text AS "actionType", "storyText",
+      COALESCE("optionsJson", '[]'::jsonb)::text AS "choicesJson", "createdAt"
+    FROM "GameTurn" WHERE "sessionId" = #{adventureId} ORDER BY "turnNo"
+  </select>
+</mapper>

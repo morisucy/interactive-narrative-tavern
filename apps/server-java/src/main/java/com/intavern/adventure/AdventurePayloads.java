@@ -1,0 +1,88 @@
+package com.intavern.adventure;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+public final class AdventurePayloads {
+
+  private AdventurePayloads() {
+  }
+
+  public record ChoicePayload(String choiceId, String text) {
+  }
+
+  public record AdventureSnapshotPayload(
+    String narrative,
+    List<ChoicePayload> choices,
+    Map<String, Integer> attributes
+  ) {
+  }
+
+  public record ModelProfileOptionPayload(
+    String code,
+    String name,
+    String capabilityTier
+  ) {
+  }
+
+  public record AdventureOptionPayload(
+    String worldRevisionId,
+    String worldCode,
+    String worldName,
+    List<ModelProfileOptionPayload> modelProfiles
+  ) {
+  }
+
+  public record CharacterPayload(
+    String characterId,
+    String name,
+    String className,
+    String bio,
+    String age,
+    String gender,
+    String personality,
+    String origin,
+    Map<String, Integer> attributes,
+    List<String> talentIds
+  ) {
+  }
+
+  public record TurnPayload(
+    String turnId,
+    int turnNo,
+    String actionType,
+    String storyText,
+    List<ChoicePayload> choices,
+    Instant createdAt
+  ) {
+  }
+
+  public record AdventurePayload(
+    String adventureId,
+    String status,
+    int version,
+    String worldRevisionId,
+    String worldCode,
+    String worldName,
+    String preferredModelProfileCode,
+    CharacterPayload character,
+    AdventureSnapshotPayload snapshot,
+    List<TurnPayload> turns,
+    Instant createdAt,
+    Instant updatedAt
+  ) {
+  }
+
+  public record OpeningAttemptPayload(
+    String attemptId,
+    String commandId,
+    String status,
+    String failureCode,
+    String failureMessage,
+    Instant createdAt,
+    Instant completedAt,
+    AdventurePayload adventure
+  ) {
+  }
+}

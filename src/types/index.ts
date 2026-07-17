@@ -115,6 +115,9 @@ export interface GameSetup {
   playerName: string;
   backstory: string;
   worldType: WorldType;
+  worldRevisionId?: string;
+  worldCode?: string;
+  modelProfileCode?: string;
 }
 
 export interface CharacterInfo {
@@ -138,6 +141,8 @@ export interface GameState {
 export interface AdventureRecord {
   id: string;
   date: string;
+  status?: string;
+  version?: number;
   setup: GameSetup;
   characterInfo?: CharacterInfo | null;
   attributes: DynamicAttribute[];

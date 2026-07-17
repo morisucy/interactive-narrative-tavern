@@ -10,6 +10,7 @@ public final class PermissionCatalog {
   public static final String ACCOUNT_READ = "account.read";
   public static final String ACCESS_ROLE_ASSIGN = "access.role.assign";
   public static final String AUTH_ME_READ = "auth.me.read";
+  public static final String ADVENTURE_PLAY = "adventure.play";
   public static final String ADVENTURE_READ = "adventure.read";
   public static final String QUOTA_USAGE_READ = "quota.usage.read";
   public static final String REFERENCE_CONFIG_READ = "reference.config.read";
@@ -24,6 +25,7 @@ public final class PermissionCatalog {
     ACCOUNT_READ,
     ACCESS_ROLE_ASSIGN,
     AUTH_ME_READ,
+    ADVENTURE_PLAY,
     ADVENTURE_READ,
     QUOTA_USAGE_READ,
     REFERENCE_CONFIG_READ,

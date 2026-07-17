@@ -1,8 +1,10 @@
-import { useState, useMemo, type CSSProperties } from 'react';
+import { useEffect, useState, useMemo, type CSSProperties } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
-import { WORLD_CONFIGS, getWorldConfig, hexToRgbStr } from '../worldConfigs';
+import { getWorldConfig, hexToRgbStr } from '../worldConfigs';
 import type { AdventureRecord, ModelConfig } from '../types';
+import { listAdventureOptions } from '../services/adventureClient';
 
 interface SetupViewProps {
   onLoadHistory?: (record: AdventureRecord) => void;
@@ -20,6 +22,40 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
   const [showModelConfig, setShowModelConfig] = useState(false);
   const [attemptedNext, setAttemptedNext] = useState(false);
   const isCustomWorldActive = setup.worldType === 'custom_world' && Boolean(customWorldConfig);
+  const adventureOptionsQuery = useQuery({
+    queryKey: ['player', 'adventure-options'],
+    queryFn: listAdventureOptions,
+  });
+  const adventureOptions = adventureOptionsQuery.data ?? [];
+  const selectedWorld = adventureOptions.find((option) => option.worldRevisionId === setup.worldRevisionId)
+    ?? adventureOptions[0];
+  const selectedModelProfile = selectedWorld?.modelProfiles.find((profile) => profile.code === setup.modelProfileCode)
+    ?? selectedWorld?.modelProfiles[0];
+
+  useEffect(() => {
+    if (isCustomWorldActive || !selectedWorld || !selectedModelProfile) {
+      return;
+    }
+    if (
+      setup.worldRevisionId !== selectedWorld.worldRevisionId
+      || setup.modelProfileCode !== selectedModelProfile.code
+    ) {
+      setWorldType('fantasy');
+      setSetup({
+        worldRevisionId: selectedWorld.worldRevisionId,
+        worldCode: selectedWorld.worldCode,
+        modelProfileCode: selectedModelProfile.code,
+      });
+    }
+  }, [
+    isCustomWorldActive,
+    selectedModelProfile,
+    selectedWorld,
+    setSetup,
+    setWorldType,
+    setup.modelProfileCode,
+    setup.worldRevisionId,
+  ]);
 
   const handleRandomName = () => {
     setIsGeneratingName(true);
@@ -138,7 +174,15 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
 
 
   // 是否准备就绪：如果开启了必填，则必须生成背景故事；否则只需名字即可进入。同时拦截所有生成状态。
-  const isReady = Boolean(name.trim() && (!isBioRequired || setup.backstory) && !isGenerating && !isGeneratingName);
+  const isReady = Boolean(
+    name.trim()
+    && (!isBioRequired || setup.backstory)
+    && !isGenerating
+    && !isGeneratingName
+    && !isCustomWorldActive
+    && selectedWorld
+    && selectedModelProfile
+  );
   // 实际职业列表已移至 CharacterCreationView
 
   // 生成固定的粒子列表，避免重渲染时位置扑烁
@@ -339,14 +383,14 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                           const randomTheme = themes[Math.floor(Math.random() * themes.length)];
                           setCustomTheme(randomTheme);
                         }}
-                        className="px-2 py-2 rounded-lg bg-gray-700 text-gray-300 hover:bg-gray-600 text-xs shadow-sm transition-colors"
+                        className="min-h-11 min-w-11 rounded-lg bg-gray-700 px-2 text-gray-300 hover:bg-gray-600 text-xs shadow-sm transition-colors"
                         title="随机灵感"
                     >
                       🎲
                     </button>
                     <button
                         onClick={() => customTheme.trim() && window.dispatchEvent(new CustomEvent('customWorldReady', { detail: customTheme }))}
-                        className="px-3 py-2 rounded-lg bg-purple-500/20 text-purple-300 text-xs hover:bg-purple-500/30 transition-colors shadow-sm"
+                        className="min-h-11 rounded-lg bg-purple-500/20 px-3 text-purple-300 text-xs hover:bg-purple-500/30 transition-colors shadow-sm"
                     >
                       生成
                     </button>
@@ -358,18 +402,24 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                 </>
             )}
 
-            <div className="grid grid-cols-2 gap-2 mt-3">
-              {Object.values(WORLD_CONFIGS).map((config) => (
+            <div className="grid grid-cols-1 gap-2 mt-3 sm:grid-cols-2">
+              {adventureOptions.map((option) => (
                   <motion.button
-                      key={config.type}
+                      key={option.worldRevisionId}
                       whileTap={{ scale: 0.98 }}
                       onClick={() => {
-                        setWorldType(config.type);
-                        setSetup({ backstory: '' });
+                        const modelProfileCode = option.modelProfiles[0]?.code;
+                        setWorldType('fantasy');
+                        setSetup({
+                          backstory: '',
+                          worldRevisionId: option.worldRevisionId,
+                          worldCode: option.worldCode,
+                          modelProfileCode,
+                        });
                         setAttemptedNext(false);
                       }}
-                      className={`relative p-2 rounded-lg border-2 transition-colors text-left overflow-hidden ${
-                          setup.worldType === config.type
+                      className={`relative min-h-11 rounded-lg border-2 p-2 transition-colors text-left overflow-hidden ${
+                          selectedWorld?.worldRevisionId === option.worldRevisionId
                               ? 'border-transparent'
                               : 'bg-gray-800/20 hover:bg-gray-800/40 shadow-sm'
                       }`}
@@ -379,8 +429,8 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                         className="absolute inset-0 z-0 rounded-lg overflow-hidden"
                         initial={false}
                         animate={{
-                          opacity: setup.worldType === config.type ? 1 : 0,
-                          scale: setup.worldType === config.type ? 1 : 0.95
+                          opacity: selectedWorld?.worldRevisionId === option.worldRevisionId ? 1 : 0,
+                          scale: selectedWorld?.worldRevisionId === option.worldRevisionId ? 1 : 0.95
                         }}
                         transition={{ duration: 0.3 }}
                         style={{
@@ -396,7 +446,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                         }}
                     >
                       {/* 自动循环的高光扫光效果 */}
-                      {setup.worldType === config.type && (
+                      {selectedWorld?.worldRevisionId === option.worldRevisionId && (
                           <motion.div
                               className="absolute top-0 bottom-0 w-[40%] sm:w-[30%] pointer-events-none"
                               style={{
@@ -419,23 +469,29 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                     <motion.div
                         className="relative z-10 font-bold text-xs sm:text-sm drop-shadow-[0_0_5px_rgba(255,255,255,0.8)]"
                         initial={false}
-                        animate={{ color: setup.worldType === config.type ? '#ffffff' : config.color }}
+                        animate={{ color: selectedWorld?.worldRevisionId === option.worldRevisionId ? '#ffffff' : config.color }}
                         transition={{ duration: 0.4 }}
                     >
-                      {config.title}
+                      {option.worldName}
                     </motion.div>
 
                     <motion.div
                         className="relative z-10 text-xs hidden sm:block drop-shadow-md"
                         initial={false}
-                        animate={{ color: setup.worldType === config.type ? '#e2e8f0' : '#94a3b8' }}
+                        animate={{ color: selectedWorld?.worldRevisionId === option.worldRevisionId ? '#e2e8f0' : '#94a3b8' }}
                         transition={{ duration: 0.4 }}
                     >
-                      {config.desc}
+                      {option.worldCode} · {option.modelProfiles.length} 个模型档位
                     </motion.div>
                   </motion.button>
               ))}
             </div>
+            {adventureOptionsQuery.isLoading && (
+              <div className="mt-3 text-xs text-gray-400">正在加载可玩世界...</div>
+            )}
+            {adventureOptionsQuery.isError && (
+              <div className="mt-3 text-xs text-rose-300">可玩世界加载失败，请稍后重试。</div>
+            )}
           </div>
 
           {/* 角色基础信息 */}
@@ -458,7 +514,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                   whileTap={{ scale: 0.95 }}
                   onClick={handleRandomName}
                   disabled={isGeneratingName}
-                  className="px-2.5 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm text-gray-300 shadow-sm transition-colors"
+                  className="min-h-11 min-w-11 rounded-lg bg-gray-700 px-2.5 text-sm text-gray-300 shadow-sm transition-colors hover:bg-gray-600"
               >
                 {isGeneratingName ? '...' : '🎲'}
               </motion.button>
@@ -486,13 +542,13 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                 <button
                     onClick={() => { setBioMode('random'); handleRandomBio(); }}
                     disabled={isGenerating}
-                    className={`px-2 py-1 rounded ${bioMode === 'random' ? 'text-purple-300' : 'text-gray-500'}`}
+                    className={`min-h-11 rounded px-2 ${bioMode === 'random' ? 'text-purple-300' : 'text-gray-500'}`}
                 >
                   随机生成
                 </button>
                 <button
                     onClick={() => setBioMode('input')}
-                    className={`px-2 py-1 rounded ${bioMode === 'input' ? 'text-purple-300' : 'text-gray-500'}`}
+                    className={`min-h-11 rounded px-2 ${bioMode === 'input' ? 'text-purple-300' : 'text-gray-500'}`}
                 >
                   手动输入
                 </button>
@@ -535,7 +591,31 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
             )}
           </div>
 
-          {/* 模型配置 */}
+          {!isCustomWorldActive && selectedWorld && (
+            <div className="mb-4">
+              <label className="mb-2 block text-xs font-medium text-gray-300 sm:text-sm">模型档位</label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {selectedWorld.modelProfiles.map((profile) => (
+                  <button
+                    key={profile.code}
+                    type="button"
+                    onClick={() => setSetup({ modelProfileCode: profile.code })}
+                    className={`min-h-11 rounded-lg border px-3 py-2 text-left transition-colors ${
+                      selectedModelProfile?.code === profile.code
+                        ? 'border-cyan-300/50 bg-cyan-300/15 text-white'
+                        : 'border-white/10 bg-white/5 text-gray-400 hover:border-white/20'
+                    }`}
+                  >
+                    <span className="block text-sm font-medium">{profile.name}</span>
+                    <span className="mt-1 block text-[10px] text-gray-400">{profile.capabilityTier}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 自定义世界迁移完成前，仅测试路径保留浏览器模型配置。 */}
+          {isCustomWorldActive && (
           <div className="mb-4">
             <button
                 onClick={() => setShowModelConfig(!showModelConfig)}
@@ -666,6 +746,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                 </div>
             )}
           </div>
+          )}
 
           {/* 历史记录回顾 */}
           {adventureHistory.length > 0 && (
@@ -682,7 +763,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                           <div className="flex items-center gap-2">
                             <button
                                 onClick={() => onLoadHistory?.(record)}
-                                className={`px-2 py-1 text-[10px] rounded transition-colors ${
+                                className={`min-h-11 rounded px-2 py-1 text-[10px] transition-colors ${
                                     record.isFinished
                                         ? 'bg-purple-500/20 text-purple-300 hover:bg-purple-500/30'
                                         : 'bg-green-500/20 text-green-300 hover:bg-green-500/30'
@@ -692,7 +773,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                             </button>
                             <button
                                 onClick={() => deleteHistory(record.id)}
-                                className="p-1 text-gray-500 hover:text-red-400 transition-colors"
+                                className="min-h-11 min-w-11 text-gray-500 transition-colors hover:text-red-400"
                             >
                               🗑️
                             </button>
@@ -727,7 +808,14 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                 onClick={() => {
                   if (isReady) {
                     window.dispatchEvent(new CustomEvent('setupComplete', {
-                      detail: { name, worldType: setup.worldType, backstory: setup.backstory }
+                      detail: {
+                        name,
+                        worldType: setup.worldType,
+                        backstory: setup.backstory,
+                        worldRevisionId: selectedWorld?.worldRevisionId,
+                        worldCode: selectedWorld?.worldCode,
+                        modelProfileCode: selectedModelProfile?.code,
+                      }
                     }));
                   } else {
                     setAttemptedNext(true);

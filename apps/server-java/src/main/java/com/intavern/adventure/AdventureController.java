@@ -1,0 +1,96 @@
+package com.intavern.adventure;
+
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.intavern.adventure.AdventurePayloads.AdventurePayload;
+import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
+import com.intavern.adventure.AdventurePayloads.OpeningAttemptPayload;
+import com.intavern.adventure.dto.CreateAdventureRequest;
+import com.intavern.adventure.dto.StartOpeningRequest;
+import com.intavern.common.api.ApiResponse;
+import com.intavern.common.api.ApiResponseFactory;
+import com.intavern.common.web.TraceIdFilter;
+import com.intavern.security.CurrentUserContext;
+import com.intavern.security.PermissionCatalog;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/adventures")
+public class AdventureController {
+
+  private final AdventureService adventureService;
+  private final ApiResponseFactory responses;
+
+  public AdventureController(AdventureService adventureService, ApiResponseFactory responses) {
+    this.adventureService = adventureService;
+    this.responses = responses;
+  }
+
+  @GetMapping
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<List<AdventurePayload>> list(HttpServletRequest request) {
+    return responses.ok(
+      adventureService.list(CurrentUserContext.require()),
+      traceId(request)
+    );
+  }
+
+  @GetMapping("/options")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<List<AdventureOptionPayload>> options(HttpServletRequest request) {
+    return responses.ok(
+      adventureService.options(CurrentUserContext.require()),
+      traceId(request)
+    );
+  }
+
+  @GetMapping("/{adventureId}")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<AdventurePayload> detail(
+    @PathVariable String adventureId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adventureService.detail(CurrentUserContext.require(), adventureId),
+      traceId(request)
+    );
+  }
+
+  @PostMapping
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<AdventurePayload> create(
+    @Valid @RequestBody CreateAdventureRequest body,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adventureService.createDraft(CurrentUserContext.require(), body),
+      traceId(request)
+    );
+  }
+
+  @PostMapping("/{adventureId}/opening-attempts")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<OpeningAttemptPayload> opening(
+    @PathVariable String adventureId,
+    @Valid @RequestBody StartOpeningRequest body,
+    HttpServletRequest request
+  ) {
+    String traceId = traceId(request);
+    return responses.ok(
+      adventureService.startOpening(CurrentUserContext.require(), adventureId, body, traceId),
+      traceId
+    );
+  }
+
+  private String traceId(HttpServletRequest request) {
+    Object traceId = request.getAttribute(TraceIdFilter.MDC_KEY);
+    return traceId instanceof String value ? value : "unknown";
+  }
+}

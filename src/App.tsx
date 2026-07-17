@@ -9,11 +9,18 @@ import { CustomWorldUploadView } from './components/CustomWorldUploadView';
 import { FLUID_BACKGROUND_PRESET_OPTIONS, FluidBackground, type FluidBackgroundPreset } from './components/FluidBackground';
 import { LoginView } from './components/LoginView';
 import { usePlayerAuth } from './components/PlayerAuthProvider';
-import { parseCustomWorld, generateOpening } from './services/llmService';
+import { parseCustomWorld } from './services/llmService';
 import { projectPlayerMenus, type PlayerMenuItem } from './services/playerQueries';
-import type { AdventureRecord, WorldType, DynamicAttribute, LLMResponsePayload } from './types';
+import {
+  createDraftAdventure,
+  getAdventure,
+  mapAdventureToRecord,
+  startOpeningAttempt,
+  type PlayerAdventure,
+} from './services/adventureClient';
+import type { AdventureRecord, WorldType, DynamicAttribute, GameSetup, LLMResponsePayload } from './types';
 
-export type SetupPhase = 'setup' | 'creation' | 'playing' | 'endgame' | 'custom';
+export type SetupPhase = 'setup' | 'creation' | 'opening' | 'playing' | 'endgame' | 'custom';
 
 const BACKGROUND_PRESET_STORAGE_KEY = 'interactive-narrative-tavern.background-preset';
 
@@ -31,21 +38,20 @@ function getInitialBackgroundPreset(): FluidBackgroundPreset {
 function App() {
   const {
     setup,
-    addHistory,
     setSetup,
     setAttributes,
     setTalents,
     initAttributesForWorld,
-    modelConfig,
+    isLoading,
     setLoading,
-    loadFromHistory,
     setCustomWorldConfig,
     customWorldConfig,
     setPendingOptions,
     endGame,
     refreshAdventureHistory,
     characterInfo,
-    setCharacterInfo
+    setCharacterInfo,
+    applyServerAdventure,
   } = useGameStore();
   const { authentication, isReady: isAuthReady, logout } = usePlayerAuth();
   const [setupPhase, setSetupPhase] = useState<SetupPhase>('setup');
@@ -53,10 +59,16 @@ function App() {
   const [isBackgroundPreview, setIsBackgroundPreview] = useState(false);
 
   const [mode, setMode] = useState<'preset' | 'custom'>('preset');
-  const [setupData, setSetupData] = useState({ name: '', worldType: 'fantasy' as WorldType, backstory: '' });
+  const [setupData, setSetupData] = useState<GameSetup>({
+    playerName: '',
+    worldType: 'fantasy',
+    backstory: '',
+  });
   // 开场白生成阶段的初始选项（生成完开场白后自动生成）
   const [openingInitialOptions, setOpeningInitialOptions] = useState<LLMResponsePayload['next_options']>([]);
   const [activePath, setActivePath] = useState(() => window.location.pathname || '/');
+  const [openingDraft, setOpeningDraft] = useState<PlayerAdventure | null>(null);
+  const [openingError, setOpeningError] = useState<string | null>(null);
   const isCustomModeReady = mode === 'custom' && Boolean(customWorldConfig);
   const currentUser = authentication?.user ?? null;
   const capabilities = authentication?.capabilities ?? null;
@@ -104,13 +116,36 @@ function App() {
 
   useEffect(() => {
     const handleSetupComplete = (event: Event) => {
-      const e = event as CustomEvent<typeof setupData & { characterInfo?: { playerClass: string; appearance: string; gender: string } }>;
-      setSetupData({ name: e.detail.name, worldType: e.detail.worldType, backstory: e.detail.backstory });
+      const e = event as CustomEvent<{
+        name: string;
+        worldType: WorldType;
+        backstory: string;
+        worldRevisionId?: string;
+        worldCode?: string;
+        modelProfileCode?: string;
+        characterInfo?: { playerClass: string; appearance: string; gender: string };
+      }>;
+      setSetupData({
+        playerName: e.detail.name,
+        worldType: e.detail.worldType,
+        backstory: e.detail.backstory,
+        worldRevisionId: e.detail.worldRevisionId,
+        worldCode: e.detail.worldCode,
+        modelProfileCode: e.detail.modelProfileCode,
+      });
       setSetup({
         playerName: e.detail.name,
         worldType: e.detail.worldType,
         backstory: e.detail.backstory,
+        worldRevisionId: e.detail.worldRevisionId,
+        worldCode: e.detail.worldCode,
+        modelProfileCode: e.detail.modelProfileCode,
       });
+      if (!e.detail.worldRevisionId || !e.detail.modelProfileCode) {
+        setOpeningError('当前世界尚未发布到服务器，暂时无法开始服务器冒险。');
+        setSetupPhase('setup');
+        return;
+      }
       if (e.detail.characterInfo) {
         setCharacterInfo(e.detail.characterInfo);
       }
@@ -139,7 +174,7 @@ function App() {
           backstory: '',
           worldType: 'custom_world' as WorldType,
         });
-        setSetupData({ name: '', backstory: '', worldType: 'custom_world' as WorldType });
+        setSetupData({ playerName: '', backstory: '', worldType: 'custom_world' as WorldType });
         setMode('custom');
         setSetupPhase('setup');
         setOpeningInitialOptions([]);
@@ -156,7 +191,7 @@ function App() {
               backstory: '',
               worldType: 'custom_world' as WorldType,
             });
-            setSetupData({ name: '', backstory: '', worldType: 'custom_world' as WorldType });
+            setSetupData({ playerName: '', backstory: '', worldType: 'custom_world' as WorldType });
             setMode('custom');
             setSetupPhase('setup');
             setOpeningInitialOptions([]);
@@ -174,7 +209,41 @@ function App() {
       window.removeEventListener('backToSetup', handleBackToSetup);
       window.removeEventListener('customWorldReady', handleCustomWorldReady);
     };
-  }, [initAttributesForWorld, setCustomWorldConfig, setLoading, setPendingOptions, setSetup, setCharacterInfo, setupData]);
+  }, [initAttributesForWorld, setCustomWorldConfig, setLoading, setPendingOptions, setSetup, setCharacterInfo]);
+
+  const runOpeningAttempt = async (draft: PlayerAdventure) => {
+    setOpeningDraft(draft);
+    setOpeningError(null);
+    setLoading(true);
+    setSetupPhase('opening');
+    try {
+      const result = await startOpeningAttempt(
+        draft.adventureId,
+        crypto.randomUUID(),
+        draft.version,
+      );
+      setOpeningDraft(result.adventure);
+      applyServerAdventure(result.adventure);
+      if (result.status !== 'SUCCEEDED') {
+        setOpeningError(result.failureMessage || '开场生成未完成，请重试。');
+        return;
+      }
+      const choices = result.adventure.snapshot.choices.map((choice) => ({
+        text: choice.text,
+        impact: {},
+      }));
+      setOpeningInitialOptions(choices);
+      setPendingOptions(choices);
+      setSetupPhase('playing');
+      await refreshAdventureHistory();
+    } catch (error) {
+      console.error('Failed to start Adventure opening:', error);
+      setOpeningError(error instanceof Error ? error.message : '开场生成失败，请重试。');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleConfirmCreation = async (attrs: { id: string; value: number }[], talentIds: string[]) => {
     const dynamicAttrs: DynamicAttribute[] = attrs.map(a => ({ id: a.id, value: a.value }));
     setAttributes(dynamicAttrs);
@@ -184,50 +253,38 @@ function App() {
     useGameStore.getState().clearHistory();
     setOpeningInitialOptions([]);
     setPendingOptions([]);
+    setOpeningDraft(null);
+    setOpeningError(null);
     setLoading(true);
-    setSetupPhase('playing'); // 立即跳转到游戏界面展示 loading
+    setSetupPhase('opening');
 
     try {
-      const currentSessionId = useGameStore.getState().sessionId;
-      const openingRes = await generateOpening(useGameStore.getState().setup, customWorldConfig, modelConfig);
-
-      if (useGameStore.getState().sessionId !== currentSessionId) {
-        console.log('Detected stale opening session, skipping.');
-        return;
+      const currentSetup = useGameStore.getState().setup;
+      const currentCharacter = useGameStore.getState().characterInfo;
+      if (!currentSetup.worldRevisionId || !currentSetup.modelProfileCode) {
+        throw new Error('当前没有可用的世界版本或模型档位。');
       }
-
-      if (openingRes) {
-        addHistory({ role: 'assistant', content: openingRes.story_text });
-        setOpeningInitialOptions(openingRes.next_options);
-        setPendingOptions(openingRes.next_options);
-      } else {
-        // 降级处理
-        const fallbackText = `${setupData.name}来到了${setupData.worldType === 'custom_world' ? '未知' : setupData.worldType}的世界，旅程即将开始...`;
-        addHistory({ role: 'assistant', content: fallbackText });
-        const fallbackOptions = [
-          { text: '小心翼翼地观察四周', impact: {} },
-          { text: '试图大声呼救', impact: {} },
-          { text: '检查身上的随身物品', impact: {} },
-        ];
-        setOpeningInitialOptions(fallbackOptions);
-        setPendingOptions(fallbackOptions);
-      }
-
-      // 确保在切换到 playing 前保存一次初始状态
-      setTimeout(() => {
-        void useGameStore.getState().saveCurrentToHistory();
-      }, 100);
+      const bio = [currentSetup.backstory, currentCharacter?.appearance]
+        .filter(Boolean)
+        .join('\n');
+      const draft = await createDraftAdventure({
+        worldRevisionId: currentSetup.worldRevisionId,
+        modelProfileCode: currentSetup.modelProfileCode,
+        character: {
+          name: currentSetup.playerName,
+          className: currentCharacter?.playerClass.trim() || 'Adventurer',
+          bio,
+          gender: currentCharacter?.gender || undefined,
+          attributes: Object.fromEntries(attrs.map((attribute) => [attribute.id, attribute.value])),
+          talentIds,
+        },
+      });
+      setOpeningDraft(draft);
+      applyServerAdventure(draft);
+      await runOpeningAttempt(draft);
     } catch (error) {
-      console.error('Failed to generate opening:', error);
-      // 降级处理
-      addHistory({ role: 'assistant', content: '命运的开篇似乎由于虚空的干扰而变得模糊...但你的脚步并未停歇。' });
-      const fallbackOptions = [
-        { text: '环顾四周', impact: {} },
-        { text: '检查行囊', impact: {} },
-        { text: '大声呼喊', impact: {} },
-      ];
-      setOpeningInitialOptions(fallbackOptions);
-      setPendingOptions(fallbackOptions);
+      console.error('Failed to create Draft Adventure:', error);
+      setOpeningError(error instanceof Error ? error.message : '草稿冒险创建失败，请重试。');
     } finally {
       setLoading(false);
     }
@@ -237,6 +294,8 @@ function App() {
     setMode('preset');
     setSetupPhase('setup');
     setOpeningInitialOptions([]);
+    setOpeningDraft(null);
+    setOpeningError(null);
   };
 
   const handleEndGame = () => {
@@ -251,22 +310,27 @@ function App() {
     setMode('preset');
     setSetupPhase('setup');
     setOpeningInitialOptions([]);
-    setSetupData({ name: '', worldType: 'fantasy', backstory: '' });
+    setSetupData({ playerName: '', worldType: 'fantasy', backstory: '' });
     setCustomWorldConfig(null);
+    setOpeningDraft(null);
+    setOpeningError(null);
   };
 
   const handleLoadHistory = async (record: AdventureRecord) => {
-    await loadFromHistory(record);
-    const nextRecord = useGameStore.getState().adventureHistory.find((item) => item.id === record.id) || record;
+    const adventure = await getAdventure(record.id);
+    applyServerAdventure(adventure);
+    const nextRecord = mapAdventureToRecord(adventure);
     setOpeningInitialOptions(nextRecord.pendingOptions || []);
-    setSetupData({
-      name: nextRecord.setup.playerName,
-      worldType: nextRecord.setup.worldType,
-      backstory: nextRecord.setup.backstory,
-    });
+    setSetupData({ ...nextRecord.setup });
     setMode(nextRecord.setup.worldType === 'custom_world' ? 'custom' : 'preset');
 
-    if (!nextRecord.isFinished) {
+    if (adventure.status === 'DRAFT') {
+      setOpeningDraft(adventure);
+      setOpeningError('这个草稿的开场尚未完成，可以继续重试。');
+      setSetupPhase('opening');
+    } else if (!nextRecord.isFinished) {
+      setOpeningDraft(null);
+      setOpeningError(null);
       setSetupPhase('playing');
     } else {
       setSetupPhase('setup');
@@ -351,7 +415,7 @@ function App() {
               onClick={() => {
                 void logout();
               }}
-              className="glass-card min-h-10 px-3 py-2 text-xs text-rose-100 transition hover:bg-rose-400/10 sm:px-4 sm:py-3 sm:text-sm"
+              className="glass-card min-h-11 px-3 py-2 text-xs text-rose-100 transition hover:bg-rose-400/10 sm:px-4 sm:py-3 sm:text-sm"
             >
               退出登录
             </button>
@@ -386,7 +450,7 @@ function App() {
                           transition={{ type: "spring", stiffness: 300, damping: 30 }}
                       >
                         <SetupView
-                            key={`setup-${setupData.name}-${setupData.worldType}-${setupData.backstory}`}
+                            key={`setup-${setupData.playerName}-${setupData.worldType}-${setupData.backstory}`}
                             onLoadHistory={handleLoadHistory}
                         />
                       </motion.div>
@@ -398,12 +462,75 @@ function App() {
           {setupPhase === 'creation' && (
               <motion.div key="creation" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                 <CharacterCreationView
-                    setupData={setupData}
+                    setupData={{
+                      name: setupData.playerName,
+                      worldType: setupData.worldType,
+                      backstory: setupData.backstory,
+                    }}
                     characterInfo={characterInfo}
                     onConfirm={handleConfirmCreation}
                     onBack={handleBackToSetup}
                 />
               </motion.div>
+          )}
+
+          {setupPhase === 'opening' && (
+            <motion.div
+              key="opening"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex min-h-screen w-full items-center justify-center px-4 py-24"
+            >
+              <div className="glass-card w-full max-w-lg rounded-lg border border-white/10 p-5 text-center sm:p-7">
+                <div className="text-xs text-cyan-200/80">
+                  {openingDraft?.worldName || setupData.worldCode || 'Adventure'}
+                </div>
+                <h2 className="mt-2 text-xl font-semibold text-white sm:text-2xl">
+                  {openingDraft ? `${openingDraft.character.name} 的开场` : '正在保存草稿冒险'}
+                </h2>
+                {isLoading && !openingError ? (
+                  <div className="mt-6">
+                    <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-white/15 border-t-cyan-300" />
+                    <p className="mt-4 text-sm text-gray-300">叙事正在生成，草稿已经安全保存。</p>
+                  </div>
+                ) : openingError ? (
+                  <div className="mt-6">
+                    <p className="rounded-lg border border-rose-300/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
+                      {openingError}
+                    </p>
+                    <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                      <button
+                        type="button"
+                        disabled={isLoading}
+                        onClick={() => {
+                          if (openingDraft) {
+                            void runOpeningAttempt(openingDraft);
+                            return;
+                          }
+                          const state = useGameStore.getState();
+                          void handleConfirmCreation(
+                            state.attributes.map(({ id, value }) => ({ id, value })),
+                            state.talents,
+                          );
+                        }}
+                        className="min-h-11 flex-1 rounded-lg bg-cyan-300/20 px-4 py-2 text-sm font-medium text-cyan-50 transition hover:bg-cyan-300/30 disabled:opacity-50"
+                      >
+                        重试
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isLoading}
+                        onClick={handleBackToSetup}
+                        className="min-h-11 flex-1 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-gray-200 transition hover:bg-white/10 disabled:opacity-50"
+                      >
+                        返回设置
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </motion.div>
           )}
 
           {/* Bug 3 修复：只用 setupPhase 控制，避免 playing 和 endgame 同时渲染 */}
@@ -450,7 +577,7 @@ function PlayerMenuNavigation({
           key={item.code}
           type="button"
           onClick={() => onNavigate(item.path)}
-          className={`min-h-10 whitespace-nowrap rounded-lg px-4 text-sm transition ${
+          className={`min-h-11 whitespace-nowrap rounded-lg px-4 text-sm transition ${
             activePath === item.path
               ? 'bg-cyan-300 text-slate-950'
               : 'text-gray-200 hover:bg-white/10'

@@ -218,7 +218,7 @@ class FlywaySchemaTest {
           GROUP BY r."code"
           ORDER BY r."code"
           """))
-          .containsExactly("ADMIN:12", "TESTER:4", "USER:3");
+          .containsExactly("ADMIN:13", "TESTER:5", "USER:4");
         assertThat(queryStrings(connection, """
           SELECT application."code" || ':' || menu."code"
           FROM "RoleTemplateMenuGrant" grant_row

@@ -657,7 +657,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                     whileTap={{ scale: 0.95 }}
                     onClick={handleCustomSubmit}
                     disabled={isLoading || !customInput.trim()}
-                    className="relative z-10 px-6 py-2 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-black uppercase tracking-widest shadow-lg hover:brightness-110 transition-all disabled:opacity-30 disabled:grayscale"
+                    className="relative z-10 min-h-11 px-6 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-black uppercase tracking-widest shadow-lg hover:brightness-110 transition-all disabled:opacity-30 disabled:grayscale"
                 >
                   {isLoading ? '...' : 'Send'}
                 </motion.button>
@@ -672,7 +672,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                         onExitToSetup();
                       }
                     }}
-                    className="text-[9px] text-gray-500 hover:text-gray-300 font-bold uppercase tracking-widest transition-all"
+                    className="min-h-11 px-2 text-[9px] text-gray-500 hover:text-gray-300 font-bold uppercase tracking-widest transition-all"
                 >
                   💾 Save & Exit
                 </button>

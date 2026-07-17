@@ -2,15 +2,16 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
   appendPersistedTurn,
-  createPersistedSession,
   deletePersistedSession,
   finalizePersistedSession,
-  listPersistedSaves,
-  loadPersistedSession,
-  mapPersistedDetailToAdventureRecord,
-  mapPersistedSummaryToAdventureRecord
+  mapPersistedDetailToAdventureRecord
 } from '../services/sessionPersistence';
-import { getCachedPlayerAccountId } from '../services/playerQueries';
+import {
+  getAdventure,
+  listAdventures,
+  mapAdventureToRecord,
+  type PlayerAdventure,
+} from '../services/adventureClient';
 import type {
   AdventureRecord,
   ChatMessage,
@@ -83,6 +84,7 @@ interface GameState {
   loadFromHistory: (record: AdventureRecord) => Promise<void>;
   deleteHistory: (id: string) => Promise<void>;
   refreshAdventureHistory: () => Promise<void>;
+  applyServerAdventure: (adventure: PlayerAdventure) => void;
   resetForLogout: () => void;
   getDefaultModelConfig: (provider: ModelProvider) => ModelConfig;
   setActiveEvent: (event: GameEvent | null) => void;
@@ -210,6 +212,24 @@ export const useGameStore = create<GameState>()(
           syncStatus: 'synced'
         }),
 
+      applyServerAdventure: (adventure) => {
+        const record = mapAdventureToRecord(adventure);
+        set((state) => ({
+          setup: { ...record.setup },
+          characterInfo: record.characterInfo || null,
+          attributes: [...record.attributes],
+          talents: [...record.talents],
+          history: [...record.history],
+          roundCount: record.roundCount,
+          pendingOptions: record.pendingOptions || [],
+          pendingEvent: '',
+          persistedSessionId: record.id,
+          persistedTurnCount: adventure.turns.length,
+          syncStatus: 'synced',
+          adventureHistory: upsertAdventureRecord(state.adventureHistory, record),
+        }));
+      },
+
       setLoading: (loading) => set({ isLoading: loading }),
 
       setFinalResult: (title, comment) =>
@@ -316,37 +336,11 @@ export const useGameStore = create<GameState>()(
         }));
 
         try {
-            const userId = requireCurrentAccountId();
           const assistantTurnCount = countAssistantMessages(state.history);
 
           if (!state.persistedSessionId) {
-            const openingStory = state.history.find((message) => message.role === 'assistant')?.content;
-            set({ syncStatus: 'syncing' });
-            const detail = await createPersistedSession({
-              userId,
-              setup: state.setup,
-              attributes: state.attributes,
-              talents: state.talents,
-              storyText: openingStory,
-              pendingOptions: state.pendingOptions,
-              pendingEvent: state.pendingEvent,
-              customWorldConfig: state.customWorldConfig,
-              modelProvider: state.modelConfig.provider,
-              modelName: state.modelConfig.modelName
-            });
-            if (!detail) {
-              set({ syncStatus: 'error' });
-              console.error('[saveCurrentToHistory] createPersistedSession 同步失败，下次将重试');
-              return;
-            }
-            const persistedRecord = mapPersistedDetailToAdventureRecord(detail);
-            persistedRecord.endingRoute = state.endingRoute || undefined;
-            set((current) => ({
-              persistedSessionId: detail.sessionId,
-              persistedTurnCount: detail.turns.length,
-              adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord),
-              syncStatus: 'synced'
-            }));
+            set({ syncStatus: 'error' });
+            console.error('[saveCurrentToHistory] Adventure must be created through the Java v1 API first');
             return;
           }
 
@@ -403,15 +397,11 @@ export const useGameStore = create<GameState>()(
       },
 
       loadFromHistory: async (record) => {
-        let nextRecord = record;
-
-        if (record.history.length === 0) {
-          const detail = await loadPersistedSession(record.id);
-          nextRecord = mapPersistedDetailToAdventureRecord(detail);
-          set((state) => ({
-            adventureHistory: upsertAdventureRecord(state.adventureHistory, nextRecord)
-          }));
-        }
+        const adventure = await getAdventure(record.id);
+        const nextRecord = mapAdventureToRecord(adventure);
+        set((state) => ({
+          adventureHistory: upsertAdventureRecord(state.adventureHistory, nextRecord)
+        }));
 
         // 冲突检测：对比本地 persistedTurnCount 与后端 roundCount
         const currentState = get();
@@ -460,17 +450,9 @@ export const useGameStore = create<GameState>()(
 
      refreshAdventureHistory: async () => {
         try {
-          const accountId = getCachedPlayerAccountId();
-          if (!accountId) {
-            set(() => ({
-              adventureHistory: []
-            }));
-            return;
-          }
-
-          const response = await listPersistedSaves(accountId);
+          const adventures = await listAdventures();
           set(() => ({
-            adventureHistory: response.items.map(mapPersistedSummaryToAdventureRecord)
+            adventureHistory: adventures.map(mapAdventureToRecord)
           }));
         } catch (error) {
           console.error('Failed to refresh persisted adventure history', error);
@@ -553,14 +535,6 @@ export const useGameStore = create<GameState>()(
   )
 );
 
-function requireCurrentAccountId(): string {
-  const accountId = getCachedPlayerAccountId();
-  if (!accountId) {
-    throw new Error('Authentication is required before saving adventures.');
-  }
-  return accountId;
-}
-
 function buildAdventureRecordFromState(state: GameState): AdventureRecord {
   const existingRecord = state.persistedSessionId
     ? state.adventureHistory.find((record) => record.id === state.persistedSessionId)
@@ -569,6 +543,8 @@ function buildAdventureRecordFromState(state: GameState): AdventureRecord {
   return {
     id: state.persistedSessionId || existingRecord?.id || Date.now().toString(),
     date: new Date().toLocaleString(),
+    status: existingRecord?.status,
+    version: existingRecord?.version,
     setup: { ...state.setup },
     characterInfo: state.characterInfo ? { ...state.characterInfo } : null,
     attributes: [...state.attributes],
