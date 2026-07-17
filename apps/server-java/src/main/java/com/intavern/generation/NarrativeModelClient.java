@@ -14,10 +14,21 @@ public interface NarrativeModelClient {
     String attemptId,
     String modelProfileRevisionId,
     String prompt,
-    String scenarioScope
+    String scenarioScope,
+    int requestNo,
+    String providerRouteCode
   ) {
     public GenerationRequest(String attemptId, String modelProfileRevisionId, String prompt) {
-      this(attemptId, modelProfileRevisionId, prompt, "global");
+      this(attemptId, modelProfileRevisionId, prompt, "global", 1, "default");
+    }
+
+    public GenerationRequest(
+      String attemptId,
+      String modelProfileRevisionId,
+      String prompt,
+      String scenarioScope
+    ) {
+      this(attemptId, modelProfileRevisionId, prompt, scenarioScope, 1, "default");
     }
   }
 

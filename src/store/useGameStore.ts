@@ -10,6 +10,7 @@ import {
   getAdventure,
   listAdventures,
   mapAdventureToRecord,
+  type ActiveGenerationCommand,
   type PlayerAdventure,
 } from '../services/adventureClient';
 import type {
@@ -56,6 +57,7 @@ interface GameState {
   ngPlus: NgPlusState;
   activeEvent: GameEvent | null;
   eventHistory: Array<{ event: GameEvent; round: number }>;
+  activeGeneration: ActiveGenerationCommand | null;
 
   setPhase: (phase: GamePhase) => void;
   setSetup: (setup: Partial<GameSetup>) => void;
@@ -89,6 +91,7 @@ interface GameState {
   setActiveEvent: (event: GameEvent | null) => void;
   addEventToHistory: (event: GameEvent, round: number) => void;
   clearEventState: () => void;
+  setActiveGeneration: (command: ActiveGenerationCommand | null) => void;
 }
 
 export const useGameStore = create<GameState>()(
@@ -122,6 +125,7 @@ export const useGameStore = create<GameState>()(
       ngPlus: { cycleCount: 0, inheritedBonuses: {}, unlockedTalentIds: [] },
       activeEvent: null,
       eventHistory: [],
+      activeGeneration: null,
 
       setPhase: (phase) => set({ phase }),
 
@@ -208,7 +212,8 @@ export const useGameStore = create<GameState>()(
           pendingEvent: '',
           activeEvent: null,
           eventHistory: [],
-          syncStatus: 'synced'
+          syncStatus: 'synced',
+          activeGeneration: null
         }),
 
       applyServerAdventure: (adventure) => {
@@ -277,6 +282,7 @@ export const useGameStore = create<GameState>()(
           ngPlus: { cycleCount: 0, inheritedBonuses: {}, unlockedTalentIds: [] },
           activeEvent: null,
           eventHistory: [],
+          activeGeneration: null,
           adventureHistory: state.adventureHistory
         })),
 
@@ -319,6 +325,7 @@ export const useGameStore = create<GameState>()(
             },
             activeEvent: null,
             eventHistory: [],
+            activeGeneration: null,
             adventureHistory: state.adventureHistory
           };
         }),
@@ -486,7 +493,8 @@ export const useGameStore = create<GameState>()(
           pendingEvent: '',
           activeEvent: null,
           eventHistory: [],
-          modelConfig: state.modelConfig
+          modelConfig: state.modelConfig,
+          activeGeneration: null
         }));
       },
 
@@ -499,16 +507,19 @@ export const useGameStore = create<GameState>()(
           eventHistory: [...state.eventHistory, { event, round }]
         })),
 
-      clearEventState: () => set({ activeEvent: null, eventHistory: [] })
+      clearEventState: () => set({ activeEvent: null, eventHistory: [] }),
+
+      setActiveGeneration: (activeGeneration) => set({ activeGeneration })
     }),
     {
       name: 'tavern-game-storage',
-      version: 2,
+      version: 3,
       partialize: (state) => ({
         persistedSessionId: state.persistedSessionId,
         persistedTurnCount: state.persistedTurnCount,
         modelConfig: state.modelConfig,
         ngPlus: state.ngPlus,
+        activeGeneration: state.activeGeneration,
       }),
       migrate: (persistedState: unknown) => {
         const old = persistedState as Record<string, unknown>;

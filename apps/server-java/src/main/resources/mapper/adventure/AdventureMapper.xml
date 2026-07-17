@@ -195,11 +195,13 @@
     attempt."status", attempt."modelProfileRevisionId",
     attempt."generationPolicyReleaseId", attempt."providerModel", attempt."promptTokens",
     attempt."completionTokens", attempt."failureCode", attempt."failureMessage",
+    attempt."cancellationRequestedAt", attempt."cancelledAt",
+    attempt."promptSnapshot", attempt."requestTraceId", attempt."providerRequestCount",
     reservation."id" AS "reservationId", reservation."status" AS "reservationStatus",
     attempt."createdAt", attempt."completedAt"
   </sql>
 
-  <select id="findAttemptByCommand" resultType="com.intavern.adventure.persistence.OpeningAttemptRow">
+  <select id="findAttemptByCommand" resultType="com.intavern.adventure.persistence.GenerationAttemptRow">
     SELECT <include refid="attemptColumns"/>
     FROM "GenerationAttempt" attempt
     JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
@@ -207,14 +209,40 @@
       AND attempt."commandId" = #{commandId}
   </select>
 
-  <select id="findAttempt" resultType="com.intavern.adventure.persistence.OpeningAttemptRow">
+  <select id="findAttemptSystem" resultType="com.intavern.adventure.persistence.GenerationAttemptRow">
+    SELECT <include refid="attemptColumns"/>
+    FROM "GenerationAttempt" attempt
+    JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+    WHERE attempt."id" = #{attemptId}
+  </select>
+
+  <select id="findAttemptByCommandForUpdate" resultType="com.intavern.adventure.persistence.GenerationAttemptRow">
+    SELECT <include refid="attemptColumns"/>
+    FROM "GenerationAttempt" attempt
+    JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+    WHERE attempt."accountId" = #{accountId} AND attempt."adventureId" = #{adventureId}
+      AND attempt."commandId" = #{commandId}
+    FOR UPDATE OF attempt
+  </select>
+
+  <select id="findActiveAttempt" resultType="com.intavern.adventure.persistence.GenerationAttemptRow">
+    SELECT <include refid="attemptColumns"/>
+    FROM "GenerationAttempt" attempt
+    JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+    WHERE attempt."accountId" = #{accountId} AND attempt."adventureId" = #{adventureId}
+      AND attempt."status" = 'STARTED'
+    ORDER BY attempt."createdAt", attempt."id"
+    LIMIT 1
+  </select>
+
+  <select id="findAttempt" resultType="com.intavern.adventure.persistence.GenerationAttemptRow">
     SELECT <include refid="attemptColumns"/>
     FROM "GenerationAttempt" attempt
     JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
     WHERE attempt."accountId" = #{accountId} AND attempt."id" = #{attemptId}
   </select>
 
-  <select id="findAttemptForUpdate" resultType="com.intavern.adventure.persistence.OpeningAttemptRow">
+  <select id="findAttemptForUpdate" resultType="com.intavern.adventure.persistence.GenerationAttemptRow">
     SELECT <include refid="attemptColumns"/>
     FROM "GenerationAttempt" attempt
     JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
@@ -236,22 +264,79 @@
   <insert id="insertOpeningAttempt">
     INSERT INTO "GenerationAttempt" (
       "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "status",
-      "modelProfileRevisionId", "generationPolicyReleaseId", "createdAt", "updatedAt"
+      "modelProfileRevisionId", "generationPolicyReleaseId", "promptSnapshot", "requestTraceId", "createdAt", "updatedAt"
     ) VALUES (
       #{attemptId}, #{adventureId}, #{accountId}, #{commandId}, #{expectedVersion}, 'OPENING', 'STARTED',
-      #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{now}, #{now}
+      #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{promptSnapshot}, #{requestTraceId}, #{now}, #{now}
     )
   </insert>
 
   <insert id="insertIntentAttempt">
     INSERT INTO "GenerationAttempt" (
       "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "intentType", "choiceId", "freeText",
-      "status", "modelProfileRevisionId", "generationPolicyReleaseId", "createdAt", "updatedAt"
+      "status", "modelProfileRevisionId", "generationPolicyReleaseId", "promptSnapshot", "requestTraceId", "createdAt", "updatedAt"
     ) VALUES (
       #{attemptId}, #{adventureId}, #{accountId}, #{commandId}, #{expectedVersion}, #{kind}, #{intentType}, #{choiceId}, #{freeText},
-      'STARTED', #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{now}, #{now}
+      'STARTED', #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{promptSnapshot}, #{requestTraceId}, #{now}, #{now}
     )
   </insert>
+
+  <insert id="insertGenerationJob">
+    INSERT INTO "GenerationJob" ("id", "attemptId", "status", "createdAt", "updatedAt")
+    VALUES (#{jobId}, #{attemptId}, 'READY', #{now}, #{now})
+  </insert>
+
+  <select id="findClaimableJobForAttempt" resultType="com.intavern.adventure.persistence.GenerationJobRow">
+    SELECT "id" AS "jobId", "attemptId", "status", "leaseOwner", "leaseExpiresAt", "deliveryCount", "createdAt"
+    FROM "GenerationJob"
+    WHERE "attemptId" = #{attemptId}
+      AND ("status" = 'READY' OR ("status" = 'RUNNING' AND "leaseExpiresAt" &lt;= #{now}))
+    FOR UPDATE SKIP LOCKED
+  </select>
+
+  <select id="findNextClaimableJob" resultType="com.intavern.adventure.persistence.GenerationJobRow">
+    SELECT "id" AS "jobId", "attemptId", "status", "leaseOwner", "leaseExpiresAt", "deliveryCount", "createdAt"
+    FROM "GenerationJob"
+    WHERE ("status" = 'READY' AND "createdAt" &lt;= #{readyBefore})
+      OR ("status" = 'RUNNING' AND "leaseExpiresAt" &lt;= #{now})
+    ORDER BY "createdAt", "id"
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+  </select>
+
+  <update id="markGenerationJobClaimed">
+    UPDATE "GenerationJob"
+    SET "status" = 'RUNNING', "leaseOwner" = #{leaseOwner}, "leaseExpiresAt" = #{leaseExpiresAt},
+      "deliveryCount" = "deliveryCount" + 1, "updatedAt" = #{now}
+    WHERE "id" = #{jobId} AND ("status" = 'READY' OR "status" = 'RUNNING')
+  </update>
+
+  <update id="markGenerationJobCompleted">
+    UPDATE "GenerationJob"
+    SET "status" = 'COMPLETED', "leaseOwner" = NULL, "leaseExpiresAt" = NULL,
+      "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "status" = 'RUNNING' AND "leaseOwner" = #{leaseOwner}
+  </update>
+
+  <update id="markCancelledGenerationJobCompleted">
+    UPDATE "GenerationJob"
+    SET "status" = 'COMPLETED', "leaseOwner" = NULL, "leaseExpiresAt" = NULL,
+      "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "status" IN ('READY', 'RUNNING')
+  </update>
+
+  <select id="lockValidGenerationJobLease" resultType="java.lang.String">
+    SELECT "id" FROM "GenerationJob"
+    WHERE "attemptId" = #{attemptId} AND "status" = 'RUNNING'
+      AND "leaseOwner" = #{leaseOwner} AND "leaseExpiresAt" &gt; #{now}
+    FOR UPDATE
+  </select>
+
+  <update id="recordGenerationJobError">
+    UPDATE "GenerationJob"
+    SET "lastErrorCode" = #{errorCode}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "status" = 'RUNNING' AND "leaseOwner" = #{leaseOwner}
+  </update>
 
   <insert id="insertQuotaReservation">
     INSERT INTO "QuotaReservation" (
@@ -334,11 +419,82 @@
     WHERE "attemptId" = #{attemptId} AND "status" = 'RESERVED'
   </update>
 
+  <update id="markAttemptCancelled">
+    UPDATE "GenerationAttempt"
+    SET "status" = 'CANCELLED', "cancellationRequestedAt" = COALESCE("cancellationRequestedAt", #{now}),
+      "cancelledAt" = #{now}, "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "id" = #{attemptId} AND "status" = 'STARTED'
+  </update>
+
   <update id="incrementProviderRequestCount">
     UPDATE "GenerationAttempt"
     SET "providerRequestCount" = "providerRequestCount" + 1, "updatedAt" = #{now}
     WHERE "id" = #{attemptId} AND "accountId" = #{accountId} AND "status" = 'STARTED'
       AND "providerRequestCount" &lt; 2
+  </update>
+
+  <select id="findProviderRequestContext" resultType="com.intavern.adventure.persistence.ProviderRequestContext">
+    SELECT attempt."providerRequestCount" AS "requestNo", attempt."modelProfileRevisionId",
+      revision."providerRouteCodesJson"::text AS "providerRouteCodesJson"
+    FROM "GenerationAttempt" attempt
+    JOIN "ModelProfileRevision" revision ON revision."id" = attempt."modelProfileRevisionId"
+    WHERE attempt."id" = #{attemptId} AND attempt."accountId" = #{accountId}
+  </select>
+
+  <insert id="insertProviderRequest">
+    INSERT INTO "GenerationProviderRequest" (
+      "attemptId", "requestNo", "modelProfileRevisionId", "providerRouteCode", "status", "startedAt", "updatedAt"
+    ) VALUES (
+      #{attemptId}, #{requestNo}, #{modelProfileRevisionId}, #{providerRouteCode}, 'PLANNED', #{now}, #{now}
+    )
+  </insert>
+
+  <select id="findLatestProviderRequest" resultType="com.intavern.adventure.persistence.ProviderRequestRow">
+    SELECT "attemptId", "requestNo", "modelProfileRevisionId", "providerRouteCode", "status",
+      "rawResponseText", "providerModel", "promptTokens", "completionTokens", "failureCode"
+    FROM "GenerationProviderRequest"
+    WHERE "attemptId" = #{attemptId}
+    ORDER BY "requestNo" DESC
+    LIMIT 1
+  </select>
+
+  <update id="markProviderRequestStarted">
+    UPDATE "GenerationProviderRequest"
+    SET "status" = 'STARTED', "startedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "requestNo" = #{requestNo} AND "status" = 'PLANNED'
+  </update>
+
+  <update id="markProviderRequestReceived">
+    UPDATE "GenerationProviderRequest"
+    SET "status" = 'RECEIVED', "rawResponseText" = #{rawResponseText}, "providerModel" = #{providerModel},
+      "promptTokens" = #{promptTokens}, "completionTokens" = #{completionTokens},
+      "responseReceivedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "requestNo" = #{requestNo} AND "status" = 'STARTED'
+  </update>
+
+  <update id="markProviderRequestFailed">
+    UPDATE "GenerationProviderRequest"
+    SET "status" = #{status}, "failureCode" = #{failureCode}, "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "requestNo" = #{requestNo}
+      AND "status" IN ('STARTED', 'RECEIVED')
+  </update>
+
+  <update id="markProviderRequestAccepted">
+    UPDATE "GenerationProviderRequest"
+    SET "status" = 'ACCEPTED', "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "requestNo" = #{requestNo} AND "status" = 'RECEIVED'
+  </update>
+
+  <update id="cancelProviderRequests">
+    UPDATE "GenerationProviderRequest"
+    SET "status" = 'CANCELLED', "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "status" IN ('PLANNED', 'STARTED', 'RECEIVED')
+  </update>
+
+  <update id="abandonProviderRequest">
+    UPDATE "GenerationProviderRequest"
+    SET "status" = 'ABANDONED', "failureCode" = #{failureCode}, "completedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "attemptId" = #{attemptId} AND "requestNo" = #{requestNo} AND "status" = 'STARTED'
   </update>
 
   <select id="listTurns" resultType="com.intavern.adventure.persistence.AdventureTurnRow">

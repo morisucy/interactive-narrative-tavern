@@ -340,6 +340,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/adventures/{adventureId}/attempts/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["activeAttempt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adventures/{adventureId}/attempts/by-command/{commandId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["attemptByCommand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adventures/{adventureId}/attempts/by-command/{commandId}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelByCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/adventures/{adventureId}/intents": {
         parameters: {
             query?: never;
@@ -701,6 +749,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseGenerationAttemptPayload: {
+            code?: string;
+            data?: components["schemas"]["GenerationAttemptPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseListAdventureOptionPayload: {
             code?: string;
             data?: components["schemas"]["AdventureOptionPayload"][];
@@ -756,14 +812,6 @@ export interface components {
         ApiResponseMeResponse: {
             code?: string;
             data?: components["schemas"]["MeResponse"];
-            message?: string;
-            /** Format: int64 */
-            timestamp?: number;
-            traceId?: string;
-        };
-        ApiResponseOpeningAttemptPayload: {
-            code?: string;
-            data?: components["schemas"]["OpeningAttemptPayload"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -921,6 +969,23 @@ export interface components {
             /** Format: int32 */
             restoredAccounts?: number;
         };
+        GenerationAttemptPayload: {
+            adventure?: components["schemas"]["AdventurePayload"];
+            attemptId?: string;
+            /** Format: date-time */
+            cancellationRequestedAt?: string;
+            commandId?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            expectedVersion?: number;
+            failureCode?: string;
+            failureMessage?: string;
+            kind?: string;
+            status?: string;
+        };
         JsonNode: Record<string, never>;
         LoginRequest: {
             email: string;
@@ -950,18 +1015,6 @@ export interface components {
             capabilityTier?: string;
             code?: string;
             name?: string;
-        };
-        OpeningAttemptPayload: {
-            adventure?: components["schemas"]["AdventurePayload"];
-            attemptId?: string;
-            commandId?: string;
-            /** Format: date-time */
-            completedAt?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            failureCode?: string;
-            failureMessage?: string;
-            status?: string;
         };
         PageResponseAdminAccountPayload: {
             items?: components["schemas"]["AdminAccountPayload"][];
@@ -1045,7 +1098,7 @@ export interface components {
             activatedAt?: string;
             category?: string;
             /** @enum {string} */
-            code?: "EMAIL_VERIFICATION_BYPASS" | "CLOCK_FIXED" | "FAKE_LLM_SUCCESS" | "FAKE_LLM_MALFORMED" | "FAKE_LLM_EMPTY" | "FAKE_LLM_FAILURE" | "FAKE_LLM_TIMEOUT" | "FAKE_LLM_SLOW" | "GENERATION_CANCEL_PENDING" | "BROWSER_OLLAMA" | "BROWSER_LM_STUDIO";
+            code?: "EMAIL_VERIFICATION_BYPASS" | "CLOCK_FIXED" | "FAKE_LLM_SUCCESS" | "FAKE_LLM_MALFORMED" | "FAKE_LLM_EMPTY" | "FAKE_LLM_FAILURE" | "FAKE_LLM_FALLBACK" | "FAKE_LLM_TIMEOUT" | "FAKE_LLM_SLOW" | "GENERATION_CANCEL_PENDING" | "GENERATION_DISCONNECT" | "GENERATION_CANCEL_COMMIT_RACE" | "GENERATION_DUPLICATE_REDELIVERY" | "GENERATION_HANDLER_FAILURE" | "GENERATION_CRASH_BEFORE_CALL" | "GENERATION_CRASH_AFTER_PROVIDER_START" | "GENERATION_CRASH_AFTER_RESPONSE" | "BROWSER_OLLAMA" | "BROWSER_LM_STUDIO";
             /** Format: date-time */
             expiresAt?: string;
             parameters?: {
@@ -1056,7 +1109,7 @@ export interface components {
         TestScenarioDefinition: {
             category?: string;
             /** @enum {string} */
-            code?: "EMAIL_VERIFICATION_BYPASS" | "CLOCK_FIXED" | "FAKE_LLM_SUCCESS" | "FAKE_LLM_MALFORMED" | "FAKE_LLM_EMPTY" | "FAKE_LLM_FAILURE" | "FAKE_LLM_TIMEOUT" | "FAKE_LLM_SLOW" | "GENERATION_CANCEL_PENDING" | "BROWSER_OLLAMA" | "BROWSER_LM_STUDIO";
+            code?: "EMAIL_VERIFICATION_BYPASS" | "CLOCK_FIXED" | "FAKE_LLM_SUCCESS" | "FAKE_LLM_MALFORMED" | "FAKE_LLM_EMPTY" | "FAKE_LLM_FAILURE" | "FAKE_LLM_FALLBACK" | "FAKE_LLM_TIMEOUT" | "FAKE_LLM_SLOW" | "GENERATION_CANCEL_PENDING" | "GENERATION_DISCONNECT" | "GENERATION_CANCEL_COMMIT_RACE" | "GENERATION_DUPLICATE_REDELIVERY" | "GENERATION_HANDLER_FAILURE" | "GENERATION_CRASH_BEFORE_CALL" | "GENERATION_CRASH_AFTER_PROVIDER_START" | "GENERATION_CRASH_AFTER_RESPONSE" | "BROWSER_OLLAMA" | "BROWSER_LM_STUDIO";
             parameters?: string[];
         };
         TurnPayload: {
@@ -1682,6 +1735,74 @@ export interface operations {
             };
         };
     };
+    activeAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGenerationAttemptPayload"];
+                };
+            };
+        };
+    };
+    attemptByCommand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+                commandId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGenerationAttemptPayload"];
+                };
+            };
+        };
+    };
+    cancelByCommand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+                commandId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGenerationAttemptPayload"];
+                };
+            };
+        };
+    };
     submitIntent: {
         parameters: {
             query?: never;
@@ -1703,7 +1824,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseOpeningAttemptPayload"];
+                    "*/*": components["schemas"]["ApiResponseGenerationAttemptPayload"];
                 };
             };
             /** @description Adventure version or active Attempt conflict */
@@ -1738,7 +1859,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseOpeningAttemptPayload"];
+                    "*/*": components["schemas"]["ApiResponseGenerationAttemptPayload"];
                 };
             };
         };

@@ -2,41 +2,35 @@ package com.intavern.adventure;
 
 import com.intavern.adventure.AdventurePayloads.AdventurePayload;
 import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
-import com.intavern.adventure.AdventurePayloads.OpeningAttemptPayload;
+import com.intavern.adventure.AdventurePayloads.GenerationAttemptPayload;
 import com.intavern.adventure.AdventureTransactionService.OpeningStart;
 import com.intavern.adventure.AdventureTransactionService.IntentStart;
 import com.intavern.adventure.dto.CreateAdventureRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
 import com.intavern.adventure.dto.SubmitIntentRequest;
-import com.intavern.config.AppProperties;
-import com.intavern.generation.GenerationCancellation;
-import com.intavern.generation.NarrativeModelClient;
+import com.intavern.generation.GenerationExecutionRegistry;
 import com.intavern.security.AuthenticatedPrincipal;
 import java.util.List;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AdventureService {
 
   private final AdventureTransactionService transactions;
-  private final ObjectProvider<NarrativeModelClient> modelClients;
-  private final OpeningProposalParser proposalParser;
-  private final long requestTimeoutMs;
+  private final GenerationTransactionService generationTransactions;
+  private final AdventureGenerationJobRunner jobs;
+  private final GenerationExecutionRegistry executions;
 
   public AdventureService(
     AdventureTransactionService transactions,
-    ObjectProvider<NarrativeModelClient> modelClients,
-    OpeningProposalParser proposalParser,
-    AppProperties appProperties
+    GenerationTransactionService generationTransactions,
+    AdventureGenerationJobRunner jobs,
+    GenerationExecutionRegistry executions
   ) {
     this.transactions = transactions;
-    this.modelClients = modelClients;
-    this.proposalParser = proposalParser;
-    this.requestTimeoutMs = appProperties.llm().requestTimeoutMs();
+    this.generationTransactions = generationTransactions;
+    this.jobs = jobs;
+    this.executions = executions;
   }
 
   public AdventurePayload createDraft(AuthenticatedPrincipal principal, CreateAdventureRequest request) {
@@ -55,136 +49,60 @@ public class AdventureService {
     return transactions.options(principal);
   }
 
-  public OpeningAttemptPayload startOpening(
+  public GenerationAttemptPayload startOpening(
     AuthenticatedPrincipal principal,
     String adventureId,
     StartOpeningRequest request,
     String traceId
   ) {
-    OpeningStart start = transactions.startOpening(principal, adventureId, request);
+    OpeningStart start = transactions.startOpening(principal, adventureId, request, traceId);
     if (!start.shouldGenerate()) {
-      return transactions.openingResult(principal.accountId(), start.attemptId());
+      return transactions.attemptResult(principal.accountId(), start.attemptId());
     }
-    return generate(
-      principal,
-      start.attemptId(),
-      start.modelProfileRevisionId(),
-      start.prompt(),
-      traceId,
-      "opening",
-      transactions::completeOpening
-    );
+    return jobs.runNow(principal.accountId(), start.attemptId());
   }
 
-  public OpeningAttemptPayload submitIntent(
+  public GenerationAttemptPayload submitIntent(
     AuthenticatedPrincipal principal,
     String adventureId,
     SubmitIntentRequest request,
     String traceId
   ) {
-    IntentStart start = transactions.startIntent(principal, adventureId, request);
+    IntentStart start = transactions.startIntent(principal, adventureId, request, traceId);
     if (!start.shouldGenerate()) {
-      return transactions.openingResult(principal.accountId(), start.attemptId());
+      return transactions.attemptResult(principal.accountId(), start.attemptId());
     }
-    return generate(
-      principal,
-      start.attemptId(),
-      start.modelProfileRevisionId(),
-      start.prompt(),
-      traceId,
-      "turn",
-      transactions::completeIntent
-    );
+    return jobs.runNow(principal.accountId(), start.attemptId());
   }
 
-  private OpeningAttemptPayload generate(
+  public GenerationAttemptPayload attemptByCommand(
     AuthenticatedPrincipal principal,
-    String attemptId,
-    String modelProfileRevisionId,
-    String prompt,
-    String traceId,
-    String kind,
-    ProposalCommit commit
+    String adventureId,
+    String commandId
   ) {
-    NarrativeModelClient modelClient = modelClients.getIfAvailable();
-    if (modelClient == null) {
-      return transactions.failOpening(
-        principal, attemptId, "FAILED", "MODEL_UNAVAILABLE", "No narrative model route is available"
-      );
-    }
-    for (int requestNo = 1; requestNo <= 2; requestNo++) {
-      NarrativeModelClient.GenerationResponse generation;
-      OpeningProposalParser.OpeningProposal proposal;
-      try {
-        transactions.recordProviderRequest(principal.accountId(), attemptId);
-        generation = modelClient.generate(
-          new NarrativeModelClient.GenerationRequest(
-            attemptId, modelProfileRevisionId, prompt, principal.accountId()
-          ),
-          new GenerationCancellation()
-        ).toCompletableFuture().orTimeout(requestTimeoutMs, TimeUnit.MILLISECONDS).join();
-        if (generation == null) {
-          throw new IllegalStateException("Narrative model returned no response");
-        }
-        proposal = proposalParser.parse(generation.rawOutput());
-      } catch (OpeningProposalParser.InvalidNarrativeProposalException exception) {
-        if (requestNo < 2) {
-          continue;
-        }
-        return invalidProposal(principal, attemptId, kind);
-      } catch (CompletionException exception) {
-        String status = hasCause(exception, TimeoutException.class) ? "TIMED_OUT" : "FAILED";
-        String code = hasCause(exception, TimeoutException.class) ? "MODEL_TIMEOUT" : "MODEL_FAILURE";
-        return transactions.failOpening(principal, attemptId, status, code, "Narrative model failed");
-      } catch (RuntimeException exception) {
-        return transactions.failOpening(
-          principal, attemptId, "FAILED", "MODEL_FAILURE", "Narrative model failed"
-        );
-      }
-      try {
-        return commit.complete(principal, attemptId, proposal, generation, traceId);
-      } catch (AdventureRules.InvalidRuleInputException exception) {
-        if (requestNo == 2) {
-          return invalidProposal(principal, attemptId, kind);
-        }
-      }
-    }
-    throw new IllegalStateException("Narrative proposal retry loop did not resolve");
+    return transactions.attemptByCommand(principal.accountId(), adventureId, commandId);
   }
 
-  private OpeningAttemptPayload invalidProposal(
+  public GenerationAttemptPayload activeAttempt(
     AuthenticatedPrincipal principal,
-    String attemptId,
-    String kind
+    String adventureId
   ) {
-    return transactions.failOpening(
-      principal,
-      attemptId,
-      "INVALID_OUTPUT",
-      "NARRATIVE_PROPOSAL_INVALID",
-      "Narrative proposal did not satisfy the pinned " + kind + " rules"
-    );
+    return transactions.activeAttempt(principal.accountId(), adventureId);
   }
 
-  private boolean hasCause(Throwable throwable, Class<? extends Throwable> type) {
-    Throwable current = throwable;
-    while (current != null) {
-      if (type.isInstance(current)) {
-        return true;
-      }
-      current = current.getCause();
+  public GenerationAttemptPayload cancelByCommand(
+    AuthenticatedPrincipal principal,
+    String adventureId,
+    String commandId
+  ) {
+    GenerationTransactionService.GenerationCancellationResult cancellation =
+      generationTransactions.cancelByCommand(
+      principal.accountId(), adventureId, commandId
+    );
+    if (cancellation.cancelled()) {
+      executions.requestCancellation(cancellation.attemptId());
     }
-    return false;
+    return transactions.attemptByCommand(principal.accountId(), adventureId, commandId);
   }
 
-  @FunctionalInterface
-  private interface ProposalCommit {
-    OpeningAttemptPayload complete(
-      AuthenticatedPrincipal principal,
-      String attemptId,
-      OpeningProposalParser.OpeningProposal proposal,
-      NarrativeModelClient.GenerationResponse generation,
-      String traceId
-    );
-  }
 }

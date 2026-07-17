@@ -33,10 +33,22 @@ public class ScenarioNarrativeModelClient implements NarrativeModelClient {
     GenerationRequest request,
     GenerationCancellation cancellation
   ) {
-    if (registry.isActive(TestScenarioCode.GENERATION_CANCEL_PENDING, request.scenarioScope())) {
+    if (registry.consume(TestScenarioCode.GENERATION_CANCEL_PENDING, request.scenarioScope())) {
       CompletableFuture<GenerationResponse> pending = new CompletableFuture<>();
       cancellation.onCancellation(() -> pending.cancel(false));
       return pending;
+    }
+    TestScenarioActivation disconnect = registry.consumeActivation(
+      TestScenarioCode.GENERATION_DISCONNECT, request.scenarioScope()
+    );
+    if (disconnect != null) {
+      return slowResponse(disconnect, cancellation);
+    }
+    TestScenarioActivation cancellationRace = registry.consumeActivation(
+      TestScenarioCode.GENERATION_CANCEL_COMMIT_RACE, request.scenarioScope()
+    );
+    if (cancellationRace != null) {
+      return slowResponse(cancellationRace, cancellation);
     }
     TestScenarioActivation scenario = registry.activeFakeModelScenario(request.scenarioScope());
     if (scenario == null) {
@@ -53,6 +65,9 @@ public class ScenarioNarrativeModelClient implements NarrativeModelClient {
       case FAKE_LLM_FAILURE -> CompletableFuture.failedFuture(
         new ScenarioModelException("Fake LLM provider failure")
       );
+      case FAKE_LLM_FALLBACK -> request.requestNo() == 1
+        ? CompletableFuture.failedFuture(new ScenarioModelException("Fake primary route failure"))
+        : CompletableFuture.completedFuture(SUCCESS);
       case FAKE_LLM_TIMEOUT -> CompletableFuture.failedFuture(
         new TimeoutException("Fake LLM provider timeout")
       );

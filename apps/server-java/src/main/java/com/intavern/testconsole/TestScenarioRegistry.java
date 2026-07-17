@@ -110,6 +110,20 @@ public class TestScenarioRegistry {
       || activations.containsKey(new ScenarioKey(code, "global"));
   }
 
+  public synchronized boolean consume(TestScenarioCode code, String scope) {
+    return consumeActivation(code, scope) != null;
+  }
+
+  public synchronized TestScenarioActivation consumeActivation(TestScenarioCode code, String scope) {
+    purgeExpired();
+    ScenarioKey exact = new ScenarioKey(code, scope);
+    TestScenarioActivation activation = activations.remove(exact);
+    if (activation != null) {
+      return activation;
+    }
+    return activations.remove(new ScenarioKey(code, "global"));
+  }
+
   public synchronized List<TestScenarioActivation> active() {
     purgeExpired();
     return activations.values().stream()
@@ -155,7 +169,9 @@ public class TestScenarioRegistry {
       } catch (DateTimeParseException exception) {
         throw new IllegalArgumentException("Controlled Clock instant is invalid", exception);
       }
-    } else if (code == TestScenarioCode.FAKE_LLM_SLOW) {
+    } else if (code == TestScenarioCode.FAKE_LLM_SLOW
+      || code == TestScenarioCode.GENERATION_DISCONNECT
+      || code == TestScenarioCode.GENERATION_CANCEL_COMMIT_RACE) {
       long delay = parseLong(parameters.getOrDefault("delayMs", "1000"), "delayMs");
       if (delay < 1 || delay > 120_000) {
         throw new IllegalArgumentException("Fake LLM delay is outside the supported range");

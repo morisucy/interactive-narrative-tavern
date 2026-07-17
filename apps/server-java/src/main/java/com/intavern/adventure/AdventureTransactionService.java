@@ -9,7 +9,7 @@ import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
 import com.intavern.adventure.AdventurePayloads.AdventureSnapshotPayload;
 import com.intavern.adventure.AdventurePayloads.CharacterPayload;
 import com.intavern.adventure.AdventurePayloads.ChoicePayload;
-import com.intavern.adventure.AdventurePayloads.OpeningAttemptPayload;
+import com.intavern.adventure.AdventurePayloads.GenerationAttemptPayload;
 import com.intavern.adventure.AdventurePayloads.ModelProfileOptionPayload;
 import com.intavern.adventure.AdventurePayloads.TurnPayload;
 import com.intavern.adventure.dto.CreateAdventureRequest;
@@ -21,11 +21,11 @@ import com.intavern.adventure.persistence.AdventureMapper;
 import com.intavern.adventure.persistence.AdventureOptionRecord;
 import com.intavern.adventure.persistence.AdventureReferenceSelectionRecord;
 import com.intavern.adventure.persistence.AdventureRow;
+import com.intavern.adventure.persistence.AdventureTurnInsert;
 import com.intavern.adventure.persistence.AdventureTurnRow;
 import com.intavern.adventure.persistence.CharacterInsert;
-import com.intavern.adventure.persistence.OpeningAttemptRow;
+import com.intavern.adventure.persistence.GenerationAttemptRow;
 import com.intavern.adventure.persistence.OpeningReferenceRecord;
-import com.intavern.adventure.persistence.AdventureTurnInsert;
 import com.intavern.generation.NarrativeModelClient.GenerationResponse;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
@@ -52,17 +52,20 @@ public class AdventureTransactionService {
   private final ObjectMapper objectMapper;
   private final Clock clock;
   private final AdventureRules adventureRules;
+  private final GenerationTransactionService generationTransactions;
 
   public AdventureTransactionService(
     AdventureMapper mapper,
     ObjectMapper objectMapper,
     Clock clock,
-    AdventureRules adventureRules
+    AdventureRules adventureRules,
+    GenerationTransactionService generationTransactions
   ) {
     this.mapper = mapper;
     this.objectMapper = objectMapper;
     this.clock = clock;
     this.adventureRules = adventureRules;
+    this.generationTransactions = generationTransactions;
   }
 
   @Transactional
@@ -159,12 +162,13 @@ public class AdventureTransactionService {
   public OpeningStart startOpening(
     AuthenticatedPrincipal principal,
     String adventureId,
-    StartOpeningRequest request
+    StartOpeningRequest request,
+    String traceId
   ) {
     assertCanPlay(principal);
     AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), adventureId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    OpeningAttemptRow existing = mapper.findAttemptByCommand(
+    GenerationAttemptRow existing = mapper.findAttemptByCommand(
       principal.accountId(),
       adventureId,
       request.commandId()
@@ -187,6 +191,7 @@ public class AdventureTransactionService {
     OpeningReferenceRecord reference = mapper.findOpeningReference(principal.accountId(), adventureId, now)
       .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
     String attemptId = UUID.randomUUID().toString();
+    String prompt = openingPrompt(reference, adventure);
     mapper.insertOpeningAttempt(
       attemptId,
       adventureId,
@@ -195,6 +200,8 @@ public class AdventureTransactionService {
       request.expectedVersion(),
       reference.modelProfileRevisionId(),
       reference.generationPolicyReleaseId(),
+      prompt,
+      traceId,
       now
     );
     mapper.insertQuotaReservation(
@@ -205,46 +212,51 @@ public class AdventureTransactionService {
       reference.quotaPlanRevisionId(),
       now
     );
+    mapper.insertGenerationJob(UUID.randomUUID().toString(), attemptId, now);
     return new OpeningStart(
       attemptId,
       reference.modelProfileRevisionId(),
-      openingPrompt(reference, adventure),
+      prompt,
       true
     );
   }
 
   @Transactional
-  public OpeningAttemptPayload completeOpening(
-    AuthenticatedPrincipal principal,
+  public GenerationAttemptPayload completeOpening(
+    String accountId,
     String attemptId,
-    OpeningProposalParser.OpeningProposal proposal,
+    NarrativeProposalParser.NarrativeProposal proposal,
     GenerationResponse generation,
-    String traceId
+    String traceId,
+    int providerRequestNo,
+    String leaseOwner
   ) {
-    OpeningAttemptRow attempt = mapper.findAttemptForUpdate(principal.accountId(), attemptId)
+    GenerationAttemptRow attempt = mapper.findAttemptForUpdate(accountId, attemptId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    if (!"STARTED".equals(attempt.status())) {
-      return attemptPayload(principal.accountId(), attempt);
+    if (GenerationAttemptStatus.fromPersistence(attempt.status()) != GenerationAttemptStatus.STARTED) {
+      return attemptPayload(accountId, attempt);
     }
-    AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), attempt.adventureId())
+    generationTransactions.assertValidLease(attemptId, leaseOwner);
+    AdventureRow adventure = mapper.findOwnedAdventureForUpdate(accountId, attempt.adventureId())
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (!"DRAFT".equals(adventure.status()) || adventure.version() != attempt.expectedVersion()) {
       throw conflict(adventure);
     }
 
-    return commitTurn(principal, attempt, adventure, proposal, generation, traceId, "OPENING", 1);
+    return commitTurn(accountId, attempt, adventure, proposal, generation, traceId, "OPENING", 1, providerRequestNo);
   }
 
   @Transactional
   public IntentStart startIntent(
     AuthenticatedPrincipal principal,
     String adventureId,
-    SubmitIntentRequest request
+    SubmitIntentRequest request,
+    String traceId
   ) {
     assertCanPlay(principal);
     AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), adventureId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    OpeningAttemptRow existing = mapper.findAttemptByCommand(
+    GenerationAttemptRow existing = mapper.findAttemptByCommand(
       principal.accountId(), adventureId, request.commandId()
     ).orElse(null);
     if (existing != null) {
@@ -272,6 +284,9 @@ public class AdventureTransactionService {
       .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
     String kind = hasChoice ? "CHOICE" : "FREE_TEXT";
     String attemptId = UUID.randomUUID().toString();
+    String prompt = intentPrompt(
+      reference, adventure, hasChoice ? request.choiceId().trim() : freeText
+    );
     mapper.insertIntentAttempt(
       attemptId,
       adventureId,
@@ -284,52 +299,59 @@ public class AdventureTransactionService {
       hasFreeText ? freeText : null,
       reference.modelProfileRevisionId(),
       reference.generationPolicyReleaseId(),
+      prompt,
+      traceId,
       now
     );
     mapper.insertQuotaReservation(
       UUID.randomUUID().toString(), attemptId, principal.accountId(), adventureId,
       reference.quotaPlanRevisionId(), now
     );
+    mapper.insertGenerationJob(UUID.randomUUID().toString(), attemptId, now);
     return new IntentStart(
       attemptId,
       reference.modelProfileRevisionId(),
-      intentPrompt(reference, adventure, hasChoice ? request.choiceId().trim() : freeText),
+      prompt,
       true
     );
   }
 
   @Transactional
-  public OpeningAttemptPayload completeIntent(
-    AuthenticatedPrincipal principal,
+  public GenerationAttemptPayload completeIntent(
+    String accountId,
     String attemptId,
-    OpeningProposalParser.OpeningProposal proposal,
+    NarrativeProposalParser.NarrativeProposal proposal,
     GenerationResponse generation,
-    String traceId
+    String traceId,
+    int providerRequestNo,
+    String leaseOwner
   ) {
-    OpeningAttemptRow attempt = mapper.findAttemptForUpdate(principal.accountId(), attemptId)
+    GenerationAttemptRow attempt = mapper.findAttemptForUpdate(accountId, attemptId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    if (!"STARTED".equals(attempt.status())) {
-      return attemptPayload(principal.accountId(), attempt);
+    if (GenerationAttemptStatus.fromPersistence(attempt.status()) != GenerationAttemptStatus.STARTED) {
+      return attemptPayload(accountId, attempt);
     }
-    AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), attempt.adventureId())
+    generationTransactions.assertValidLease(attemptId, leaseOwner);
+    AdventureRow adventure = mapper.findOwnedAdventureForUpdate(accountId, attempt.adventureId())
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (!"ACTIVE".equals(adventure.status()) || adventure.version() != attempt.expectedVersion()) {
       throw conflict(adventure);
     }
     int turnNo = adventure.version() + 1;
     String actionType = "CHOICE".equals(attempt.kind()) ? "OPTION" : "FREE_TEXT";
-    return commitTurn(principal, attempt, adventure, proposal, generation, traceId, actionType, turnNo);
+    return commitTurn(accountId, attempt, adventure, proposal, generation, traceId, actionType, turnNo, providerRequestNo);
   }
 
-  private OpeningAttemptPayload commitTurn(
-    AuthenticatedPrincipal principal,
-    OpeningAttemptRow attempt,
+  private GenerationAttemptPayload commitTurn(
+    String accountId,
+    GenerationAttemptRow attempt,
     AdventureRow adventure,
-    OpeningProposalParser.OpeningProposal proposal,
+    NarrativeProposalParser.NarrativeProposal proposal,
     GenerationResponse generation,
     String traceId,
     String actionType,
-    int turnNo
+    int turnNo,
+    int providerRequestNo
   ) {
     Instant now = clock.instant();
     String turnId = UUID.randomUUID().toString();
@@ -370,54 +392,39 @@ public class AdventureTransactionService {
     mapper.markAttemptSucceeded(
       attempt.attemptId(), generation.providerModel(), generation.promptTokens(), generation.completionTokens(), now
     );
+    mapper.markProviderRequestAccepted(attempt.attemptId(), providerRequestNo, now);
     mapper.settleReservation(
       attempt.attemptId(), generation.promptTokens() + generation.completionTokens(), now
     );
     mapper.insertQuotaUsage(
-      UUID.randomUUID().toString(), attempt.reservationId(), attempt.attemptId(), principal.accountId(),
+      UUID.randomUUID().toString(), attempt.reservationId(), attempt.attemptId(), accountId,
       adventure.adventureId(), turnId, generation.promptTokens(), generation.completionTokens(), now
     );
-    OpeningAttemptRow completed = mapper.findAttemptByCommand(
-      principal.accountId(), adventure.adventureId(), attempt.commandId()
+    GenerationAttemptRow completed = mapper.findAttemptByCommand(
+      accountId, adventure.adventureId(), attempt.commandId()
     ).orElseThrow();
-    return attemptPayload(principal.accountId(), completed);
-  }
-
-  @Transactional
-  public OpeningAttemptPayload failOpening(
-    AuthenticatedPrincipal principal,
-    String attemptId,
-    String status,
-    String failureCode,
-    String failureMessage
-  ) {
-    OpeningAttemptRow attempt = mapper.findAttemptForUpdate(principal.accountId(), attemptId)
-      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    if ("STARTED".equals(attempt.status())) {
-      Instant now = clock.instant();
-      mapper.markAttemptFailed(attemptId, status, failureCode, failureMessage, now);
-      mapper.releaseReservation(attemptId, now);
-      attempt = mapper.findAttemptByCommand(
-        principal.accountId(),
-        attempt.adventureId(),
-        attempt.commandId()
-      ).orElseThrow();
-    }
-    return attemptPayload(principal.accountId(), attempt);
+    return attemptPayload(accountId, completed);
   }
 
   @Transactional(readOnly = true)
-  public OpeningAttemptPayload openingResult(String accountId, String attemptId) {
-    OpeningAttemptRow attempt = mapper.findAttempt(accountId, attemptId)
+  public GenerationAttemptPayload attemptResult(String accountId, String attemptId) {
+    GenerationAttemptRow attempt = mapper.findAttempt(accountId, attemptId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     return attemptPayload(accountId, attempt);
   }
 
-  @Transactional
-  public void recordProviderRequest(String accountId, String attemptId) {
-    if (mapper.incrementProviderRequestCount(accountId, attemptId, clock.instant()) != 1) {
-      throw new BusinessException(ErrorCode.CONFLICT);
-    }
+  @Transactional(readOnly = true)
+  public GenerationAttemptPayload attemptByCommand(String accountId, String adventureId, String commandId) {
+    GenerationAttemptRow attempt = mapper.findAttemptByCommand(accountId, adventureId, commandId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    return attemptPayload(accountId, attempt);
+  }
+
+  @Transactional(readOnly = true)
+  public GenerationAttemptPayload activeAttempt(String accountId, String adventureId) {
+    GenerationAttemptRow attempt = mapper.findActiveAttempt(accountId, adventureId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    return attemptPayload(accountId, attempt);
   }
 
   private void assertCanPlay(AuthenticatedPrincipal principal) {
@@ -460,16 +467,19 @@ public class AdventureTransactionService {
     );
   }
 
-  private OpeningAttemptPayload attemptPayload(String accountId, OpeningAttemptRow attempt) {
+  private GenerationAttemptPayload attemptPayload(String accountId, GenerationAttemptRow attempt) {
     AdventurePayload adventure = mapper.findOwnedAdventure(accountId, attempt.adventureId())
       .map(this::payload)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    return new OpeningAttemptPayload(
+    return new GenerationAttemptPayload(
       attempt.attemptId(),
       attempt.commandId(),
+      attempt.kind(),
+      attempt.expectedVersion(),
       attempt.status(),
       attempt.failureCode(),
       attempt.failureMessage(),
+      attempt.cancellationRequestedAt(),
       attempt.createdAt(),
       attempt.completedAt(),
       adventure

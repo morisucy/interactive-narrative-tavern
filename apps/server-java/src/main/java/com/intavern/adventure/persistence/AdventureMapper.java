@@ -43,20 +43,33 @@ public interface AdventureMapper {
     @Param("now") Instant now
   );
 
-  Optional<OpeningAttemptRow> findAttemptByCommand(
+  Optional<GenerationAttemptRow> findAttemptByCommand(
     @Param("accountId") String accountId,
     @Param("adventureId") String adventureId,
     @Param("commandId") String commandId
   );
 
-  Optional<OpeningAttemptRow> findAttempt(
+  Optional<GenerationAttemptRow> findAttempt(
     @Param("accountId") String accountId,
     @Param("attemptId") String attemptId
   );
 
-  Optional<OpeningAttemptRow> findAttemptForUpdate(
+  Optional<GenerationAttemptRow> findAttemptForUpdate(
     @Param("accountId") String accountId,
     @Param("attemptId") String attemptId
+  );
+
+  Optional<GenerationAttemptRow> findAttemptSystem(@Param("attemptId") String attemptId);
+
+  Optional<GenerationAttemptRow> findAttemptByCommandForUpdate(
+    @Param("accountId") String accountId,
+    @Param("adventureId") String adventureId,
+    @Param("commandId") String commandId
+  );
+
+  Optional<GenerationAttemptRow> findActiveAttempt(
+    @Param("accountId") String accountId,
+    @Param("adventureId") String adventureId
   );
 
   int countActiveAttempts(@Param("adventureId") String adventureId);
@@ -71,6 +84,8 @@ public interface AdventureMapper {
     @Param("expectedVersion") int expectedVersion,
     @Param("modelProfileRevisionId") String modelProfileRevisionId,
     @Param("generationPolicyReleaseId") String generationPolicyReleaseId,
+    @Param("promptSnapshot") String promptSnapshot,
+    @Param("requestTraceId") String requestTraceId,
     @Param("now") Instant now
   );
 
@@ -86,6 +101,55 @@ public interface AdventureMapper {
     @Param("freeText") String freeText,
     @Param("modelProfileRevisionId") String modelProfileRevisionId,
     @Param("generationPolicyReleaseId") String generationPolicyReleaseId,
+    @Param("promptSnapshot") String promptSnapshot,
+    @Param("requestTraceId") String requestTraceId,
+    @Param("now") Instant now
+  );
+
+  void insertGenerationJob(
+    @Param("jobId") String jobId,
+    @Param("attemptId") String attemptId,
+    @Param("now") Instant now
+  );
+
+  Optional<GenerationJobRow> findClaimableJobForAttempt(
+    @Param("attemptId") String attemptId,
+    @Param("now") Instant now
+  );
+
+  Optional<GenerationJobRow> findNextClaimableJob(
+    @Param("readyBefore") Instant readyBefore,
+    @Param("now") Instant now
+  );
+
+  int markGenerationJobClaimed(
+    @Param("jobId") String jobId,
+    @Param("leaseOwner") String leaseOwner,
+    @Param("leaseExpiresAt") Instant leaseExpiresAt,
+    @Param("now") Instant now
+  );
+
+  int markGenerationJobCompleted(
+    @Param("attemptId") String attemptId,
+    @Param("leaseOwner") String leaseOwner,
+    @Param("now") Instant now
+  );
+
+  int markCancelledGenerationJobCompleted(
+    @Param("attemptId") String attemptId,
+    @Param("now") Instant now
+  );
+
+  Optional<String> lockValidGenerationJobLease(
+    @Param("attemptId") String attemptId,
+    @Param("leaseOwner") String leaseOwner,
+    @Param("now") Instant now
+  );
+
+  int recordGenerationJobError(
+    @Param("attemptId") String attemptId,
+    @Param("leaseOwner") String leaseOwner,
+    @Param("errorCode") String errorCode,
     @Param("now") Instant now
   );
 
@@ -162,9 +226,71 @@ public interface AdventureMapper {
     @Param("now") Instant now
   );
 
+  int markAttemptCancelled(
+    @Param("attemptId") String attemptId,
+    @Param("now") Instant now
+  );
+
   int incrementProviderRequestCount(
     @Param("accountId") String accountId,
     @Param("attemptId") String attemptId,
+    @Param("now") Instant now
+  );
+
+  ProviderRequestContext findProviderRequestContext(
+    @Param("accountId") String accountId,
+    @Param("attemptId") String attemptId
+  );
+
+  void insertProviderRequest(
+    @Param("attemptId") String attemptId,
+    @Param("requestNo") int requestNo,
+    @Param("modelProfileRevisionId") String modelProfileRevisionId,
+    @Param("providerRouteCode") String providerRouteCode,
+    @Param("now") Instant now
+  );
+
+  int markProviderRequestReceived(
+    @Param("attemptId") String attemptId,
+    @Param("requestNo") int requestNo,
+    @Param("rawResponseText") String rawResponseText,
+    @Param("providerModel") String providerModel,
+    @Param("promptTokens") int promptTokens,
+    @Param("completionTokens") int completionTokens,
+    @Param("now") Instant now
+  );
+
+  Optional<ProviderRequestRow> findLatestProviderRequest(@Param("attemptId") String attemptId);
+
+  int markProviderRequestStarted(
+    @Param("attemptId") String attemptId,
+    @Param("requestNo") int requestNo,
+    @Param("now") Instant now
+  );
+
+  int markProviderRequestFailed(
+    @Param("attemptId") String attemptId,
+    @Param("requestNo") int requestNo,
+    @Param("status") String status,
+    @Param("failureCode") String failureCode,
+    @Param("now") Instant now
+  );
+
+  int markProviderRequestAccepted(
+    @Param("attemptId") String attemptId,
+    @Param("requestNo") int requestNo,
+    @Param("now") Instant now
+  );
+
+  int cancelProviderRequests(
+    @Param("attemptId") String attemptId,
+    @Param("now") Instant now
+  );
+
+  int abandonProviderRequest(
+    @Param("attemptId") String attemptId,
+    @Param("requestNo") int requestNo,
+    @Param("failureCode") String failureCode,
     @Param("now") Instant now
   );
 

@@ -80,12 +80,15 @@ public final class AdventurePayloads {
   ) {
   }
 
-  public record OpeningAttemptPayload(
+  public record GenerationAttemptPayload(
     String attemptId,
     String commandId,
+    String kind,
+    int expectedVersion,
     String status,
     String failureCode,
     String failureMessage,
+    Instant cancellationRequestedAt,
     Instant createdAt,
     Instant completedAt,
     AdventurePayload adventure

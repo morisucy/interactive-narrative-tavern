@@ -1,6 +1,7 @@
 package com.intavern.adventure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,7 +12,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
@@ -39,6 +42,15 @@ class AdventureOpeningIntegrationTest {
 
   @Autowired
   private JdbcTemplate jdbcTemplate;
+
+  @Autowired
+  private AdventureGenerationJobRunner generationJobRunner;
+
+  @Autowired
+  private AdventureTransactionService adventureTransactions;
+
+  @Autowired
+  private GenerationTransactionService generationTransactions;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
@@ -770,6 +782,482 @@ class AdventureOpeningIntegrationTest {
   }
 
   @Test
+  void recoversAndExplicitlyCancelsAnActiveAttemptWithoutChangingTheAdventure() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Cancel-Mira");
+    JsonNode opening = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"opening-before-cancel\",\"expectedVersion\":0}"
+    ).body()).at("/data/adventure");
+    String choiceId = opening.at("/snapshot/choices/0/choiceId").asText();
+
+    assertThat(post(
+      "/api/v1/admin/test-console/scenarios/generation-cancel-pending",
+      adminToken,
+      "{\"scope\":\"user-normal\",\"ttlSeconds\":60}"
+    ).statusCode()).isEqualTo(200);
+    CompletableFuture<HttpResponse<String>> intent = CompletableFuture.supplyAsync(() -> {
+      try {
+        return post(
+          "/api/v1/adventures/" + adventureId + "/intents",
+          playerToken,
+          "{\"commandId\":\"cancel-intent-1\",\"expectedVersion\":1,\"choiceId\":\"" + choiceId + "\"}"
+        );
+      } catch (Exception exception) {
+        throw new CompletionException(exception);
+      }
+    });
+
+    awaitDatabaseRow("SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ? AND \"commandId\" = 'cancel-intent-1'", adventureId);
+    HttpResponse<String> recovered = get(
+      "/api/v1/adventures/" + adventureId + "/attempts/by-command/cancel-intent-1",
+      playerToken
+    );
+    assertThat(recovered.statusCode()).isEqualTo(200);
+    JsonNode activeAttempt = OBJECT_MAPPER.readTree(recovered.body()).at("/data");
+    assertThat(activeAttempt.at("/status").asText()).isEqualTo("STARTED");
+    assertThat(activeAttempt.at("/kind").asText()).isEqualTo("CHOICE");
+    assertThat(activeAttempt.at("/expectedVersion").asInt()).isEqualTo(1);
+    assertThat(activeAttempt.at("/adventure/version").asInt()).isEqualTo(1);
+    JsonNode activeByAdventure = OBJECT_MAPPER.readTree(get(
+      "/api/v1/adventures/" + adventureId + "/attempts/active",
+      playerToken
+    ).body()).at("/data");
+    assertThat(activeByAdventure.at("/attemptId").asText()).isEqualTo(activeAttempt.at("/attemptId").asText());
+
+    HttpResponse<String> cancelled = post(
+      "/api/v1/adventures/" + adventureId + "/attempts/by-command/cancel-intent-1/cancellation",
+      playerToken,
+      "{}"
+    );
+    assertThat(cancelled.statusCode()).isEqualTo(200);
+    JsonNode cancellation = OBJECT_MAPPER.readTree(cancelled.body()).at("/data");
+    assertThat(cancellation.at("/status").asText()).isEqualTo("CANCELLED");
+    assertThat(cancellation.at("/cancellationRequestedAt").asText()).isNotBlank();
+
+    JsonNode originalResult = OBJECT_MAPPER.readTree(intent.join().body()).at("/data");
+    assertThat(originalResult.at("/status").asText()).isEqualTo("CANCELLED");
+    assertThat(originalResult.at("/adventure/version").asInt()).isEqualTo(1);
+    assertThat(originalResult.at("/adventure/turns").size()).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT attempt."status", attempt."cancellationRequestedAt", reservation."status" AS "reservationStatus"
+      FROM "GenerationAttempt" attempt
+      JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+      WHERE attempt."adventureId" = ? AND attempt."commandId" = 'cancel-intent-1'
+      """, adventureId)).containsEntry("status", "CANCELLED")
+      .containsEntry("reservationStatus", "RELEASED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GameTurn\" WHERE \"sessionId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(1);
+  }
+
+  @Test
+  void fallsBackOnceWithinThePinnedModelProfileAndPersistsBothProviderRequests() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-fallback");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Fallback-Mira");
+
+    HttpResponse<String> response = post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"opening-fallback-1\",\"expectedVersion\":0}"
+    );
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    JsonNode attempt = OBJECT_MAPPER.readTree(response.body()).at("/data");
+    assertThat(attempt.at("/status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"providerRequestCount\" FROM \"GenerationAttempt\" WHERE \"id\" = ?",
+      Integer.class,
+      attempt.at("/attemptId").asText()
+    )).isEqualTo(2);
+    assertThat(jdbcTemplate.queryForList("""
+      SELECT "requestNo", "modelProfileRevisionId", "providerRouteCode", "status"
+      FROM "GenerationProviderRequest"
+      WHERE "attemptId" = ?
+      ORDER BY "requestNo"
+      """, attempt.at("/attemptId").asText()))
+      .extracting(row -> row.get("requestNo"), row -> row.get("modelProfileRevisionId"), row -> row.get("status"))
+      .containsExactly(
+        org.assertj.core.groups.Tuple.tuple(1, "model-profile-standard-local-r1", "FAILED"),
+        org.assertj.core.groups.Tuple.tuple(2, "model-profile-standard-local-r1", "ACCEPTED")
+      );
+  }
+
+  @Test
+  void duplicateRedeliveryUsesOneExclusiveLeaseAndCommitsOneTurn() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    activateScenario(adminToken, "generation-duplicate-redelivery");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Crash-Before-Mira");
+
+    JsonNode interrupted = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"crash-before-call-1\",\"expectedVersion\":0}"
+    ).body()).at("/data");
+    assertThat(interrupted.at("/status").asText()).isEqualTo("STARTED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"status\" FROM \"GenerationProviderRequest\" WHERE \"attemptId\" = ?",
+      String.class,
+      interrupted.at("/attemptId").asText()
+    )).isEqualTo("PLANNED");
+
+    Instant recoveryTime = Instant.now().plusSeconds(300);
+    CompletableFuture<Boolean> firstDelivery = CompletableFuture.supplyAsync(
+      () -> generationJobRunner.recoverOneAt(recoveryTime)
+    );
+    CompletableFuture<Boolean> competingDelivery = CompletableFuture.supplyAsync(
+      () -> generationJobRunner.recoverOneAt(recoveryTime)
+    );
+    assertThat(java.util.List.of(firstDelivery.join(), competingDelivery.join()))
+      .containsExactlyInAnyOrder(true, false);
+    JsonNode recovered = OBJECT_MAPPER.readTree(get(
+      "/api/v1/adventures/" + adventureId + "/attempts/by-command/crash-before-call-1",
+      playerToken
+    ).body()).at("/data");
+    assertThat(recovered.at("/status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(recovered.at("/adventure/turns").size()).isEqualTo(1);
+    assertThat(generationJobRunner.recoverOneAt(Instant.now().plusSeconds(600))).isFalse();
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT job."status", job."deliveryCount", attempt."providerRequestCount"
+      FROM "GenerationJob" job
+      JOIN "GenerationAttempt" attempt ON attempt."id" = job."attemptId"
+      WHERE attempt."id" = ?
+      """, interrupted.at("/attemptId").asText()))
+      .containsEntry("status", "COMPLETED")
+      .containsEntry("deliveryCount", 2)
+      .containsEntry("providerRequestCount", 1);
+  }
+
+  @Test
+  void crashBeforeProviderCallResumesFromThePlannedRequest() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    activateScenario(adminToken, "generation-crash-before-call");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Crash-Before-Call-Mira");
+
+    JsonNode interrupted = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"crash-before-call-only-1\",\"expectedVersion\":0}"
+    ).body()).at("/data");
+    assertThat(interrupted.at("/status").asText()).isEqualTo("STARTED");
+
+    assertThat(generationJobRunner.recoverOneAt(Instant.now().plusSeconds(301))).isTrue();
+    JsonNode recovered = OBJECT_MAPPER.readTree(get(
+      "/api/v1/adventures/" + adventureId + "/attempts/by-command/crash-before-call-only-1",
+      playerToken
+    ).body()).at("/data");
+    assertThat(recovered.at("/status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"providerRequestCount\" FROM \"GenerationAttempt\" WHERE \"id\" = ?",
+      Integer.class,
+      interrupted.at("/attemptId").asText()
+    )).isEqualTo(1);
+  }
+
+  @Test
+  void expiredDeliveryCannotFinalizeAfterANewLeaseIsClaimed() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    activateScenario(adminToken, "generation-crash-before-call");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Lease-Fence-Mira");
+
+    JsonNode interrupted = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"lease-fence-1\",\"expectedVersion\":0}"
+    ).body()).at("/data");
+    String attemptId = interrupted.at("/attemptId").asText();
+    String expiredOwner = jdbcTemplate.queryForObject(
+      "SELECT \"leaseOwner\" FROM \"GenerationJob\" WHERE \"attemptId\" = ?",
+      String.class,
+      attemptId
+    );
+    Instant reclaimedAt = Instant.now().plusSeconds(301);
+    GenerationJobClaim replacement = generationTransactions.claimGenerationJob(
+      attemptId,
+      "replacement:" + UUID.randomUUID(),
+      reclaimedAt,
+      reclaimedAt.plusSeconds(300)
+    );
+    assertThat(replacement).isNotNull();
+
+    assertThatThrownBy(() -> generationTransactions.failAttempt(
+      "user-normal",
+      attemptId,
+      GenerationAttemptStatus.FAILED,
+      "STALE_DELIVERY",
+      "An expired delivery tried to commit",
+      expiredOwner
+    )).isInstanceOf(GenerationLeaseLostException.class);
+    assertThat(adventureTransactions.attemptResult("user-normal", attemptId).status())
+      .isEqualTo("STARTED");
+
+    generationTransactions.failAttempt(
+      "user-normal",
+      attemptId,
+      GenerationAttemptStatus.FAILED,
+      "TEST_CLEANUP",
+      "Test completed",
+      replacement.leaseOwner()
+    );
+    generationTransactions.completeGenerationJob(attemptId, replacement.leaseOwner());
+  }
+
+  @Test
+  void thirdUnexpectedHandlerFailureTerminatesTheAttemptAndReleasesQuota() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    activateScenario(adminToken, "generation-handler-failure");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Poison-Job-Mira");
+
+    JsonNode firstFailure = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"poison-job-1\",\"expectedVersion\":0}"
+    ).body()).at("/data");
+    assertThat(firstFailure.at("/status").asText()).isEqualTo("STARTED");
+    assertThat(jdbcTemplate.queryForMap(
+      "SELECT \"deliveryCount\", \"lastErrorCode\" FROM \"GenerationJob\" WHERE \"attemptId\" = ?",
+      firstFailure.at("/attemptId").asText()
+    )).containsEntry("deliveryCount", 1)
+      .containsEntry("lastErrorCode", "RECOVERY_HANDLER_FAILURE");
+
+    activateScenario(adminToken, "generation-handler-failure");
+    assertThat(generationJobRunner.recoverOneAt(Instant.now().plusSeconds(301))).isTrue();
+    activateScenario(adminToken, "generation-handler-failure");
+    assertThat(generationJobRunner.recoverOneAt(Instant.now().plusSeconds(602))).isTrue();
+
+    JsonNode terminal = OBJECT_MAPPER.readTree(get(
+      "/api/v1/adventures/" + adventureId + "/attempts/by-command/poison-job-1",
+      playerToken
+    ).body()).at("/data");
+    assertThat(terminal.at("/status").asText()).isEqualTo("FAILED");
+    assertThat(terminal.at("/failureCode").asText()).isEqualTo("RECOVERY_HANDLER_FAILURE");
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT job."status" AS "jobStatus", job."deliveryCount",
+        reservation."status" AS "reservationStatus"
+      FROM "GenerationJob" job
+      JOIN "QuotaReservation" reservation ON reservation."attemptId" = job."attemptId"
+      WHERE job."attemptId" = ?
+      """, firstFailure.at("/attemptId").asText()))
+      .containsEntry("jobStatus", "COMPLETED")
+      .containsEntry("deliveryCount", 3)
+      .containsEntry("reservationStatus", "RELEASED");
+  }
+
+  @Test
+  void commitsAPersistedResponseAfterCrashWithoutASecondProviderRequest() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    activateScenario(adminToken, "generation-crash-after-response");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Crash-After-Mira");
+
+    JsonNode interrupted = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"crash-after-response-1\",\"expectedVersion\":0}"
+    ).body()).at("/data");
+    assertThat(interrupted.at("/status").asText()).isEqualTo("STARTED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"status\" FROM \"GenerationProviderRequest\" WHERE \"attemptId\" = ?",
+      String.class,
+      interrupted.at("/attemptId").asText()
+    )).isEqualTo("RECEIVED");
+
+    assertThat(generationJobRunner.recoverOneAt(Instant.now().plusSeconds(300))).isTrue();
+    JsonNode recovered = OBJECT_MAPPER.readTree(get(
+      "/api/v1/adventures/" + adventureId + "/attempts/by-command/crash-after-response-1",
+      playerToken
+    ).body()).at("/data");
+    assertThat(recovered.at("/status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(recovered.at("/adventure/turns").size()).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"providerRequestCount\" FROM \"GenerationAttempt\" WHERE \"id\" = ?",
+      Integer.class,
+      interrupted.at("/attemptId").asText()
+    )).isEqualTo(1);
+  }
+
+  @Test
+  void terminatesAnUncertainProviderCallAndReleasesQuotaDuringRecovery() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    activateScenario(adminToken, "generation-crash-after-provider-start");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Uncertain-Mira");
+
+    JsonNode interrupted = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"uncertain-provider-1\",\"expectedVersion\":0}"
+    ).body()).at("/data");
+    assertThat(interrupted.at("/status").asText()).isEqualTo("STARTED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"status\" FROM \"GenerationProviderRequest\" WHERE \"attemptId\" = ?",
+      String.class,
+      interrupted.at("/attemptId").asText()
+    )).isEqualTo("STARTED");
+
+    assertThat(generationJobRunner.recoverOneAt(Instant.now().plusSeconds(300))).isTrue();
+    JsonNode recovered = OBJECT_MAPPER.readTree(get(
+      "/api/v1/adventures/" + adventureId + "/attempts/by-command/uncertain-provider-1",
+      playerToken
+    ).body()).at("/data");
+    assertThat(recovered.at("/status").asText()).isEqualTo("FAILED");
+    assertThat(recovered.at("/failureCode").asText()).isEqualTo("RECOVERY_UNCERTAIN_PROVIDER");
+    assertThat(recovered.at("/adventure/status").asText()).isEqualTo("DRAFT");
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT reservation."status" AS "reservationStatus", job."status" AS "jobStatus"
+      FROM "QuotaReservation" reservation
+      JOIN "GenerationJob" job ON job."attemptId" = reservation."attemptId"
+      WHERE reservation."attemptId" = ?
+      """, interrupted.at("/attemptId").asText()))
+      .containsEntry("reservationStatus", "RELEASED")
+      .containsEntry("jobStatus", "COMPLETED");
+  }
+
+  @Test
+  void clientDisconnectDoesNotCancelAndCommandRecoveryReturnsTheCommittedTurn() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    assertThat(post(
+      "/api/v1/admin/test-console/scenarios/generation-disconnect",
+      adminToken,
+      "{\"scope\":\"user-normal\",\"ttlSeconds\":60,\"parameters\":{\"delayMs\":\"500\"}}"
+    ).statusCode()).isEqualTo(200);
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Disconnect-Mira");
+    HttpRequest request = HttpRequest.newBuilder(
+      uri("/api/v1/adventures/" + adventureId + "/opening-attempts")
+    ).header("Authorization", "Bearer " + playerToken)
+      .header("Content-Type", "application/json")
+      .POST(HttpRequest.BodyPublishers.ofString(
+        "{\"commandId\":\"disconnect-opening-1\",\"expectedVersion\":0}",
+        StandardCharsets.UTF_8
+      )).build();
+    CompletableFuture<HttpResponse<String>> disconnected = client().sendAsync(
+      request,
+      HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
+    );
+
+    awaitDatabaseRow(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ? AND \"commandId\" = 'disconnect-opening-1'",
+      adventureId
+    );
+    disconnected.cancel(true);
+
+    JsonNode recovered = awaitAttemptStatus(
+      playerToken, adventureId, "disconnect-opening-1", "SUCCEEDED"
+    );
+    assertThat(recovered.at("/adventure/version").asInt()).isEqualTo(1);
+    assertThat(recovered.at("/adventure/turns").size()).isEqualTo(1);
+    assertThat(recovered.at("/cancellationRequestedAt").isMissingNode()
+      || recovered.at("/cancellationRequestedAt").isNull()).isTrue();
+  }
+
+  @Test
+  void cancellationAfterCommitReportsSuccessAndNeverRewritesTheTurn() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Late-Cancel-Mira");
+    JsonNode completed = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"late-cancel-opening-1\",\"expectedVersion\":0}"
+    ).body()).at("/data");
+
+    JsonNode cancellation = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/attempts/by-command/late-cancel-opening-1/cancellation",
+      playerToken,
+      "{}"
+    ).body()).at("/data");
+    assertThat(completed.at("/status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(cancellation.at("/status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(cancellation.at("/adventure/turns").size()).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GameTurn\" WHERE \"sessionId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(1);
+  }
+
+  @Test
+  void cancelCommitRaceSettlesToOneImmutableOutcome() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    assertThat(post(
+      "/api/v1/admin/test-console/scenarios/generation-cancel-commit-race",
+      adminToken,
+      "{\"scope\":\"user-normal\",\"ttlSeconds\":60,\"parameters\":{\"delayMs\":\"80\"}}"
+    ).statusCode()).isEqualTo(200);
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Race-Mira");
+    CompletableFuture<HttpResponse<String>> opening = CompletableFuture.supplyAsync(() -> {
+      try {
+        return post(
+          "/api/v1/adventures/" + adventureId + "/opening-attempts",
+          playerToken,
+          "{\"commandId\":\"cancel-race-opening-1\",\"expectedVersion\":0}"
+        );
+      } catch (Exception exception) {
+        throw new CompletionException(exception);
+      }
+    });
+    awaitDatabaseRow(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ? AND \"commandId\" = 'cancel-race-opening-1'",
+      adventureId
+    );
+
+    JsonNode cancellation = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/attempts/by-command/cancel-race-opening-1/cancellation",
+      playerToken,
+      "{}"
+    ).body()).at("/data");
+    JsonNode original = OBJECT_MAPPER.readTree(opening.join().body()).at("/data");
+    assertThat(cancellation.at("/status").asText()).isIn("SUCCEEDED", "CANCELLED");
+    assertThat(original.at("/status").asText()).isEqualTo(cancellation.at("/status").asText());
+    if ("SUCCEEDED".equals(original.at("/status").asText())) {
+      assertThat(original.at("/adventure/turns").size()).isEqualTo(1);
+      assertThat(jdbcTemplate.queryForObject(
+        "SELECT \"status\" FROM \"QuotaReservation\" WHERE \"adventureId\" = ?",
+        String.class,
+        adventureId
+      )).isEqualTo("SETTLED");
+    } else {
+      assertThat(original.at("/adventure/turns").size()).isZero();
+      assertThat(jdbcTemplate.queryForObject(
+        "SELECT \"status\" FROM \"QuotaReservation\" WHERE \"adventureId\" = ?",
+        String.class,
+        adventureId
+      )).isEqualTo("RELEASED");
+    }
+  }
+
+  @Test
   void listsOnlyPlayableWorldAndModelProfileCombinations() throws Exception {
     publishInitialConfiguration();
     String playerToken = login("user@example.com", "User123456!");
@@ -874,6 +1362,28 @@ class AdventureOpeningIntegrationTest {
       Thread.sleep(20);
     }
     throw new AssertionError("Timed out waiting for persisted generation state");
+  }
+
+  private JsonNode awaitAttemptStatus(
+    String playerToken,
+    String adventureId,
+    String commandId,
+    String expectedStatus
+  ) throws Exception {
+    for (int attempt = 0; attempt < 100; attempt++) {
+      HttpResponse<String> response = get(
+        "/api/v1/adventures/" + adventureId + "/attempts/by-command/" + commandId,
+        playerToken
+      );
+      if (response.statusCode() == 200) {
+        JsonNode result = OBJECT_MAPPER.readTree(response.body()).at("/data");
+        if (expectedStatus.equals(result.at("/status").asText())) {
+          return result;
+        }
+      }
+      Thread.sleep(25);
+    }
+    throw new AssertionError("Generation Attempt did not reach " + expectedStatus);
   }
 
   private void publishRevision(String adminToken, String kind, String id) throws Exception {

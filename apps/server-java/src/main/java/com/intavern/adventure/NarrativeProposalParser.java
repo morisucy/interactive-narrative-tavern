@@ -8,15 +8,15 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
-public class OpeningProposalParser {
+public class NarrativeProposalParser {
 
   private final ObjectMapper objectMapper;
 
-  public OpeningProposalParser(ObjectMapper objectMapper) {
+  public NarrativeProposalParser(ObjectMapper objectMapper) {
     this.objectMapper = objectMapper;
   }
 
-  public OpeningProposal parse(String rawOutput) {
+  public NarrativeProposal parse(String rawOutput) {
     try {
       JsonNode root = objectMapper.readTree(rawOutput);
       if (root == null || !root.isObject()) {
@@ -31,7 +31,7 @@ public class OpeningProposalParser {
       for (JsonNode choice : choicesNode) {
         choices.add(requiredText(choice, 4000));
       }
-      return new OpeningProposal(narrative, List.copyOf(choices));
+      return new NarrativeProposal(narrative, List.copyOf(choices));
     } catch (JsonProcessingException exception) {
       throw new InvalidNarrativeProposalException();
     }
@@ -48,7 +48,7 @@ public class OpeningProposalParser {
     return value;
   }
 
-  public record OpeningProposal(String narrative, List<String> choices) {
+  public record NarrativeProposal(String narrative, List<String> choices) {
   }
 
   public static final class InvalidNarrativeProposalException extends RuntimeException {

@@ -3,7 +3,7 @@ package com.intavern.adventure;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.intavern.adventure.AdventurePayloads.AdventurePayload;
 import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
-import com.intavern.adventure.AdventurePayloads.OpeningAttemptPayload;
+import com.intavern.adventure.AdventurePayloads.GenerationAttemptPayload;
 import com.intavern.adventure.dto.CreateAdventureRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
 import com.intavern.adventure.dto.SubmitIntentRequest;
@@ -81,7 +81,7 @@ public class AdventureController {
 
   @PostMapping("/{adventureId}/opening-attempts")
   @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
-  public ApiResponse<OpeningAttemptPayload> opening(
+  public ApiResponse<GenerationAttemptPayload> opening(
     @PathVariable String adventureId,
     @Valid @RequestBody StartOpeningRequest body,
     HttpServletRequest request
@@ -103,7 +103,7 @@ public class AdventureController {
       content = @Content(schema = @Schema(implementation = AdventureConflictResponse.class))
     )
   })
-  public ApiResponse<OpeningAttemptPayload> submitIntent(
+  public ApiResponse<GenerationAttemptPayload> submitIntent(
     @PathVariable String adventureId,
     @Valid @RequestBody SubmitIntentRequest body,
     HttpServletRequest request
@@ -112,6 +112,44 @@ public class AdventureController {
     return responses.ok(
       adventureService.submitIntent(CurrentUserContext.require(), adventureId, body, traceId),
       traceId
+    );
+  }
+
+  @GetMapping("/{adventureId}/attempts/by-command/{commandId}")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<GenerationAttemptPayload> attemptByCommand(
+    @PathVariable String adventureId,
+    @PathVariable String commandId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adventureService.attemptByCommand(CurrentUserContext.require(), adventureId, commandId),
+      traceId(request)
+    );
+  }
+
+  @GetMapping("/{adventureId}/attempts/active")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<GenerationAttemptPayload> activeAttempt(
+    @PathVariable String adventureId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adventureService.activeAttempt(CurrentUserContext.require(), adventureId),
+      traceId(request)
+    );
+  }
+
+  @PostMapping("/{adventureId}/attempts/by-command/{commandId}/cancellation")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<GenerationAttemptPayload> cancelByCommand(
+    @PathVariable String adventureId,
+    @PathVariable String commandId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adventureService.cancelByCommand(CurrentUserContext.require(), adventureId, commandId),
+      traceId(request)
     );
   }
 

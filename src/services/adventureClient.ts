@@ -79,13 +79,25 @@ export interface PlayerAdventure {
   updatedAt: string;
 }
 
-export interface OpeningAttempt {
+export interface GenerationAttempt {
   attemptId: string;
   commandId: string;
+  kind: 'OPENING' | 'INTENT';
+  expectedVersion: number;
   status: string;
   failureCode: string;
   failureMessage: string;
+  cancellationRequestedAt: string;
   adventure: PlayerAdventure;
+}
+
+export interface ActiveGenerationCommand {
+  adventureId: string;
+  commandId: string;
+  expectedVersion: number;
+  kind: 'OPENING' | 'INTENT';
+  choiceId?: string;
+  freeText?: string;
 }
 
 export interface SubmitIntentInput {
@@ -128,7 +140,7 @@ export async function startOpeningAttempt(
   adventureId: string,
   commandId: string,
   expectedVersion: number,
-): Promise<OpeningAttempt> {
+): Promise<GenerationAttempt> {
   const payload = await requestWithRefresh(() => javaApi.POST(
     '/api/v1/adventures/{adventureId}/opening-attempts',
     {
@@ -136,23 +148,13 @@ export async function startOpeningAttempt(
       body: { commandId, expectedVersion },
     },
   ));
-  if (!payload.adventure) {
-    throw new Error('Opening Attempt response is missing its Adventure.');
-  }
-  return {
-    attemptId: required(payload.attemptId, 'Opening Attempt id'),
-    commandId: required(payload.commandId, 'Opening command id'),
-    status: required(payload.status, 'Opening Attempt status'),
-    failureCode: payload.failureCode ?? '',
-    failureMessage: payload.failureMessage ?? '',
-    adventure: adventure(payload.adventure),
-  };
+  return generationAttempt(payload);
 }
 
 export async function submitAdventureIntent(
   adventureId: string,
   input: SubmitIntentInput,
-): Promise<OpeningAttempt> {
+): Promise<GenerationAttempt> {
   const payload = await requestWithRefresh(() => javaApi.POST(
     '/api/v1/adventures/{adventureId}/intents',
     {
@@ -160,17 +162,61 @@ export async function submitAdventureIntent(
       body: input,
     },
   ));
-  if (!payload.adventure) {
-    throw new Error('Player Intent response is missing its Adventure.');
+  return generationAttempt(payload);
+}
+
+export async function getAttemptByCommand(
+  adventureId: string,
+  commandId: string,
+): Promise<GenerationAttempt> {
+  const payload = await requestWithRefresh(() => javaApi.GET(
+    '/api/v1/adventures/{adventureId}/attempts/by-command/{commandId}',
+    { params: { path: { adventureId, commandId } } },
+  ));
+  return generationAttempt(payload);
+}
+
+export async function getActiveAttempt(adventureId: string): Promise<GenerationAttempt> {
+  const payload = await requestWithRefresh(() => javaApi.GET(
+    '/api/v1/adventures/{adventureId}/attempts/active',
+    { params: { path: { adventureId } } },
+  ));
+  return generationAttempt(payload);
+}
+
+export async function cancelAttemptByCommand(
+  adventureId: string,
+  commandId: string,
+): Promise<GenerationAttempt> {
+  for (let requestNo = 1; requestNo <= 5; requestNo += 1) {
+    try {
+      const payload = await requestWithRefresh(() => javaApi.POST(
+        '/api/v1/adventures/{adventureId}/attempts/by-command/{commandId}/cancellation',
+        { params: { path: { adventureId, commandId } } },
+      ));
+      return generationAttempt(payload);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404 || requestNo === 5) {
+        throw error;
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
+    }
   }
-  return {
-    attemptId: required(payload.attemptId, 'Generation Attempt id'),
-    commandId: required(payload.commandId, 'Intent command id'),
-    status: required(payload.status, 'Generation Attempt status'),
-    failureCode: payload.failureCode ?? '',
-    failureMessage: payload.failureMessage ?? '',
-    adventure: adventure(payload.adventure),
-  };
+  throw new Error('Generation Attempt cancellation did not resolve.');
+}
+
+export async function waitForAttempt(
+  adventureId: string,
+  commandId: string,
+  intervalMs = 750,
+): Promise<GenerationAttempt> {
+  while (true) {
+    const attempt = await getAttemptByCommand(adventureId, commandId);
+    if (attempt.status !== 'STARTED') {
+      return attempt;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
+  }
 }
 
 export function mapAdventureToRecord(payload: PlayerAdventure): AdventureRecord {
@@ -281,6 +327,25 @@ function adventure(payload: components['schemas']['AdventurePayload']): PlayerAd
     })),
     createdAt: required(payload.createdAt, 'Adventure creation time'),
     updatedAt: required(payload.updatedAt, 'Adventure update time'),
+  };
+}
+
+function generationAttempt(
+  payload: components['schemas']['GenerationAttemptPayload'],
+): GenerationAttempt {
+  if (!payload.adventure) {
+    throw new Error('Generation Attempt response is missing its Adventure.');
+  }
+  return {
+    attemptId: required(payload.attemptId, 'Generation Attempt id'),
+    commandId: required(payload.commandId, 'Generation command id'),
+    kind: payload.kind === 'OPENING' ? 'OPENING' : 'INTENT',
+    expectedVersion: payload.expectedVersion ?? 0,
+    status: required(payload.status, 'Generation Attempt status'),
+    failureCode: payload.failureCode ?? '',
+    failureMessage: payload.failureMessage ?? '',
+    cancellationRequestedAt: payload.cancellationRequestedAt ?? '',
+    adventure: adventure(payload.adventure),
   };
 }
 

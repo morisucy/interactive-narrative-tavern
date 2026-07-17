@@ -1,7 +1,12 @@
 import { useRef, useEffect, useState, type CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
-import { submitAdventureIntent, type PlayerAdventure } from '../services/adventureClient';
+import { submitAdventureIntent, type PlayerAdventure, type SubmitIntentInput } from '../services/adventureClient';
+import {
+  recoverGenerationAttempt,
+  runGenerationAttempt,
+  stopGenerationAttempt,
+} from '../services/generationAttemptFlow';
 import { getWorldConfig, hexToRgbStr } from '../worldConfigs';
 import type { LLMResponsePayload } from '../types';
 
@@ -46,6 +51,8 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     characterInfo,
     persistedSessionId,
     applyServerAdventure,
+    activeGeneration,
+    setActiveGeneration,
   } = useGameStore();
 
   const config = getWorldConfig(setup.worldType, customWorldConfig);
@@ -65,6 +72,9 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
   const [currentEvent, setCurrentEvent] = useState(pendingEvent);
   const [isTyping, setIsTyping] = useState(false);
   const [loadingMode, setLoadingMode] = useState<'talent' | 'fate'>('fate');
+  const [generationState, setGenerationState] = useState<
+    'idle' | 'generating' | 'recovering' | 'cancelling' | 'disconnected'
+  >('idle');
   const chatEndRef = useRef<HTMLDivElement>(null);
   const typingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const didMountRef = useRef(false);
@@ -148,58 +158,122 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     }
   };
 
+  const applyGenerationResult = (result: Awaited<ReturnType<typeof recoverGenerationAttempt>>) => {
+    applyServerTurn(result.adventure);
+    const terminal = result.status !== 'STARTED';
+    if (terminal) {
+      setActiveGeneration(null);
+      setLoading(false);
+      setGenerationState('idle');
+    }
+    return terminal;
+  };
+
   const handleOptionSelect = async (option: ChatOption) => {
-    if (isLoading || isTyping) return;
+    if (isLoading || isTyping || activeGeneration) return;
 
     if (persistedSessionId && setup.worldRevisionId && option.id) {
       setLoadingMode(getLoadingMode(option));
-      setLoading(true);
-      try {
-        const result = await submitAdventureIntent(persistedSessionId, {
-          commandId: crypto.randomUUID(),
-          expectedVersion: roundCount,
-          choiceId: option.id,
-        });
-        applyServerTurn(result.adventure);
-        if (result.status !== 'SUCCEEDED') {
-          console.error('Server rejected choice intent:', result.failureMessage);
-        }
-      } catch (error) {
-        console.error('Server choice intent failed:', error);
-      } finally {
-        setLoading(false);
-      }
+      await runIntent({
+        commandId: crypto.randomUUID(),
+        expectedVersion: roundCount,
+        choiceId: option.id,
+      });
       return;
     }
     console.error('Player Intent requires a Java-backed Adventure.');
   };
 
   const handleCustomSubmit = async () => {
-    if (isLoading || isTyping || !customInput.trim()) return;
+    if (isLoading || isTyping || activeGeneration || !customInput.trim()) return;
 
     const input = customInput.trim();
     if (persistedSessionId && setup.worldRevisionId) {
       setLoadingMode(getLoadingMode(null));
       setCustomInput('');
-      setLoading(true);
-      try {
-        const result = await submitAdventureIntent(persistedSessionId, {
-          commandId: crypto.randomUUID(),
-          expectedVersion: roundCount,
-          freeText: input,
-        });
-        applyServerTurn(result.adventure);
-        if (result.status !== 'SUCCEEDED') {
-          console.error('Server rejected free text intent:', result.failureMessage);
-        }
-      } catch (error) {
-        console.error('Server free text intent failed:', error);
-      } finally {
-        setLoading(false);
-      }
+      await runIntent({
+        commandId: crypto.randomUUID(),
+        expectedVersion: roundCount,
+        freeText: input,
+      });
       return;
     }
     console.error('FreeText Intent requires a Java-backed Adventure.');
+  };
+
+  const runIntent = async (input: SubmitIntentInput) => {
+    if (!persistedSessionId) {
+      return;
+    }
+    setActiveGeneration({
+      adventureId: persistedSessionId,
+      commandId: input.commandId,
+      expectedVersion: input.expectedVersion,
+      kind: 'INTENT',
+      choiceId: input.choiceId,
+      freeText: input.freeText,
+    });
+    setGenerationState('generating');
+    setLoading(true);
+    let terminal = false;
+    try {
+      const command = {
+        adventureId: persistedSessionId,
+        commandId: input.commandId,
+        expectedVersion: input.expectedVersion,
+        kind: 'INTENT' as const,
+        choiceId: input.choiceId,
+        freeText: input.freeText,
+      };
+      const result = await runGenerationAttempt(
+        command,
+        () => submitAdventureIntent(persistedSessionId, input),
+        () => setGenerationState('recovering'),
+      );
+      terminal = applyGenerationResult(result);
+      if (result.status !== 'SUCCEEDED' && result.status !== 'CANCELLED') {
+        console.error('Server rejected Player Intent:', result.failureMessage);
+      }
+    } catch (error) {
+      setGenerationState('disconnected');
+      console.error('Player Intent connection was interrupted:', error);
+    } finally {
+      if (terminal) {
+        setGenerationState('idle');
+        setLoading(false);
+      }
+    }
+  };
+
+  const stopGeneration = async () => {
+    if (!activeGeneration || generationState === 'cancelling') {
+      return;
+    }
+    setGenerationState('cancelling');
+    try {
+      const result = await stopGenerationAttempt(activeGeneration);
+      applyGenerationResult(result);
+    } catch (error) {
+      setGenerationState('disconnected');
+      console.error('Failed to stop Generation Attempt:', error);
+    }
+  };
+
+  const recoverGeneration = async () => {
+    if (!activeGeneration) {
+      return;
+    }
+    setGenerationState('recovering');
+    setLoading(true);
+    try {
+      const result = await recoverGenerationAttempt(activeGeneration, {
+        onCommandResolved: setActiveGeneration,
+      });
+      applyGenerationResult(result);
+    } catch (error) {
+      setGenerationState('disconnected');
+      console.error('Failed to recover Generation Attempt:', error);
+    }
   };
 
   return (
@@ -249,13 +323,14 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
+                      disabled={isLoading || Boolean(activeGeneration)}
                       onClick={() => {
                         if (confirm('确定要放弃本次冒险重开吗？')) {
                           resetGame();
                           onExitToSetup();
                         }
                       }}
-                      className="px-2 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-[10px] font-bold border border-red-500/20 transition-all uppercase tracking-tighter"
+                      className="px-2 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-[10px] font-bold border border-red-500/20 transition-all uppercase tracking-tighter disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     RESTART
                   </button>
@@ -501,6 +576,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
 
               <div className="flex justify-between items-center px-2 relative z-10">
                 <button
+                    disabled={isLoading || Boolean(activeGeneration)}
                     onClick={async () => {
                       if(confirm('确认存档并退出吗？')) {
                         await useGameStore.getState().saveCurrentToHistory();
@@ -508,7 +584,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                         onExitToSetup();
                       }
                     }}
-                    className="min-h-11 px-2 text-[9px] text-gray-500 hover:text-gray-300 font-bold uppercase tracking-widest transition-all"
+                    className="min-h-11 px-2 text-[9px] text-gray-500 hover:text-gray-300 font-bold uppercase tracking-widest transition-all disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   💾 Save & Exit
                 </button>
@@ -523,7 +599,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
 
         {/* 服务端生成状态 */}
         <AnimatePresence>
-          {isLoading && (
+          {(isLoading || activeGeneration) && (
               <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -574,7 +650,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                       />
                       <span className="relative text-lg">{loadingMode === 'talent' ? '✨' : '🔮'}</span>
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className={`text-xs font-black uppercase tracking-[0.22em] ${
                           loadingMode === 'talent' ? 'text-amber-300' : 'text-violet-300'
                       }`}>
@@ -584,9 +660,36 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                         {loadingMode === 'talent' ? '天赋共鸣中...' : '命运判定中...'}
                       </div>
                       <div className="mt-1 text-xs text-gray-400">
-                        {loadingMode === 'talent' ? '剧情正在调取你体内沉睡的特质。' : '世界正在根据你的选择回写后续因果。'}
+                        {generationState === 'recovering'
+                          ? '正在恢复服务器上的生成任务...'
+                          : generationState === 'disconnected'
+                            ? '连接已中断，刷新页面后仍可继续恢复。'
+                            : loadingMode === 'talent'
+                              ? '剧情正在调取你体内沉睡的特质。'
+                              : '世界正在根据你的选择回写后续因果。'}
                       </div>
                     </div>
+                    {activeGeneration && (
+                      <div className="pointer-events-auto flex shrink-0 gap-2">
+                        {generationState === 'disconnected' && (
+                          <button
+                            type="button"
+                            onClick={() => void recoverGeneration()}
+                            className="min-h-10 rounded-lg border border-cyan-200/20 bg-cyan-300/10 px-3 text-xs font-semibold text-cyan-50 transition hover:bg-cyan-300/20"
+                          >
+                            恢复
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void stopGeneration()}
+                          disabled={generationState === 'cancelling'}
+                          className="min-h-10 rounded-lg border border-rose-300/25 bg-rose-400/10 px-3 text-xs font-semibold text-rose-100 transition hover:bg-rose-400/20 disabled:opacity-50"
+                        >
+                          {generationState === 'cancelling' ? '停止中' : '停止'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               </motion.div>

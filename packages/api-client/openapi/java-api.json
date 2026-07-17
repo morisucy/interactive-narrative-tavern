@@ -618,6 +618,27 @@
         },
         "type" : "object"
       },
+      "ApiResponseGenerationAttemptPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/GenerationAttemptPayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseListAdventureOptionPayload" : {
         "properties" : {
           "code" : {
@@ -766,27 +787,6 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/MeResponse"
-          },
-          "message" : {
-            "type" : "string"
-          },
-          "timestamp" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "traceId" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "ApiResponseOpeningAttemptPayload" : {
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "data" : {
-            "$ref" : "#/components/schemas/OpeningAttemptPayload"
           },
           "message" : {
             "type" : "string"
@@ -1237,6 +1237,48 @@
         },
         "type" : "object"
       },
+      "GenerationAttemptPayload" : {
+        "properties" : {
+          "adventure" : {
+            "$ref" : "#/components/schemas/AdventurePayload"
+          },
+          "attemptId" : {
+            "type" : "string"
+          },
+          "cancellationRequestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "commandId" : {
+            "type" : "string"
+          },
+          "completedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "expectedVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "failureCode" : {
+            "type" : "string"
+          },
+          "failureMessage" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "JsonNode" : {
         "type" : "object"
       },
@@ -1316,37 +1358,6 @@
             "type" : "string"
           },
           "name" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "OpeningAttemptPayload" : {
-        "properties" : {
-          "adventure" : {
-            "$ref" : "#/components/schemas/AdventurePayload"
-          },
-          "attemptId" : {
-            "type" : "string"
-          },
-          "commandId" : {
-            "type" : "string"
-          },
-          "completedAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "failureCode" : {
-            "type" : "string"
-          },
-          "failureMessage" : {
-            "type" : "string"
-          },
-          "status" : {
             "type" : "string"
           }
         },
@@ -1587,7 +1598,7 @@
             "type" : "string"
           },
           "code" : {
-            "enum" : [ "EMAIL_VERIFICATION_BYPASS", "CLOCK_FIXED", "FAKE_LLM_SUCCESS", "FAKE_LLM_MALFORMED", "FAKE_LLM_EMPTY", "FAKE_LLM_FAILURE", "FAKE_LLM_TIMEOUT", "FAKE_LLM_SLOW", "GENERATION_CANCEL_PENDING", "BROWSER_OLLAMA", "BROWSER_LM_STUDIO" ],
+            "enum" : [ "EMAIL_VERIFICATION_BYPASS", "CLOCK_FIXED", "FAKE_LLM_SUCCESS", "FAKE_LLM_MALFORMED", "FAKE_LLM_EMPTY", "FAKE_LLM_FAILURE", "FAKE_LLM_FALLBACK", "FAKE_LLM_TIMEOUT", "FAKE_LLM_SLOW", "GENERATION_CANCEL_PENDING", "GENERATION_DISCONNECT", "GENERATION_CANCEL_COMMIT_RACE", "GENERATION_DUPLICATE_REDELIVERY", "GENERATION_HANDLER_FAILURE", "GENERATION_CRASH_BEFORE_CALL", "GENERATION_CRASH_AFTER_PROVIDER_START", "GENERATION_CRASH_AFTER_RESPONSE", "BROWSER_OLLAMA", "BROWSER_LM_STUDIO" ],
             "type" : "string"
           },
           "expiresAt" : {
@@ -1612,7 +1623,7 @@
             "type" : "string"
           },
           "code" : {
-            "enum" : [ "EMAIL_VERIFICATION_BYPASS", "CLOCK_FIXED", "FAKE_LLM_SUCCESS", "FAKE_LLM_MALFORMED", "FAKE_LLM_EMPTY", "FAKE_LLM_FAILURE", "FAKE_LLM_TIMEOUT", "FAKE_LLM_SLOW", "GENERATION_CANCEL_PENDING", "BROWSER_OLLAMA", "BROWSER_LM_STUDIO" ],
+            "enum" : [ "EMAIL_VERIFICATION_BYPASS", "CLOCK_FIXED", "FAKE_LLM_SUCCESS", "FAKE_LLM_MALFORMED", "FAKE_LLM_EMPTY", "FAKE_LLM_FAILURE", "FAKE_LLM_FALLBACK", "FAKE_LLM_TIMEOUT", "FAKE_LLM_SLOW", "GENERATION_CANCEL_PENDING", "GENERATION_DISCONNECT", "GENERATION_CANCEL_COMMIT_RACE", "GENERATION_DUPLICATE_REDELIVERY", "GENERATION_HANDLER_FAILURE", "GENERATION_CRASH_BEFORE_CALL", "GENERATION_CRASH_AFTER_PROVIDER_START", "GENERATION_CRASH_AFTER_RESPONSE", "BROWSER_OLLAMA", "BROWSER_LM_STUDIO" ],
             "type" : "string"
           },
           "parameters" : {
@@ -2436,6 +2447,98 @@
         "tags" : [ "adventure-controller" ]
       }
     },
+    "/api/v1/adventures/{adventureId}/attempts/active" : {
+      "get" : {
+        "operationId" : "activeAttempt",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseGenerationAttemptPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
+      }
+    },
+    "/api/v1/adventures/{adventureId}/attempts/by-command/{commandId}" : {
+      "get" : {
+        "operationId" : "attemptByCommand",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "commandId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseGenerationAttemptPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
+      }
+    },
+    "/api/v1/adventures/{adventureId}/attempts/by-command/{commandId}/cancellation" : {
+      "post" : {
+        "operationId" : "cancelByCommand",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "commandId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseGenerationAttemptPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
+      }
+    },
     "/api/v1/adventures/{adventureId}/intents" : {
       "post" : {
         "operationId" : "submitIntent",
@@ -2462,7 +2565,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseOpeningAttemptPayload"
+                  "$ref" : "#/components/schemas/ApiResponseGenerationAttemptPayload"
                 }
               }
             },
@@ -2508,7 +2611,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseOpeningAttemptPayload"
+                  "$ref" : "#/components/schemas/ApiResponseGenerationAttemptPayload"
                 }
               }
             },

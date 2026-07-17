@@ -16,8 +16,15 @@ import {
   getAdventure,
   mapAdventureToRecord,
   startOpeningAttempt,
+  type GenerationAttempt,
   type PlayerAdventure,
 } from './services/adventureClient';
+import {
+  findActiveGenerationCommand,
+  recoverGenerationAttempt,
+  runGenerationAttempt,
+  stopGenerationAttempt,
+} from './services/generationAttemptFlow';
 import type { AdventureRecord, WorldType, DynamicAttribute, GameSetup, LLMResponsePayload } from './types';
 
 export type SetupPhase = 'setup' | 'creation' | 'opening' | 'playing' | 'endgame' | 'custom';
@@ -52,6 +59,8 @@ function App() {
     characterInfo,
     setCharacterInfo,
     applyServerAdventure,
+    activeGeneration,
+    setActiveGeneration,
   } = useGameStore();
   const { authentication, isReady: isAuthReady, logout } = usePlayerAuth();
   const [setupPhase, setSetupPhase] = useState<SetupPhase>('setup');
@@ -69,6 +78,8 @@ function App() {
   const [activePath, setActivePath] = useState(() => window.location.pathname || '/');
   const [openingDraft, setOpeningDraft] = useState<PlayerAdventure | null>(null);
   const [openingError, setOpeningError] = useState<string | null>(null);
+  const [isCancellingGeneration, setIsCancellingGeneration] = useState(false);
+  const initialGenerationRecovery = useRef(activeGeneration);
   const isCustomModeReady = mode === 'custom' && Boolean(customWorldConfig);
   const currentUser = authentication?.user ?? null;
   const capabilities = authentication?.capabilities ?? null;
@@ -84,6 +95,39 @@ function App() {
     }
     void refreshAdventureHistory();
   }, [canPlay, refreshAdventureHistory]);
+
+  useEffect(() => {
+    const command = initialGenerationRecovery.current;
+    if (!canPlay || !command) {
+      return;
+    }
+    initialGenerationRecovery.current = null;
+    let disposed = false;
+    setLoading(true);
+    setOpeningError(null);
+    setSetupPhase('opening');
+    void (async () => {
+      try {
+        const attempt = await recoverGenerationAttempt(command, {
+          onCommandResolved: setActiveGeneration,
+        });
+        if (!disposed) {
+          applyRecoveredAttempt(attempt, command.kind);
+        }
+      } catch (error) {
+        if (!disposed) {
+          setOpeningError(error instanceof Error ? error.message : '生成状态恢复失败，请稍后重试。');
+        }
+      } finally {
+        if (!disposed) {
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      disposed = true;
+    };
+  }, [canPlay]);
 
   useEffect(() => {
     if (!canUseCustomWorld && mode === 'custom') {
@@ -216,30 +260,90 @@ function App() {
     setOpeningError(null);
     setLoading(true);
     setSetupPhase('opening');
+    const commandId = crypto.randomUUID();
+    setActiveGeneration({
+      adventureId: draft.adventureId,
+      commandId,
+      expectedVersion: draft.version,
+      kind: 'OPENING',
+    });
     try {
-      const result = await startOpeningAttempt(
-        draft.adventureId,
-        crypto.randomUUID(),
-        draft.version,
+      const result = await runGenerationAttempt(
+        {
+          adventureId: draft.adventureId,
+          commandId,
+          expectedVersion: draft.version,
+          kind: 'OPENING',
+        },
+        () => startOpeningAttempt(draft.adventureId, commandId, draft.version),
       );
-      setOpeningDraft(result.adventure);
-      applyServerAdventure(result.adventure);
+      applyRecoveredAttempt(result, 'OPENING');
       if (result.status !== 'SUCCEEDED') {
         setOpeningError(result.failureMessage || '开场生成未完成，请重试。');
         return;
       }
-      const choices = result.adventure.snapshot.choices.map((choice) => ({
-        choiceId: choice.choiceId,
-        text: choice.text,
-        impact: {},
-      }));
-      setOpeningInitialOptions(choices);
-      setPendingOptions(choices);
-      setSetupPhase(result.adventure.status === 'COMPLETED' ? 'endgame' : 'playing');
       await refreshAdventureHistory();
     } catch (error) {
       console.error('Failed to start Adventure opening:', error);
       setOpeningError(error instanceof Error ? error.message : '开场生成失败，请重试。');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const applyRecoveredAttempt = (
+    result: GenerationAttempt,
+    commandKind: 'OPENING' | 'INTENT',
+  ) => {
+    setOpeningDraft(result.adventure);
+    applyServerAdventure(result.adventure);
+    const choices = result.adventure.snapshot.choices.map((choice) => ({
+      choiceId: choice.choiceId,
+      text: choice.text,
+      impact: {},
+    }));
+    setOpeningInitialOptions(choices);
+    setPendingOptions(choices);
+    if (result.status !== 'STARTED') {
+      setActiveGeneration(null);
+    }
+    if (result.status === 'SUCCEEDED' || (commandKind === 'INTENT' && result.status !== 'STARTED')) {
+      setSetupPhase(result.adventure.status === 'COMPLETED' ? 'endgame' : 'playing');
+    } else if (result.status === 'CANCELLED') {
+      setOpeningError('本次生成已停止，Adventure 状态未发生变化。');
+    } else if (result.status !== 'STARTED') {
+      setOpeningError(result.failureMessage || '生成失败，请重试。');
+    }
+  };
+
+  const stopActiveGeneration = async () => {
+    if (!activeGeneration || isCancellingGeneration) {
+      return;
+    }
+    setIsCancellingGeneration(true);
+    try {
+      const result = await stopGenerationAttempt(activeGeneration);
+      applyRecoveredAttempt(result, activeGeneration.kind);
+    } catch (error) {
+      setOpeningError(error instanceof Error ? error.message : '停止生成失败，请重试。');
+    } finally {
+      setIsCancellingGeneration(false);
+    }
+  };
+
+  const resumeActiveGeneration = async () => {
+    if (!activeGeneration) {
+      return;
+    }
+    setOpeningError(null);
+    setLoading(true);
+    try {
+      const result = await recoverGenerationAttempt(activeGeneration, {
+        onCommandResolved: setActiveGeneration,
+      });
+      applyRecoveredAttempt(result, activeGeneration.kind);
+    } catch (error) {
+      setOpeningError(error instanceof Error ? error.message : '生成状态恢复失败，请稍后重试。');
     } finally {
       setLoading(false);
     }
@@ -324,6 +428,25 @@ function App() {
     setOpeningInitialOptions(nextRecord.pendingOptions || []);
     setSetupData({ ...nextRecord.setup });
     setMode(nextRecord.setup.worldType === 'custom_world' ? 'custom' : 'preset');
+
+    const serverCommand = await findActiveGenerationCommand(adventure.adventureId);
+    if (serverCommand) {
+      setActiveGeneration(serverCommand);
+      setOpeningDraft(adventure);
+      setSetupPhase(serverCommand.kind === 'OPENING' ? 'opening' : 'playing');
+      setLoading(true);
+      try {
+        const result = await recoverGenerationAttempt(serverCommand, {
+          onCommandResolved: setActiveGeneration,
+        });
+        applyRecoveredAttempt(result, serverCommand.kind);
+      } catch (error) {
+        setOpeningError(error instanceof Error ? error.message : '生成状态恢复失败，请稍后重试。');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
 
     if (adventure.status === 'DRAFT') {
       setOpeningDraft(adventure);
@@ -494,6 +617,16 @@ function App() {
                   <div className="mt-6">
                     <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-white/15 border-t-cyan-300" />
                     <p className="mt-4 text-sm text-gray-300">叙事正在生成，草稿已经安全保存。</p>
+                    {activeGeneration && (
+                      <button
+                        type="button"
+                        disabled={isCancellingGeneration}
+                        onClick={() => void stopActiveGeneration()}
+                        className="mt-5 min-h-11 rounded-lg border border-rose-300/25 bg-rose-400/10 px-4 py-2 text-sm font-medium text-rose-100 transition hover:bg-rose-400/20 disabled:opacity-50"
+                      >
+                        {isCancellingGeneration ? '正在停止...' : '停止生成'}
+                      </button>
+                    )}
                   </div>
                 ) : openingError ? (
                   <div className="mt-6">
@@ -505,6 +638,10 @@ function App() {
                         type="button"
                         disabled={isLoading}
                         onClick={() => {
+                          if (activeGeneration) {
+                            void resumeActiveGeneration();
+                            return;
+                          }
                           if (openingDraft) {
                             void runOpeningAttempt(openingDraft);
                             return;
@@ -517,15 +654,23 @@ function App() {
                         }}
                         className="min-h-11 flex-1 rounded-lg bg-cyan-300/20 px-4 py-2 text-sm font-medium text-cyan-50 transition hover:bg-cyan-300/30 disabled:opacity-50"
                       >
-                        重试
+                        {activeGeneration ? '恢复状态' : '重试'}
                       </button>
                       <button
                         type="button"
-                        disabled={isLoading}
-                        onClick={handleBackToSetup}
+                        disabled={isLoading || isCancellingGeneration}
+                        onClick={() => {
+                          if (activeGeneration) {
+                            void stopActiveGeneration();
+                            return;
+                          }
+                          handleBackToSetup();
+                        }}
                         className="min-h-11 flex-1 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-gray-200 transition hover:bg-white/10 disabled:opacity-50"
                       >
-                        返回设置
+                        {activeGeneration
+                          ? (isCancellingGeneration ? '正在停止...' : '停止生成')
+                          : '返回设置'}
                       </button>
                     </div>
                   </div>
