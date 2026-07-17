@@ -21,6 +21,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 
 @RestController
 @RequestMapping("/api/v1/adventures")
@@ -92,6 +95,14 @@ public class AdventureController {
 
   @PostMapping("/{adventureId}/intents")
   @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  @ApiResponses({
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Intent accepted"),
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "409",
+      description = "Adventure version or active Attempt conflict",
+      content = @Content(schema = @Schema(implementation = AdventureConflictResponse.class))
+    )
+  })
   public ApiResponse<OpeningAttemptPayload> submitIntent(
     @PathVariable String adventureId,
     @Valid @RequestBody SubmitIntentRequest body,

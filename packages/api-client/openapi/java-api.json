@@ -281,6 +281,45 @@
         },
         "type" : "object"
       },
+      "AdventureConflictPayload" : {
+        "properties" : {
+          "activeAttemptId" : {
+            "type" : "string"
+          },
+          "adventureId" : {
+            "type" : "string"
+          },
+          "currentVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdventureConflictResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AdventureConflictPayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AdventureOptionPayload" : {
         "properties" : {
           "modelProfiles" : {
@@ -2405,7 +2444,17 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Intent accepted"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdventureConflictResponse"
+                }
+              }
+            },
+            "description" : "Adventure version or active Attempt conflict"
           }
         },
         "tags" : [ "adventure-controller" ]

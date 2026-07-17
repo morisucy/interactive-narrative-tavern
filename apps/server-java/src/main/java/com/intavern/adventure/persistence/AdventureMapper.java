@@ -61,6 +61,8 @@ public interface AdventureMapper {
 
   int countActiveAttempts(@Param("adventureId") String adventureId);
 
+  java.util.Optional<String> findActiveAttemptId(@Param("adventureId") String adventureId);
+
   void insertOpeningAttempt(
     @Param("attemptId") String attemptId,
     @Param("adventureId") String adventureId,

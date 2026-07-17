@@ -576,6 +576,21 @@ export interface components {
             worldName?: string;
             worldType?: string;
         };
+        AdventureConflictPayload: {
+            activeAttemptId?: string;
+            adventureId?: string;
+            /** Format: int32 */
+            currentVersion?: number;
+            status?: string;
+        };
+        AdventureConflictResponse: {
+            code?: string;
+            data?: components["schemas"]["AdventureConflictPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         AdventureOptionPayload: {
             modelProfiles?: components["schemas"]["ModelProfileOptionPayload"][];
             worldCode?: string;
@@ -1674,13 +1689,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description Intent accepted */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseOpeningAttemptPayload"];
+                };
+            };
+            /** @description Adventure version or active Attempt conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdventureConflictResponse"];
                 };
             };
         };

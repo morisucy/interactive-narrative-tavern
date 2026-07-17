@@ -255,6 +255,32 @@ class AdventureOpeningIntegrationTest {
     ).body()).at("/data/adventure");
     String choiceId = opening.at("/snapshot/choices/0/choiceId").asText();
 
+    HttpResponse<String> invalidChoice = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"invalid-choice-1\",\"expectedVersion\":1,\"choiceId\":\"not-issued\"}"
+    );
+    assertThat(invalidChoice.statusCode()).isEqualTo(400);
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(1);
+
+    HttpResponse<String> whitespaceFreeText = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"whitespace-free-text-1\",\"expectedVersion\":1,\"freeText\":\"   \"}"
+    );
+    assertThat(whitespaceFreeText.statusCode()).isEqualTo(400);
+    HttpResponse<String> oversizedFreeText = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"oversized-free-text-1\",\"expectedVersion\":1,\"freeText\":\""
+        + "x".repeat(2001) + "\"}"
+    );
+    assertThat(oversizedFreeText.statusCode()).isEqualTo(400);
+
     HttpResponse<String> choice = post(
       "/api/v1/adventures/" + adventureId + "/intents",
       playerToken,
@@ -280,6 +306,11 @@ class AdventureOpeningIntegrationTest {
       "{\"commandId\":\"stale-intent-1\",\"expectedVersion\":1,\"freeText\":\"继续观察\"}"
     );
     assertThat(stale.statusCode()).isEqualTo(409);
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(2);
 
     HttpResponse<String> freeText = post(
       "/api/v1/adventures/" + adventureId + "/intents",
@@ -290,6 +321,154 @@ class AdventureOpeningIntegrationTest {
     JsonNode freeTextResult = OBJECT_MAPPER.readTree(freeText.body()).at("/data");
     assertThat(freeTextResult.at("/adventure/version").asInt()).isEqualTo(3);
     assertThat(freeTextResult.at("/adventure/turns/2/actionType").asText()).isEqualTo("FREE_TEXT");
+  }
+
+  @Test
+  void rejectsSecondTabWhileAnIntentAttemptIsActiveAndReturnsCurrentVersion() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Concurrent-Mira");
+    JsonNode opening = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"opening-concurrent-1\",\"expectedVersion\":0}"
+    ).body()).at("/data/adventure");
+    String choiceId = opening.at("/snapshot/choices/0/choiceId").asText();
+
+    activateScenario(adminToken, "fake-llm-slow");
+    CompletableFuture<HttpResponse<String>> first = CompletableFuture.supplyAsync(() -> {
+      try {
+        return post(
+          "/api/v1/adventures/" + adventureId + "/intents",
+          playerToken,
+          "{\"commandId\":\"concurrent-intent-1\",\"expectedVersion\":1,\"choiceId\":\"" + choiceId + "\"}"
+        );
+      } catch (Exception exception) {
+        throw new CompletionException(exception);
+      }
+    });
+    awaitDatabaseRow(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ? AND \"status\" = 'STARTED'",
+      adventureId
+    );
+
+    HttpResponse<String> second = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"concurrent-intent-2\",\"expectedVersion\":1,\"freeText\":\"继续观察\"}"
+    );
+    assertThat(second.statusCode()).isEqualTo(409);
+    JsonNode conflict = OBJECT_MAPPER.readTree(second.body()).at("/data");
+    assertThat(conflict.at("/adventureId").asText()).isEqualTo(adventureId);
+    assertThat(conflict.at("/status").asText()).isEqualTo("ACTIVE");
+    assertThat(conflict.at("/currentVersion").asInt()).isEqualTo(1);
+    assertThat(conflict.at("/activeAttemptId").asText()).isNotBlank();
+
+    HttpResponse<String> completed = first.join();
+    assertThat(completed.statusCode()).isEqualTo(200);
+    JsonNode completedAdventure = OBJECT_MAPPER.readTree(completed.body()).at("/data/adventure");
+    assertThat(completedAdventure.at("/version").asInt()).isEqualTo(2);
+    assertThat(completedAdventure.at("/turns").size()).isEqualTo(2);
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ? AND \"status\" = 'STARTED'",
+      Integer.class,
+      adventureId
+    )).isZero();
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GameTurn\" WHERE \"sessionId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(2);
+  }
+
+  @Test
+  void concurrentDuplicateDeliverySharesOneAttemptAndOneTurn() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Duplicate-Mira");
+    JsonNode opening = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"opening-duplicate-1\",\"expectedVersion\":0}"
+    ).body()).at("/data/adventure");
+    String choiceId = opening.at("/snapshot/choices/0/choiceId").asText();
+
+    activateScenario(adminToken, "fake-llm-slow");
+    String command = "{\"commandId\":\"duplicate-intent-1\",\"expectedVersion\":1,\"choiceId\":\"" + choiceId + "\"}";
+    CompletableFuture<HttpResponse<String>> first = CompletableFuture.supplyAsync(() -> {
+      try {
+        return post("/api/v1/adventures/" + adventureId + "/intents", playerToken, command);
+      } catch (Exception exception) {
+        throw new CompletionException(exception);
+      }
+    });
+    awaitDatabaseRow(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ? AND \"status\" = 'STARTED'",
+      adventureId
+    );
+
+    HttpResponse<String> duplicate = post("/api/v1/adventures/" + adventureId + "/intents", playerToken, command);
+    assertThat(duplicate.statusCode()).isEqualTo(200);
+    JsonNode duplicateResult = OBJECT_MAPPER.readTree(duplicate.body()).at("/data");
+    assertThat(duplicateResult.at("/status").asText()).isEqualTo("STARTED");
+
+    HttpResponse<String> completed = first.join();
+    JsonNode completedResult = OBJECT_MAPPER.readTree(completed.body()).at("/data");
+    assertThat(completedResult.at("/status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/intents", playerToken, command
+    ).body()).at("/data/status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(2);
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GameTurn\" WHERE \"sessionId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(2);
+  }
+
+  @Test
+  void failedIntentReleasesQuotaAndLeavesThePreviousSnapshotUntouched() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Failed-Intent");
+    JsonNode opening = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"opening-failed-intent-1\",\"expectedVersion\":0}"
+    ).body()).at("/data/adventure");
+    String choiceId = opening.at("/snapshot/choices/0/choiceId").asText();
+
+    activateScenario(adminToken, "fake-llm-failure");
+    HttpResponse<String> failed = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"failed-intent-1\",\"expectedVersion\":1,\"choiceId\":\"" + choiceId + "\"}"
+    );
+    assertThat(failed.statusCode()).isEqualTo(200);
+    JsonNode result = OBJECT_MAPPER.readTree(failed.body()).at("/data");
+    assertThat(result.at("/status").asText()).isEqualTo("FAILED");
+    assertThat(result.at("/adventure/version").asInt()).isEqualTo(1);
+    assertThat(result.at("/adventure/turns").size()).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"GameTurn\" WHERE \"sessionId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForList(
+      "SELECT \"status\" FROM \"QuotaReservation\" WHERE \"adventureId\" = ? ORDER BY \"createdAt\"",
+      String.class,
+      adventureId
+    )).containsExactly("SETTLED", "RELEASED");
   }
 
   @Test

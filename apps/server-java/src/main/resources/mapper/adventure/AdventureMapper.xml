@@ -222,6 +222,13 @@
     SELECT COUNT(*) FROM "GenerationAttempt" WHERE "adventureId" = #{adventureId} AND "status" = 'STARTED'
   </select>
 
+  <select id="findActiveAttemptId" resultType="java.lang.String">
+    SELECT "id" FROM "GenerationAttempt"
+    WHERE "adventureId" = #{adventureId} AND "status" = 'STARTED'
+    ORDER BY "createdAt", "id"
+    LIMIT 1
+  </select>
+
   <insert id="insertOpeningAttempt">
     INSERT INTO "GenerationAttempt" (
       "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "status",

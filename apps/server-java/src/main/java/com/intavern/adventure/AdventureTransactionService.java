@@ -161,10 +161,10 @@ public class AdventureTransactionService {
       );
     }
     if (!"DRAFT".equals(adventure.status()) || adventure.version() != request.expectedVersion()) {
-      throw new BusinessException(ErrorCode.CONFLICT);
+      throw conflict(adventure);
     }
     if (mapper.countActiveAttempts(adventureId) > 0) {
-      throw new BusinessException(ErrorCode.CONFLICT);
+      throw conflict(adventure);
     }
     Instant now = clock.instant();
     OpeningReferenceRecord reference = mapper.findOpeningReference(principal.accountId(), adventureId, now)
@@ -212,7 +212,7 @@ public class AdventureTransactionService {
     AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), attempt.adventureId())
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (!"DRAFT".equals(adventure.status()) || adventure.version() != attempt.expectedVersion()) {
-      throw new BusinessException(ErrorCode.CONFLICT);
+      throw conflict(adventure);
     }
 
     Instant now = clock.instant();
@@ -248,7 +248,7 @@ public class AdventureTransactionService {
       generation.providerModel(),
       now
     ) != 1) {
-      throw new BusinessException(ErrorCode.CONFLICT);
+      throw conflict(adventure);
     }
     mapper.markAttemptSucceeded(
       attempt.attemptId(),
@@ -297,10 +297,10 @@ public class AdventureTransactionService {
       return new IntentStart(existing.attemptId(), existing.modelProfileRevisionId(), null, false);
     }
     if (!"ACTIVE".equals(adventure.status()) || adventure.version() != request.expectedVersion()) {
-      throw new BusinessException(ErrorCode.CONFLICT);
+      throw conflict(adventure);
     }
     if (mapper.countActiveAttempts(adventureId) > 0) {
-      throw new BusinessException(ErrorCode.CONFLICT);
+      throw conflict(adventure);
     }
     boolean hasChoice = request.choiceId() != null && !request.choiceId().isBlank();
     String freeText = request.freeText() == null ? null : request.freeText().trim();
@@ -360,7 +360,7 @@ public class AdventureTransactionService {
     AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), attempt.adventureId())
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (!"ACTIVE".equals(adventure.status()) || adventure.version() != attempt.expectedVersion()) {
-      throw new BusinessException(ErrorCode.CONFLICT);
+      throw conflict(adventure);
     }
     Instant now = clock.instant();
     int turnNo = adventure.version() + 1;
@@ -383,7 +383,7 @@ public class AdventureTransactionService {
       adventure.adventureId(), attempt.expectedVersion(), turnNo, choicesJson,
       snapshotJson, generation.providerModel(), now
     ) != 1) {
-      throw new BusinessException(ErrorCode.CONFLICT);
+      throw conflict(adventure);
     }
     mapper.markAttemptSucceeded(
       attempt.attemptId(), generation.providerModel(), generation.promptTokens(), generation.completionTokens(), now
@@ -533,6 +533,18 @@ public class AdventureTransactionService {
       Current Adventure Snapshot: %s
       Player Intent: %s
       """.formatted(reference.worldManifestJson(), adventure.snapshotJson(), intent);
+  }
+
+  private BusinessException conflict(AdventureRow adventure) {
+    return new BusinessException(
+      ErrorCode.CONFLICT,
+      new AdventureConflictPayload(
+        adventure.adventureId(),
+        adventure.status(),
+        adventure.version(),
+        mapper.findActiveAttemptId(adventure.adventureId()).orElse(null)
+      )
+    );
   }
 
   private String json(Object value) {

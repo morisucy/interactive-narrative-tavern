@@ -19,4 +19,8 @@ public class ApiResponseFactory {
   public ApiResponse<Void> failure(String code, String message, String traceId) {
     return new ApiResponse<>(code, message, null, traceId, clock.millis());
   }
+
+  public <T> ApiResponse<T> failure(String code, String message, T data, String traceId) {
+    return new ApiResponse<>(code, message, data, traceId, clock.millis());
+  }
 }
