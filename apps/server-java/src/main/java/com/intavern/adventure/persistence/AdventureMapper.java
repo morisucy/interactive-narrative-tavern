@@ -72,6 +72,21 @@ public interface AdventureMapper {
     @Param("now") Instant now
   );
 
+  void insertIntentAttempt(
+    @Param("attemptId") String attemptId,
+    @Param("adventureId") String adventureId,
+    @Param("accountId") String accountId,
+    @Param("commandId") String commandId,
+    @Param("expectedVersion") int expectedVersion,
+    @Param("kind") String kind,
+    @Param("intentType") String intentType,
+    @Param("choiceId") String choiceId,
+    @Param("freeText") String freeText,
+    @Param("modelProfileRevisionId") String modelProfileRevisionId,
+    @Param("generationPolicyReleaseId") String generationPolicyReleaseId,
+    @Param("now") Instant now
+  );
+
   void insertQuotaReservation(
     @Param("reservationId") String reservationId,
     @Param("attemptId") String attemptId,
@@ -86,6 +101,18 @@ public interface AdventureMapper {
   int activateAdventureWithOpening(
     @Param("adventureId") String adventureId,
     @Param("expectedVersion") int expectedVersion,
+    @Param("choicesJson") String choicesJson,
+    @Param("snapshotJson") String snapshotJson,
+    @Param("providerModel") String providerModel,
+    @Param("now") Instant now
+  );
+
+  void insertIntentTurn(OpeningTurnInsert turn);
+
+  int activateAdventureWithIntent(
+    @Param("adventureId") String adventureId,
+    @Param("expectedVersion") int expectedVersion,
+    @Param("turnNo") int turnNo,
     @Param("choicesJson") String choicesJson,
     @Param("snapshotJson") String snapshotJson,
     @Param("providerModel") String providerModel,

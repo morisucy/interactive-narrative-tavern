@@ -340,6 +340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/adventures/{adventureId}/intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitIntent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/adventures/{adventureId}/opening-attempts": {
         parameters: {
             query?: never;
@@ -995,6 +1011,13 @@ export interface components {
             /** Format: int32 */
             expectedVersion?: number;
         };
+        SubmitIntentRequest: {
+            choiceId?: string;
+            commandId: string;
+            /** Format: int32 */
+            expectedVersion?: number;
+            freeText?: string;
+        };
         TestConsoleStatus: {
             activeScenarios?: components["schemas"]["TestScenarioActivation"][];
             catalog?: components["schemas"]["TestScenarioDefinition"][];
@@ -1632,6 +1655,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseAdventurePayload"];
+                };
+            };
+        };
+    };
+    submitIntent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitIntentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseOpeningAttemptPayload"];
                 };
             };
         };

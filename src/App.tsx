@@ -229,6 +229,7 @@ function App() {
         return;
       }
       const choices = result.adventure.snapshot.choices.map((choice) => ({
+        choiceId: choice.choiceId,
         text: choice.text,
         impact: {},
       }));

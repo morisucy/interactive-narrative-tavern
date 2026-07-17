@@ -242,6 +242,57 @@ class AdventureOpeningIntegrationTest {
   }
 
   @Test
+  void submitsOpaqueChoiceAndBoundedFreeTextWithVersionAndCommandIdempotency() throws Exception {
+    publishInitialConfiguration();
+    String adminToken = login("admin@example.com", "Admin123456!");
+    activateScenario(adminToken, "fake-llm-success");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Intent-Mira");
+    JsonNode opening = OBJECT_MAPPER.readTree(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"opening-intent-1\",\"expectedVersion\":0}"
+    ).body()).at("/data/adventure");
+    String choiceId = opening.at("/snapshot/choices/0/choiceId").asText();
+
+    HttpResponse<String> choice = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"choice-intent-1\",\"expectedVersion\":1,\"choiceId\":\"" + choiceId + "\"}"
+    );
+    assertThat(choice.statusCode()).isEqualTo(200);
+    JsonNode choiceResult = OBJECT_MAPPER.readTree(choice.body()).at("/data");
+    assertThat(choiceResult.at("/status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(choiceResult.at("/adventure/version").asInt()).isEqualTo(2);
+    assertThat(choiceResult.at("/adventure/turns/1/actionType").asText()).isEqualTo("OPTION");
+
+    HttpResponse<String> replay = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"choice-intent-1\",\"expectedVersion\":1,\"choiceId\":\"" + choiceId + "\"}"
+    );
+    assertThat(replay.statusCode()).isEqualTo(200);
+    assertThat(OBJECT_MAPPER.readTree(replay.body()).at("/data/adventure/turns").size()).isEqualTo(2);
+
+    HttpResponse<String> stale = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"stale-intent-1\",\"expectedVersion\":1,\"freeText\":\"继续观察\"}"
+    );
+    assertThat(stale.statusCode()).isEqualTo(409);
+
+    HttpResponse<String> freeText = post(
+      "/api/v1/adventures/" + adventureId + "/intents",
+      playerToken,
+      "{\"commandId\":\"free-text-intent-1\",\"expectedVersion\":2,\"freeText\":\"继续观察\"}"
+    );
+    assertThat(freeText.statusCode()).isEqualTo(200);
+    JsonNode freeTextResult = OBJECT_MAPPER.readTree(freeText.body()).at("/data");
+    assertThat(freeTextResult.at("/adventure/version").asInt()).isEqualTo(3);
+    assertThat(freeTextResult.at("/adventure/turns/2/actionType").asText()).isEqualTo("FREE_TEXT");
+  }
+
+  @Test
   void emptyOpeningProposalReleasesReservationAndKeepsTheAdventureDraft() throws Exception {
     publishInitialConfiguration();
     String adminToken = login("admin@example.com", "Admin123456!");

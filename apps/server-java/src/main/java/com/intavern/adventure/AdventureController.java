@@ -6,6 +6,7 @@ import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
 import com.intavern.adventure.AdventurePayloads.OpeningAttemptPayload;
 import com.intavern.adventure.dto.CreateAdventureRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
+import com.intavern.adventure.dto.SubmitIntentRequest;
 import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
@@ -85,6 +86,20 @@ public class AdventureController {
     String traceId = traceId(request);
     return responses.ok(
       adventureService.startOpening(CurrentUserContext.require(), adventureId, body, traceId),
+      traceId
+    );
+  }
+
+  @PostMapping("/{adventureId}/intents")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<OpeningAttemptPayload> submitIntent(
+    @PathVariable String adventureId,
+    @Valid @RequestBody SubmitIntentRequest body,
+    HttpServletRequest request
+  ) {
+    String traceId = traceId(request);
+    return responses.ok(
+      adventureService.submitIntent(CurrentUserContext.require(), adventureId, body, traceId),
       traceId
     );
   }

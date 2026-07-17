@@ -82,6 +82,13 @@ export interface OpeningAttempt {
   adventure: PlayerAdventure;
 }
 
+export interface SubmitIntentInput {
+  commandId: string;
+  expectedVersion: number;
+  choiceId?: string;
+  freeText?: string;
+}
+
 export async function listAdventureOptions(): Promise<AdventureOption[]> {
   const payload = await requestWithRefresh(() => javaApi.GET('/api/v1/adventures/options'));
   return payload.map((option) => ({
@@ -136,6 +143,30 @@ export async function startOpeningAttempt(
   };
 }
 
+export async function submitAdventureIntent(
+  adventureId: string,
+  input: SubmitIntentInput,
+): Promise<OpeningAttempt> {
+  const payload = await requestWithRefresh(() => javaApi.POST(
+    '/api/v1/adventures/{adventureId}/intents',
+    {
+      params: { path: { adventureId } },
+      body: input,
+    },
+  ));
+  if (!payload.adventure) {
+    throw new Error('Player Intent response is missing its Adventure.');
+  }
+  return {
+    attemptId: required(payload.attemptId, 'Generation Attempt id'),
+    commandId: required(payload.commandId, 'Intent command id'),
+    status: required(payload.status, 'Generation Attempt status'),
+    failureCode: payload.failureCode ?? '',
+    failureMessage: payload.failureMessage ?? '',
+    adventure: adventure(payload.adventure),
+  };
+}
+
 export function mapAdventureToRecord(payload: PlayerAdventure): AdventureRecord {
   return {
     id: payload.adventureId,
@@ -161,7 +192,11 @@ export function mapAdventureToRecord(payload: PlayerAdventure): AdventureRecord 
     roundCount: payload.turns.length,
     isFinished: payload.status === 'FINISHED',
     customWorldConfig: null,
-    pendingOptions: payload.snapshot.choices.map((choice) => ({ text: choice.text, impact: {} })),
+    pendingOptions: payload.snapshot.choices.map((choice) => ({
+      choiceId: choice.choiceId,
+      text: choice.text,
+      impact: {},
+    })),
     pendingEvent: '',
   };
 }

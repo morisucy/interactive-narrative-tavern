@@ -1479,6 +1479,32 @@
         "required" : [ "commandId" ],
         "type" : "object"
       },
+      "SubmitIntentRequest" : {
+        "properties" : {
+          "choiceId" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "commandId" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "expectedVersion" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "freeText" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "commandId" ],
+        "type" : "object"
+      },
       "TestConsoleStatus" : {
         "properties" : {
           "activeScenarios" : {
@@ -2340,6 +2366,42 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseAdventurePayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
+      }
+    },
+    "/api/v1/adventures/{adventureId}/intents" : {
+      "post" : {
+        "operationId" : "submitIntent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SubmitIntentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseOpeningAttemptPayload"
                 }
               }
             },

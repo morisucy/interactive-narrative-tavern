@@ -1,4 +1,5 @@
 Status: ready-for-agent
+Implementation: in-progress
 Milestone: M1
 User stories: US-13, US-14, US-15, US-16, US-19, US-20
 
@@ -23,6 +24,18 @@ Advance an Active Adventure through the canonical Player Intent command boundary
 - [ ] Failed validation or provider work creates no Turn and leaves the prior snapshot unchanged.
 - [ ] Turn list and Adventure detail expose committed facts required for reload without replaying generation or randomness.
 - [ ] PostgreSQL concurrency tests cover two tabs, duplicate delivery, one-active-Attempt enforcement, and commit races.
+
+## Progress
+
+Implemented in the current vertical slice:
+
+- Java exposes `POST /api/v1/adventures/{adventureId}/intents` for opaque Choice ids and bounded FreeText.
+- Active lifecycle, ownership, expected version, one-active-Attempt, Choice membership, and command idempotency are enforced before provider work.
+- Choice and FreeText Attempts reserve quota before generation and append immutable `OPTION` or `FREE_TEXT` Turns only after a successful proposal commit.
+- Player Web uses the generated client for server-backed Choice and FreeText submission when the Adventure has a Java identity.
+- PostgreSQL integration coverage proves Choice, FreeText, replay, stale version rejection, and committed Turn progression.
+
+Remaining acceptance work is tracked for the next slice: richer conflict payloads, two-tab/concurrent commit tests, and cancellation/recovery integration with Issue 07.
 
 ## Blocked by
 

@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState, type CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
+import { submitAdventureIntent } from '../services/adventureClient';
 import { sendToLLM } from '../services/llmService';
 import { getWorldConfig, hexToRgbStr } from '../worldConfigs';
 import type { LLMResponsePayload, GameEvent } from '../types';
@@ -95,6 +96,8 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     setActiveEvent,
     addEventToHistory,
     setAttributes,
+    persistedSessionId,
+    applyServerAdventure,
   } = useGameStore();
 
   const config = getWorldConfig(setup.worldType, customWorldConfig);
@@ -102,7 +105,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
 
   const toChatOptions = (nextOptions: LLMResponsePayload['next_options']) =>
       nextOptions.map((opt, idx) => ({
-        id: `opt-${idx}-${Date.now()}`,
+        id: opt.choiceId || `opt-${idx}-${Date.now()}`,
         text: opt.text,
         impact: opt.impact,
       }));
@@ -215,6 +218,32 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
   const handleOptionSelect = async (option: ChatOption) => {
     if (isLoading || isTyping) return;
 
+    if (persistedSessionId && setup.worldRevisionId && option.id) {
+      setLoadingMode(getLoadingMode(option));
+      setLoading(true);
+      try {
+        const result = await submitAdventureIntent(persistedSessionId, {
+          commandId: crypto.randomUUID(),
+          expectedVersion: roundCount,
+          choiceId: option.id,
+        });
+        applyServerAdventure(result.adventure);
+        setOptions(toChatOptions(result.adventure.snapshot.choices.map((choice) => ({
+          choiceId: choice.choiceId,
+          text: choice.text,
+          impact: {},
+        }))));
+        if (result.status !== 'SUCCEEDED') {
+          console.error('Server rejected choice intent:', result.failureMessage);
+        }
+      } catch (error) {
+        console.error('Server choice intent failed:', error);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     const currentSessionId = useGameStore.getState().sessionId;
     setLoadingMode(getLoadingMode(option));
     addHistory({ role: 'user', content: option.text });
@@ -275,6 +304,32 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     if (isLoading || isTyping || !customInput.trim()) return;
 
     const input = customInput.trim();
+    if (persistedSessionId && setup.worldRevisionId) {
+      setLoadingMode(getLoadingMode(null));
+      setCustomInput('');
+      setLoading(true);
+      try {
+        const result = await submitAdventureIntent(persistedSessionId, {
+          commandId: crypto.randomUUID(),
+          expectedVersion: roundCount,
+          freeText: input,
+        });
+        applyServerAdventure(result.adventure);
+        setOptions(toChatOptions(result.adventure.snapshot.choices.map((choice) => ({
+          choiceId: choice.choiceId,
+          text: choice.text,
+          impact: {},
+        }))));
+        if (result.status !== 'SUCCEEDED') {
+          console.error('Server rejected free text intent:', result.failureMessage);
+        }
+      } catch (error) {
+        console.error('Server free text intent failed:', error);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
     const currentSessionId = useGameStore.getState().sessionId;
     setLoadingMode(getLoadingMode(null));
     setCustomInput('');

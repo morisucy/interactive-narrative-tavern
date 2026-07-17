@@ -14,6 +14,7 @@ import com.intavern.adventure.AdventurePayloads.TurnPayload;
 import com.intavern.adventure.dto.CreateAdventureRequest;
 import com.intavern.adventure.dto.CreateCharacterRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
+import com.intavern.adventure.dto.SubmitIntentRequest;
 import com.intavern.adventure.persistence.AdventureInsert;
 import com.intavern.adventure.persistence.AdventureMapper;
 import com.intavern.adventure.persistence.AdventureOptionRecord;
@@ -230,6 +231,8 @@ public class AdventureTransactionService {
       turnId,
       adventure.adventureId(),
       attempt.attemptId(),
+      1,
+      "OPENING",
       proposal.narrative(),
       choicesJson,
       adventure.attributesJson(),
@@ -274,6 +277,126 @@ public class AdventureTransactionService {
       principal.accountId(),
       adventure.adventureId(),
       attempt.commandId()
+    ).orElseThrow();
+    return attemptPayload(principal.accountId(), completed);
+  }
+
+  @Transactional
+  public IntentStart startIntent(
+    AuthenticatedPrincipal principal,
+    String adventureId,
+    SubmitIntentRequest request
+  ) {
+    assertCanPlay(principal);
+    AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), adventureId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    OpeningAttemptRow existing = mapper.findAttemptByCommand(
+      principal.accountId(), adventureId, request.commandId()
+    ).orElse(null);
+    if (existing != null) {
+      return new IntentStart(existing.attemptId(), existing.modelProfileRevisionId(), null, false);
+    }
+    if (!"ACTIVE".equals(adventure.status()) || adventure.version() != request.expectedVersion()) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+    if (mapper.countActiveAttempts(adventureId) > 0) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+    boolean hasChoice = request.choiceId() != null && !request.choiceId().isBlank();
+    String freeText = request.freeText() == null ? null : request.freeText().trim();
+    boolean hasFreeText = freeText != null && !freeText.isEmpty();
+    if (hasChoice == hasFreeText) {
+      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+    }
+    Map<String, Integer> attributes = read(adventure.attributesJson(), ATTRIBUTE_MAP);
+    AdventureSnapshotPayload current = snapshot(adventure.snapshotJson(), attributes);
+    if (hasChoice && current.choices().stream().noneMatch(choice -> choice.choiceId().equals(request.choiceId()))) {
+      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+    }
+    Instant now = clock.instant();
+    OpeningReferenceRecord reference = mapper.findOpeningReference(principal.accountId(), adventureId, now)
+      .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
+    String kind = hasChoice ? "CHOICE" : "FREE_TEXT";
+    String attemptId = UUID.randomUUID().toString();
+    mapper.insertIntentAttempt(
+      attemptId,
+      adventureId,
+      principal.accountId(),
+      request.commandId(),
+      request.expectedVersion(),
+      kind,
+      kind,
+      hasChoice ? request.choiceId().trim() : null,
+      hasFreeText ? freeText : null,
+      reference.modelProfileRevisionId(),
+      reference.generationPolicyReleaseId(),
+      now
+    );
+    mapper.insertQuotaReservation(
+      UUID.randomUUID().toString(), attemptId, principal.accountId(), adventureId,
+      reference.quotaPlanRevisionId(), now
+    );
+    return new IntentStart(
+      attemptId,
+      reference.modelProfileRevisionId(),
+      intentPrompt(reference, adventure, hasChoice ? request.choiceId().trim() : freeText),
+      true
+    );
+  }
+
+  @Transactional
+  public OpeningAttemptPayload completeIntent(
+    AuthenticatedPrincipal principal,
+    String attemptId,
+    OpeningProposalParser.OpeningProposal proposal,
+    GenerationResponse generation,
+    String traceId
+  ) {
+    OpeningAttemptRow attempt = mapper.findAttemptForUpdate(principal.accountId(), attemptId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (!"STARTED".equals(attempt.status())) {
+      return attemptPayload(principal.accountId(), attempt);
+    }
+    AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), attempt.adventureId())
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (!"ACTIVE".equals(adventure.status()) || adventure.version() != attempt.expectedVersion()) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+    Instant now = clock.instant();
+    int turnNo = adventure.version() + 1;
+    String turnId = UUID.randomUUID().toString();
+    List<ChoicePayload> choices = proposal.choices().stream()
+      .map(text -> new ChoicePayload(UUID.randomUUID().toString(), text))
+      .toList();
+    String choicesJson = json(choices);
+    Map<String, Integer> attributes = read(adventure.attributesJson(), ATTRIBUTE_MAP);
+    String snapshotJson = json(Map.of(
+      "narrative", proposal.narrative(), "choices", choices, "attributes", attributes
+    ));
+    mapper.insertIntentTurn(new OpeningTurnInsert(
+      turnId, adventure.adventureId(), attempt.attemptId(), turnNo,
+      "CHOICE".equals(attempt.kind()) ? "OPTION" : "FREE_TEXT",
+      proposal.narrative(), choicesJson, adventure.attributesJson(), traceId,
+      attempt.generationPolicyReleaseId(), now
+    ));
+    if (mapper.activateAdventureWithIntent(
+      adventure.adventureId(), attempt.expectedVersion(), turnNo, choicesJson,
+      snapshotJson, generation.providerModel(), now
+    ) != 1) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+    mapper.markAttemptSucceeded(
+      attempt.attemptId(), generation.providerModel(), generation.promptTokens(), generation.completionTokens(), now
+    );
+    mapper.settleReservation(
+      attempt.attemptId(), generation.promptTokens() + generation.completionTokens(), now
+    );
+    mapper.insertQuotaUsage(
+      UUID.randomUUID().toString(), attempt.reservationId(), attempt.attemptId(), principal.accountId(),
+      adventure.adventureId(), turnId, generation.promptTokens(), generation.completionTokens(), now
+    );
+    OpeningAttemptRow completed = mapper.findAttemptByCommand(
+      principal.accountId(), adventure.adventureId(), attempt.commandId()
     ).orElseThrow();
     return attemptPayload(principal.accountId(), completed);
   }
@@ -403,6 +526,15 @@ public class AdventureTransactionService {
     );
   }
 
+  private String intentPrompt(OpeningReferenceRecord reference, AdventureRow adventure, String intent) {
+    return """
+      Generate one Narrative Proposal as JSON with fields narrative and choices.
+      World Revision: %s
+      Current Adventure Snapshot: %s
+      Player Intent: %s
+      """.formatted(reference.worldManifestJson(), adventure.snapshotJson(), intent);
+  }
+
   private String json(Object value) {
     try {
       return objectMapper.writeValueAsString(value);
@@ -420,6 +552,14 @@ public class AdventureTransactionService {
   }
 
   public record OpeningStart(
+    String attemptId,
+    String modelProfileRevisionId,
+    String prompt,
+    boolean shouldGenerate
+  ) {
+  }
+
+  public record IntentStart(
     String attemptId,
     String modelProfileRevisionId,
     String prompt,

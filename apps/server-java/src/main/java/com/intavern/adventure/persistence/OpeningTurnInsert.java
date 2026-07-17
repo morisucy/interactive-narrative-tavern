@@ -6,6 +6,8 @@ public record OpeningTurnInsert(
   String turnId,
   String adventureId,
   String attemptId,
+  int turnNo,
+  String actionType,
   String storyText,
   String choicesJson,
   String attributesJson,

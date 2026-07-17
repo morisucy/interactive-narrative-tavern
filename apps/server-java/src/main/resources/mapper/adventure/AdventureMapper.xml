@@ -187,7 +187,8 @@
 
   <sql id="attemptColumns">
     attempt."id" AS "attemptId", attempt."adventureId", attempt."accountId", attempt."commandId",
-    attempt."expectedVersion", attempt."status", attempt."modelProfileRevisionId",
+    attempt."expectedVersion", attempt."kind", attempt."intentType", attempt."choiceId", attempt."freeText",
+    attempt."status", attempt."modelProfileRevisionId",
     attempt."generationPolicyReleaseId", attempt."providerModel", attempt."promptTokens",
     attempt."completionTokens", attempt."failureCode", attempt."failureMessage",
     reservation."id" AS "reservationId", reservation."status" AS "reservationStatus",
@@ -231,6 +232,16 @@
     )
   </insert>
 
+  <insert id="insertIntentAttempt">
+    INSERT INTO "GenerationAttempt" (
+      "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "intentType", "choiceId", "freeText",
+      "status", "modelProfileRevisionId", "generationPolicyReleaseId", "createdAt", "updatedAt"
+    ) VALUES (
+      #{attemptId}, #{adventureId}, #{accountId}, #{commandId}, #{expectedVersion}, #{kind}, #{intentType}, #{choiceId}, #{freeText},
+      'STARTED', #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{now}, #{now}
+    )
+  </insert>
+
   <insert id="insertQuotaReservation">
     INSERT INTO "QuotaReservation" (
       "id", "attemptId", "accountId", "adventureId", "quotaPlanRevisionId", "status",
@@ -246,7 +257,17 @@
       "id", "sessionId", "generationAttemptId", "turnNo", "userActionType", "storyText", "optionsJson",
       "attributesBeforeJson", "attributesAfterJson", "requestTraceId", "promptVersion", "createdAt"
     ) VALUES (
-      #{turnId}, #{adventureId}, #{attemptId}, 1, 'OPENING', #{storyText}, CAST(#{choicesJson} AS JSONB),
+      #{turnId}, #{adventureId}, #{attemptId}, #{turnNo}, CAST(#{actionType} AS "TurnActionType"), #{storyText}, CAST(#{choicesJson} AS JSONB),
+      CAST(#{attributesJson} AS JSONB), CAST(#{attributesJson} AS JSONB), #{requestTraceId}, #{policyReleaseId}, #{now}
+    )
+  </insert>
+
+  <insert id="insertIntentTurn">
+    INSERT INTO "GameTurn" (
+      "id", "sessionId", "generationAttemptId", "turnNo", "userActionType", "storyText", "optionsJson",
+      "attributesBeforeJson", "attributesAfterJson", "requestTraceId", "promptVersion", "createdAt"
+    ) VALUES (
+      #{turnId}, #{adventureId}, #{attemptId}, #{turnNo}, CAST(#{actionType} AS "TurnActionType"), #{storyText}, CAST(#{choicesJson} AS JSONB),
       CAST(#{attributesJson} AS JSONB), CAST(#{attributesJson} AS JSONB), #{requestTraceId}, #{policyReleaseId}, #{now}
     )
   </insert>
@@ -257,6 +278,14 @@
       "pendingOptionsJson" = CAST(#{choicesJson} AS JSONB), "snapshotJson" = CAST(#{snapshotJson} AS JSONB),
       "lastCheckpointTurnNo" = 1, "llmModelName" = #{providerModel}, "updatedAt" = #{now}
     WHERE "id" = #{adventureId} AND "status" = 'DRAFT' AND "version" = #{expectedVersion}
+  </update>
+
+  <update id="activateAdventureWithIntent">
+    UPDATE "GameSession"
+    SET "version" = "version" + 1, "roundCount" = #{turnNo},
+      "pendingOptionsJson" = CAST(#{choicesJson} AS JSONB), "snapshotJson" = CAST(#{snapshotJson} AS JSONB),
+      "lastCheckpointTurnNo" = #{turnNo}, "llmModelName" = #{providerModel}, "updatedAt" = #{now}
+    WHERE "id" = #{adventureId} AND "status" = 'ACTIVE' AND "version" = #{expectedVersion}
   </update>
 
   <update id="markAttemptSucceeded">

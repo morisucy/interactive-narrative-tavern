@@ -4,8 +4,10 @@ import com.intavern.adventure.AdventurePayloads.AdventurePayload;
 import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
 import com.intavern.adventure.AdventurePayloads.OpeningAttemptPayload;
 import com.intavern.adventure.AdventureTransactionService.OpeningStart;
+import com.intavern.adventure.AdventureTransactionService.IntentStart;
 import com.intavern.adventure.dto.CreateAdventureRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
+import com.intavern.adventure.dto.SubmitIntentRequest;
 import com.intavern.config.AppProperties;
 import com.intavern.generation.GenerationCancellation;
 import com.intavern.generation.NarrativeModelClient;
@@ -124,6 +126,52 @@ public class AdventureService {
       );
     }
     return transactions.completeOpening(principal, start.attemptId(), proposal, generation, traceId);
+  }
+
+  public OpeningAttemptPayload submitIntent(
+    AuthenticatedPrincipal principal,
+    String adventureId,
+    SubmitIntentRequest request,
+    String traceId
+  ) {
+    IntentStart start = transactions.startIntent(principal, adventureId, request);
+    if (!start.shouldGenerate()) {
+      return transactions.openingResult(principal.accountId(), start.attemptId());
+    }
+    NarrativeModelClient modelClient = modelClients.getIfAvailable();
+    if (modelClient == null) {
+      return transactions.failOpening(
+        principal, start.attemptId(), "FAILED", "MODEL_UNAVAILABLE", "No narrative model route is available"
+      );
+    }
+    NarrativeModelClient.GenerationResponse generation;
+    OpeningProposalParser.OpeningProposal proposal;
+    try {
+      generation = modelClient.generate(
+        new NarrativeModelClient.GenerationRequest(
+          start.attemptId(), start.modelProfileRevisionId(), start.prompt(), principal.accountId()
+        ),
+        new GenerationCancellation()
+      ).toCompletableFuture().orTimeout(requestTimeoutMs, TimeUnit.MILLISECONDS).join();
+      if (generation == null) {
+        throw new IllegalStateException("Narrative model returned no response");
+      }
+      proposal = proposalParser.parse(generation.rawOutput());
+    } catch (OpeningProposalParser.InvalidNarrativeProposalException exception) {
+      return transactions.failOpening(
+        principal, start.attemptId(), "INVALID_OUTPUT", "NARRATIVE_PROPOSAL_INVALID",
+        "Narrative proposal did not match the turn contract"
+      );
+    } catch (CompletionException exception) {
+      String status = hasCause(exception, TimeoutException.class) ? "TIMED_OUT" : "FAILED";
+      String code = hasCause(exception, TimeoutException.class) ? "MODEL_TIMEOUT" : "MODEL_FAILURE";
+      return transactions.failOpening(principal, start.attemptId(), status, code, "Narrative model failed");
+    } catch (RuntimeException exception) {
+      return transactions.failOpening(
+        principal, start.attemptId(), "FAILED", "MODEL_FAILURE", "Narrative model failed"
+      );
+    }
+    return transactions.completeIntent(principal, start.attemptId(), proposal, generation, traceId);
   }
 
   private boolean hasCause(Throwable throwable, Class<? extends Throwable> type) {

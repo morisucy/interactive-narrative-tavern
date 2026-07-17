@@ -63,6 +63,7 @@ export interface LLMResponsePayload {
   breakthrough_flags: Record<string, boolean>;
   is_dead_end: boolean;
   next_options: Array<{
+    choiceId?: string;
     text: string;
     impact?: Record<string, number>;
   }>;
