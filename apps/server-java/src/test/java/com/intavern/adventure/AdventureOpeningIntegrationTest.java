@@ -82,13 +82,13 @@ class AdventureOpeningIntegrationTest {
             "personality":"curious",
             "origin":"Graylight",
             "attributes":{"insight":3,"resolve":4,"vitality":3},
-            "talentIds":["ember-sense"]
+            "talentIds":[]
           }
         }
         """
     );
 
-    assertThat(created.statusCode()).isEqualTo(200);
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
     JsonNode adventure = OBJECT_MAPPER.readTree(created.body()).at("/data");
     assertThat(adventure.at("/status").asText()).isEqualTo("DRAFT");
     assertThat(adventure.at("/version").asInt()).isZero();
@@ -1274,6 +1274,52 @@ class AdventureOpeningIntegrationTest {
     assertThat(emberfall.at("/modelProfiles/0/code").asText()).isEqualTo("STANDARD_LOCAL");
     assertThat(emberfall.at("/modelProfiles/0/name").asText()).isEqualTo("标准本地模型");
     assertThat(emberfall.at("/modelProfiles/0/capabilityTier").asText()).isEqualTo("STANDARD");
+    assertThat(emberfall.at("/attributes").size()).isEqualTo(3);
+    assertThat(emberfall.at("/attributes/0/id").asText()).isEqualTo("insight");
+    assertThat(emberfall.at("/attributes/0/initialValue").asInt()).isEqualTo(3);
+    assertThat(emberfall.at("/attributes/0/minimum").asInt()).isZero();
+    assertThat(emberfall.at("/attributes/0/maximum").asInt()).isEqualTo(10);
+    assertThat(emberfall.at("/talents").size()).isZero();
+  }
+
+  @Test
+  void modelProfileChangeAdvancesAdventureVersionAndRejectsStaleWriter() throws Exception {
+    String adminToken = login("admin@example.com", "Admin123456!");
+    assertThat(post("/api/v1/admin/test-console/fixtures/M1_ACTIVE", adminToken, null).statusCode())
+      .isEqualTo(200);
+    adminToken = login("admin@example.com", "Admin123456!");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Model-Cas-Mira");
+    activateScenario(adminToken, "fake-llm-success");
+    String openingCommandId = "model-cas-opening-" + UUID.randomUUID();
+    assertThat(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"" + openingCommandId + "\",\"expectedVersion\":0}"
+    ).statusCode()).isEqualTo(200);
+    awaitAttemptStatus(playerToken, adventureId, openingCommandId, "SUCCEEDED");
+
+    HttpResponse<String> changed = patch(
+      "/api/v1/adventures/" + adventureId + "/model-profile",
+      playerToken,
+      "{\"modelProfileCode\":\"FAST_LOCAL\",\"expectedVersion\":1}"
+    );
+    assertThat(changed.statusCode()).isEqualTo(200);
+    JsonNode changedAdventure = OBJECT_MAPPER.readTree(changed.body()).at("/data");
+    assertThat(changedAdventure.at("/version").asInt()).isEqualTo(2);
+    assertThat(changedAdventure.at("/preferredModelProfileCode").asText()).isEqualTo("FAST_LOCAL");
+
+    HttpResponse<String> stale = patch(
+      "/api/v1/adventures/" + adventureId + "/model-profile",
+      playerToken,
+      "{\"modelProfileCode\":\"STANDARD_LOCAL\",\"expectedVersion\":1}"
+    );
+    assertThat(stale.statusCode()).isEqualTo(409);
+    JsonNode latest = OBJECT_MAPPER.readTree(get(
+      "/api/v1/adventures/" + adventureId, playerToken
+    ).body()).at("/data");
+    assertThat(latest.at("/version").asInt()).isEqualTo(2);
+    assertThat(latest.at("/preferredModelProfileCode").asText()).isEqualTo("FAST_LOCAL");
   }
 
   private void publishInitialConfiguration() throws Exception {
@@ -1305,7 +1351,7 @@ class AdventureOpeningIntegrationTest {
             "className":"Wayfarer",
             "bio":"A courier from the northern road.",
             "attributes":{"insight":3,"resolve":4,"vitality":3},
-            "talentIds":["ember-sense"]
+          "talentIds":[]
           }
         }
         """.formatted(characterName)
@@ -1445,6 +1491,16 @@ class AdventureOpeningIntegrationTest {
     builder.POST(body == null
       ? HttpRequest.BodyPublishers.noBody()
       : HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+    return client().send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+  }
+
+  private HttpResponse<String> patch(String path, String token, String body) throws Exception {
+    HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
+      .header("Content-Type", "application/json");
+    if (token != null) {
+      builder.header("Authorization", "Bearer " + token);
+    }
+    builder.method("PATCH", HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
     return client().send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
   }
 

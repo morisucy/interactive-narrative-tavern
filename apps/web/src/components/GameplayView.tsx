@@ -4,9 +4,11 @@ import { useGameStore } from '../store/useGameStore';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   submitAdventureIntent,
+  getAdventure,
   type PlayerAdventure,
   type SubmitIntentInput,
 } from '../services/adventureClient';
+import { ApiError } from '../services/apiClient';
 import {
   cachePlayerAdventure,
   invalidatePlayerAdventureQueries,
@@ -14,6 +16,7 @@ import {
   usePlayerActiveAttempt,
   usePlayerAdventureOptions,
 } from '../services/playerQueries';
+import { playerQuotaQueryKey } from '../services/quotaClient';
 import {
   recoverGenerationAttempt,
   runGenerationAttempt,
@@ -46,6 +49,32 @@ function getLoadingMode(option: ChatOption | null) {
   return 'fate';
 }
 
+type GenerationErrorKind = 'conflict' | 'quota' | 'degraded' | 'generic';
+type GenerationError = { kind: GenerationErrorKind; message: string };
+
+function classifyFailure(code: string, message: string): GenerationError {
+  if (code === 'CONFLICT' || code.includes('STALE') || code.includes('VERSION')) {
+    return { kind: 'conflict', message: '冒险状态已发生变化，请刷新后继续。' };
+  }
+  if (code === 'QUOTA_EXCEEDED' || code.includes('QUOTA')) {
+    return { kind: 'quota', message: '当前额度不足，刷新额度状态后再继续。' };
+  }
+  if (code.includes('MODEL') || code.includes('PROVIDER') || code.includes('CAPABILITY') || code.includes('RECOVERY')) {
+    return { kind: 'degraded', message: message || '模型服务暂时不可用，请稍后重试。' };
+  }
+  return { kind: 'generic', message: message || '生成失败，请重试。' };
+}
+
+function classifyApiError(error: unknown): GenerationError | null {
+  if (!(error instanceof ApiError) || error.status === 0 || error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT') {
+    return null;
+  }
+  if (error.status === 409) return classifyFailure('CONFLICT', error.message);
+  if (error.status === 429) return classifyFailure('QUOTA_EXCEEDED', error.message);
+  if (error.status === 503 || error.status >= 500) return classifyFailure('CAPABILITY_UNAVAILABLE', error.message);
+  return classifyFailure(error.code, error.message);
+}
+
 export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: GameplayViewProps) {
   const queryClient = useQueryClient();
   const adventureOptionsQuery = usePlayerAdventureOptions();
@@ -56,6 +85,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     talents,
     history,
     roundCount,
+    serverVersion,
     isLoading,
     setLoading,
     resetGame,
@@ -92,11 +122,11 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
   const [generationState, setGenerationState] = useState<
     'idle' | 'generating' | 'recovering' | 'cancelling' | 'disconnected'
   >('idle');
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
   const typingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const didMountRef = useRef(false);
   const [modelProfileError, setModelProfileError] = useState<string | null>(null);
-  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<GenerationError | null>(null);
   const [generationProgress, setGenerationProgress] = useState<GenerationProgress | null>(null);
   const [lastIntent, setLastIntent] = useState<SubmitIntentInput | null>(null);
 
@@ -125,7 +155,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       const adventure = await modelProfileMutation.mutateAsync({
         adventureId: persistedSessionId,
         modelProfileCode,
-        expectedVersion: roundCount,
+        expectedVersion: serverVersion,
       });
       applyServerAdventure(adventure);
     } catch (error) {
@@ -134,7 +164,9 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
   };
 
   const scrollToBottom = () => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = chatScrollRef.current;
+    if (!container) return;
+    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
   };
 
   useEffect(() => {
@@ -217,7 +249,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     applyServerTurn(result.adventure);
     setGenerationError(
       result.status !== 'SUCCEEDED' && result.status !== 'CANCELLED'
-        ? result.failureMessage || '生成失败，请重试。'
+        ? classifyFailure(result.failureCode, result.failureMessage)
         : null,
     );
     const terminal = result.status !== 'STARTED';
@@ -238,7 +270,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       setLoadingMode(getLoadingMode(option));
       await runIntent({
         commandId: crypto.randomUUID(),
-        expectedVersion: roundCount,
+        expectedVersion: serverVersion,
         choiceId: option.id,
       });
       return;
@@ -255,7 +287,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       setCustomInput('');
       await runIntent({
         commandId: crypto.randomUUID(),
-        expectedVersion: roundCount,
+        expectedVersion: serverVersion,
         freeText: input,
       });
       return;
@@ -301,9 +333,21 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
         console.error('Server rejected Player Intent:', result.failureMessage);
       }
     } catch (error) {
-      setGenerationState('disconnected');
-      setGenerationError(error instanceof Error ? error.message : '生成连接中断，请恢复或重试。');
-      console.error('Player Intent connection was interrupted:', error);
+      const classified = classifyApiError(error);
+      if (classified) {
+        setActiveGeneration(null);
+        setLoading(false);
+        setGenerationState('idle');
+        setGenerationError(classified);
+        void invalidatePlayerAdventureQueries(queryClient, persistedSessionId);
+      } else {
+        setGenerationState('disconnected');
+        setGenerationError({
+          kind: 'degraded',
+          message: error instanceof Error ? error.message : '生成连接中断，请恢复或重试。',
+        });
+        console.warn('Player Intent connection was interrupted:', error);
+      }
     } finally {
       if (terminal) {
         setGenerationState('idle');
@@ -322,7 +366,10 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       applyGenerationResult(result);
     } catch (error) {
       setGenerationState('disconnected');
-      setGenerationError(error instanceof Error ? error.message : '停止生成失败，请稍后重试。');
+      setGenerationError({
+        kind: 'degraded',
+        message: error instanceof Error ? error.message : '停止生成失败，请稍后重试。',
+      });
       console.error('Failed to stop Generation Attempt:', error);
     }
   };
@@ -342,7 +389,10 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       applyGenerationResult(result);
     } catch (error) {
       setGenerationState('disconnected');
-      setGenerationError(error instanceof Error ? error.message : '生成状态恢复失败，请稍后重试。');
+      setGenerationError({
+        kind: 'degraded',
+        message: error instanceof Error ? error.message : '生成状态恢复失败，请稍后重试。',
+      });
       console.error('Failed to recover Generation Attempt:', error);
     }
   };
@@ -352,13 +402,30 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     void runIntent({
       ...lastIntent,
       commandId: crypto.randomUUID(),
-      expectedVersion: roundCount,
+      expectedVersion: serverVersion,
     });
+  };
+
+  const refreshAdventureAfterConflict = async () => {
+    if (!persistedSessionId) return;
+    try {
+      const adventure = await getAdventure(persistedSessionId);
+      applyServerTurn(adventure);
+      setGenerationError(null);
+      void invalidatePlayerAdventureQueries(queryClient, persistedSessionId);
+    } catch (error) {
+      setGenerationError(classifyApiError(error) ?? { kind: 'degraded', message: '冒险状态刷新失败，请稍后重试。' });
+    }
+  };
+
+  const refreshQuotaAfterExhaustion = () => {
+    void queryClient.invalidateQueries({ queryKey: playerQuotaQueryKey });
   };
 
   return (
       <div
-          className="h-screen w-full flex flex-col relative overflow-hidden bg-gray-950 font-sans selection:bg-purple-500/30 selection:text-white"
+          data-testid="gameplay-view"
+          className="h-dvh min-h-0 w-full flex flex-col relative overflow-hidden bg-gray-950 font-sans selection:bg-purple-500/30 selection:text-white"
           style={{ '--neon-color': hexToRgbStr(config.color) } as CSSProperties}
       >
         <div className="absolute inset-0 pointer-events-none opacity-70">
@@ -373,7 +440,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
         </div>
 
         {/* 顶部状态仪表盘 - 悬浮玻璃设计 */}
-        <div className="z-20 px-3 py-4 sm:px-6 pointer-events-none">
+        <div data-testid="gameplay-dashboard" className="z-20 mt-14 px-3 py-4 sm:px-6 lg:mt-0 pointer-events-none">
           <motion.div
               initial={{ y: -20, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -398,7 +465,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                 <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[10px] border border-purple-500/20 whitespace-nowrap font-bold uppercase">{setup.playerName}</span>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <div className="text-[10px] font-mono text-gray-400">
+                <div className="text-[10px] font-mono text-gray-400" data-testid="adventure-round">
                   ROUND <span className="text-white font-bold">{roundCount}</span>
                 </div>
                 {modelProfiles.length > 0 && !activeGeneration && (
@@ -436,8 +503,19 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
             )}
             {generationError && !activeGeneration && (
               <div role="alert" className="relative z-10 mt-3 flex items-center justify-between gap-3 rounded border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-100">
-                <span>{generationError}</span>
-                {lastIntent && <button type="button" onClick={retryLastIntent} className="min-h-9 shrink-0 rounded border border-rose-200/30 px-3 text-[10px]">重试</button>}
+                <span>{generationError.message}</span>
+                {generationError.kind === 'conflict' && (
+                  <button type="button" onClick={() => void refreshAdventureAfterConflict()} className="min-h-9 shrink-0 rounded border border-rose-200/30 px-3 text-[10px]">刷新状态</button>
+                )}
+                {generationError.kind === 'quota' && (
+                  <>
+                    <button type="button" onClick={refreshQuotaAfterExhaustion} className="min-h-9 shrink-0 rounded border border-rose-200/30 px-3 text-[10px]">刷新额度</button>
+                    {lastIntent && <button type="button" onClick={retryLastIntent} className="min-h-9 shrink-0 rounded border border-rose-200/30 px-3 text-[10px]">重试</button>}
+                  </>
+                )}
+                {generationError.kind !== 'conflict' && generationError.kind !== 'quota' && lastIntent && (
+                  <button type="button" onClick={retryLastIntent} className="min-h-9 shrink-0 rounded border border-rose-200/30 px-3 text-[10px]">重试</button>
+                )}
               </div>
             )}
 
@@ -493,7 +571,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
 
         {/* 主交互叙事区 */}
         <div className="flex-1 overflow-hidden relative flex flex-col">
-          <div className="flex-1 overflow-y-auto px-4 py-2 space-y-6 custom-scrollbar pb-80 sm:pb-64">
+          <div ref={chatScrollRef} className="flex-1 overflow-y-auto px-4 py-2 space-y-6 custom-scrollbar pb-80 sm:pb-64">
             <AnimatePresence mode="popLayout">
               {history.map((msg, idx) => (
                   <motion.div
@@ -549,16 +627,20 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
               ))}
             </AnimatePresence>
 
-            <div ref={chatEndRef} />
+            <div />
           </div>
 
           {/* 底部浮动交互面板 */}
-          <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 z-30 bg-gradient-to-t from-gray-950 via-gray-950/90 to-transparent">
+          <div
+              className="absolute bottom-0 left-0 right-0 px-4 pt-4 sm:px-6 sm:pt-6 z-30 bg-gradient-to-t from-gray-950 via-gray-950/90 to-transparent"
+              style={{ paddingBottom: 'calc(max(1rem, env(safe-area-inset-bottom)) + 4rem)' }}
+          >
             <div className="max-w-4xl mx-auto">
               {/* 随机事件 */}
               <AnimatePresence>
                 {currentEvent && !isTyping && (
                     <motion.div
+                        data-testid="adventure-event"
                         initial={{ opacity: 0, scale: 0.95, y: 10 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -659,6 +741,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
               <div className="glass-card neon-container hdr-panel bg-black/60 border-white/10 p-2 flex gap-2 items-center shadow-2xl relative z-10 mb-2 overflow-hidden">
                 <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(135deg,rgba(255,255,255,0.16),transparent_24%,transparent_75%,rgba(255,255,255,0.03))]" />
                 <input
+                    aria-label="自由行动"
                     type="text"
                     value={customInput}
                     onChange={(e) => setCustomInput(e.target.value)}
@@ -703,6 +786,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
         <AnimatePresence>
           {(isLoading || activeGeneration) && (
               <motion.div
+                  data-testid="generation-overlay"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}

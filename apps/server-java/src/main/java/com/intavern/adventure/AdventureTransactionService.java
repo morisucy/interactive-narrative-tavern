@@ -5,6 +5,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.intavern.adventure.AdventurePayloads.AdventurePayload;
+import com.intavern.adventure.AdventurePayloads.AdventureAttributeOptionPayload;
+import com.intavern.adventure.AdventurePayloads.AdventureTalentOptionPayload;
 import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
 import com.intavern.adventure.AdventurePayloads.AdventureLegacyPayload;
 import com.intavern.adventure.AdventurePayloads.AdventureSnapshotPayload;
@@ -45,6 +47,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
@@ -99,10 +102,9 @@ public class AdventureTransactionService {
     String adventureId = UUID.randomUUID().toString();
     CreateCharacterRequest character = request.character();
     try {
-      adventureRules.validateInitialAttributes(
-        adventureRules.parseConfig(selection.worldManifestJson()),
-        character.attributes()
-      );
+      AdventureRules.RulesConfig rules = adventureRules.parseConfig(selection.worldManifestJson());
+      adventureRules.validateInitialAttributes(rules, character.attributes());
+      adventureRules.validateInitialTalents(rules, character.talentIds());
     } catch (AdventureRules.InvalidRuleInputException exception) {
       throw new BusinessException(ErrorCode.VALIDATION_FAILED);
     }
@@ -253,7 +255,15 @@ public class AdventureTransactionService {
     for (AdventureOptionRecord row : mapper.listAdventureOptions(principal.accountId(), clock.instant())) {
       AdventureOptionAccumulator option = options.computeIfAbsent(
         row.worldRevisionId(),
-        ignored -> new AdventureOptionAccumulator(row.worldCode(), row.worldName())
+        ignored -> {
+          AdventureRules.RulesConfig rules = adventureRules.parseConfig(row.worldManifestJson());
+          return new AdventureOptionAccumulator(
+            row.worldCode(),
+            row.worldName(),
+            optionAttributes(rules),
+            optionTalents(row.worldManifestJson(), adventureRules.initialTalentIds(rules))
+          );
+        }
       );
       option.modelProfiles.add(new ModelProfileOptionPayload(
         row.modelProfileCode(),
@@ -266,9 +276,36 @@ public class AdventureTransactionService {
         entry.getKey(),
         entry.getValue().worldCode,
         entry.getValue().worldName,
-        List.copyOf(entry.getValue().modelProfiles)
+        List.copyOf(entry.getValue().modelProfiles),
+        entry.getValue().attributes,
+        entry.getValue().talents
       ))
       .toList();
+  }
+
+  private List<AdventureAttributeOptionPayload> optionAttributes(AdventureRules.RulesConfig rules) {
+    return rules.initialAttributes().entrySet().stream()
+      // JSONB does not preserve object-key order; expose a deterministic API order instead.
+      .sorted(Map.Entry.comparingByKey())
+      .map(entry -> new AdventureAttributeOptionPayload(
+        entry.getKey(), entry.getValue(), rules.attributeMinimum(), rules.attributeMaximum()
+      ))
+      .toList();
+  }
+
+  private List<AdventureTalentOptionPayload> optionTalents(String manifestJson, Set<String> eligibleTalentIds) {
+    JsonNode talents = tree(manifestJson).path("talents");
+    if (!talents.isArray()) return List.of();
+    List<AdventureTalentOptionPayload> options = new java.util.ArrayList<>();
+    talents.forEach(talent -> {
+      String id = textOrNull(talent.path("id"));
+      String name = textOrNull(talent.path("name"));
+      String description = textOrNull(talent.path("description"));
+      if (id != null && eligibleTalentIds.contains(id) && name != null && description != null) {
+        options.add(new AdventureTalentOptionPayload(id, name, description));
+      }
+    });
+    return List.copyOf(options);
   }
 
   @Transactional
@@ -940,11 +977,20 @@ public class AdventureTransactionService {
 
     private final String worldCode;
     private final String worldName;
+    private final List<AdventureAttributeOptionPayload> attributes;
+    private final List<AdventureTalentOptionPayload> talents;
     private final List<ModelProfileOptionPayload> modelProfiles = new java.util.ArrayList<>();
 
-    private AdventureOptionAccumulator(String worldCode, String worldName) {
+    private AdventureOptionAccumulator(
+      String worldCode,
+      String worldName,
+      List<AdventureAttributeOptionPayload> attributes,
+      List<AdventureTalentOptionPayload> talents
+    ) {
       this.worldCode = worldCode;
       this.worldName = worldName;
+      this.attributes = attributes;
+      this.talents = talents;
     }
   }
 }

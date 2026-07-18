@@ -245,7 +245,9 @@
       world."name" AS "worldName",
       model_profile."code" AS "modelProfileCode",
       model_profile."name" AS "modelProfileName",
-      model_revision."capabilityTier"
+      model_revision."capabilityTier",
+      world_revision."manifestJson"::text AS "worldManifestJson",
+      CASE WHEN model_profile."code" = 'STANDARD_LOCAL' THEN 0 ELSE 1 END AS "modelProfileOrder"
     FROM "WorldRevision" world_revision
     JOIN "World" world ON world."id" = world_revision."worldId"
     JOIN "ModelProfileRevision" model_revision ON model_revision."lifecycle" = 'ACTIVE'
@@ -271,7 +273,8 @@
           WHERE review."worldRevisionId" = world_revision."id" AND review."status" = 'APPROVED'
         ))
       )
-    ORDER BY world."name", world_revision."id", model_profile."name", model_profile."code"
+    ORDER BY world."name", world_revision."id", "modelProfileOrder",
+      model_profile."name", model_profile."code"
   </select>
 
   <select id="findOwnedAdventureForUpdate" resultMap="adventureRow">
@@ -336,7 +339,7 @@
 
   <update id="updatePreferredModelProfile">
     UPDATE "GameSession"
-    SET "preferredModelProfileId" = #{modelProfileId}, "updatedAt" = #{now}
+    SET "preferredModelProfileId" = #{modelProfileId}, "version" = "version" + 1, "updatedAt" = #{now}
     WHERE "id" = #{adventureId}
       AND "userId" = #{accountId}
       AND "status" = 'ACTIVE'

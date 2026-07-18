@@ -6,6 +6,7 @@ public record AdventureOptionRecord(
   String worldName,
   String modelProfileCode,
   String modelProfileName,
-  String capabilityTier
+  String capabilityTier,
+  String worldManifestJson
 ) {
 }

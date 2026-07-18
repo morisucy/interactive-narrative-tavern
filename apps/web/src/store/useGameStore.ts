@@ -30,6 +30,7 @@ interface GameState {
   talents: string[];
   history: ChatMessage[];
   roundCount: number;
+  serverVersion: number;
   isLoading: boolean;
   finalTitle: string;
   finalComment: string;
@@ -90,6 +91,7 @@ export const useGameStore = create<GameState>()(
       talents: [],
       history: [],
       roundCount: 0,
+      serverVersion: 0,
       isLoading: false,
       finalTitle: '',
       finalComment: '',
@@ -180,6 +182,7 @@ export const useGameStore = create<GameState>()(
         set({
           history: [],
           roundCount: 0,
+          serverVersion: 0,
           persistedSessionId: null,
           finalTitle: '',
           finalComment: '',
@@ -201,6 +204,7 @@ export const useGameStore = create<GameState>()(
           talents: [...record.talents],
           history: [...record.history],
           roundCount: record.roundCount,
+          serverVersion: record.version ?? 0,
           pendingOptions: record.pendingOptions || [],
           pendingEvent: record.pendingEvent || '',
           finalTitle: record.finalTitle || '',
@@ -241,6 +245,7 @@ export const useGameStore = create<GameState>()(
           talents: [],
           history: [],
           roundCount: 0,
+          serverVersion: 0,
           isLoading: false,
           finalTitle: '',
           finalComment: '',
@@ -272,6 +277,7 @@ export const useGameStore = create<GameState>()(
           talents: [],
           history: [],
           roundCount: 0,
+          serverVersion: 0,
           isLoading: false,
           finalTitle: '',
           finalComment: '',

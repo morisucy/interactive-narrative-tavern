@@ -410,7 +410,8 @@ export function SetupView({ onLoadHistory, legacyCycleNo }: SetupViewProps) {
                       key={option.worldRevisionId}
                       whileTap={{ scale: 0.98 }}
                       onClick={() => {
-                        const modelProfileCode = option.modelProfiles[0]?.code;
+                        const modelProfileCode = option.modelProfiles.find((profile) => profile.code === 'STANDARD_LOCAL')?.code
+                          ?? option.modelProfiles[0]?.code;
                         setWorldType('fantasy');
                         setSetup({
                           backstory: '',
@@ -814,6 +815,8 @@ export function SetupView({ onLoadHistory, legacyCycleNo }: SetupViewProps) {
                         worldRevisionId: isCustomWorldActive ? setup.worldRevisionId : selectedWorld?.worldRevisionId,
                         worldCode: isCustomWorldActive ? setup.worldCode : selectedWorld?.worldCode,
                         modelProfileCode: isCustomWorldActive ? setup.modelProfileCode : selectedModelProfile?.code,
+                        attributes: isCustomWorldActive ? undefined : selectedWorld?.attributes,
+                        talents: isCustomWorldActive ? undefined : selectedWorld?.talents,
                       }
                     }));
                   } else {

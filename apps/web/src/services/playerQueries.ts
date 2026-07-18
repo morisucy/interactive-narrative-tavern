@@ -17,6 +17,7 @@ import {
   mapAdventureToRecord,
   type PlayerAdventure,
 } from './adventureClient';
+import { playerQuotaQueryKey } from './quotaClient';
 
 export const playerAuthQueryKey = ['player', 'authentication'] as const;
 export const playerAdventureOptionsQueryKey = ['player', 'adventures', 'options'] as const;
@@ -148,6 +149,7 @@ export function invalidatePlayerAdventureQueries(
   const invalidations = [
     queryClient.invalidateQueries({ queryKey: playerAdventuresQueryKey }),
     queryClient.invalidateQueries({ queryKey: playerAdventureOptionsQueryKey }),
+    queryClient.invalidateQueries({ queryKey: playerQuotaQueryKey }),
   ];
   if (adventureId) {
     invalidations.push(queryClient.invalidateQueries({ queryKey: playerAdventureQueryKey(adventureId) }));

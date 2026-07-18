@@ -10,6 +10,8 @@
     "build": "npm run build --prefix apps/web",
     "test": "npm run test:cutover && npm run test:web",
     "test:web": "npm run test --prefix apps/web",
+    "test:e2e:player": "node scripts/player-e2e.mjs",
+    "test:e2e:player:reuse": "INTAVERN_E2E_REUSE_SERVER=true node scripts/player-e2e.mjs",
     "build:api": "npm run build --prefix apps/api",
     "lint": "eslint .",
     "preview": "npm run preview --prefix apps/web",
@@ -31,9 +33,9 @@
     "docker:up": "docker compose -f docker-compose.prod.yml up -d"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.101.2",
     "@prisma/client": "^6.19.3",
     "@tailwindcss/vite": "^4.2.4",
+    "@tanstack/react-query": "^5.101.2",
     "@tsparticles/react": "^3.0.0",
     "@tsparticles/slim": "^3.9.1",
     "framer-motion": "^12.38.0",
@@ -48,6 +50,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.61.1",
     "@types/node": "^24.12.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

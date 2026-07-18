@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -94,7 +95,7 @@ public final class AdventureRules {
 
       RulesConfig config = new RulesConfig(
         ruleSet,
-        Map.copyOf(initialAttributes),
+        Collections.unmodifiableMap(new LinkedHashMap<>(initialAttributes)),
         attributeMinimum,
         attributeMaximum,
         maximumChangeMagnitude,
@@ -138,6 +139,23 @@ public final class AdventureRules {
         || entry.getValue() > config.attributeMaximum()) {
         throw new InvalidRuleInputException("attribute is outside the pinned rule bounds");
       }
+    }
+  }
+
+  /** Returns Talent identifiers that may be selected during ordinary Character creation. */
+  public Set<String> initialTalentIds(RulesConfig config) {
+    Set<String> initial = new LinkedHashSet<>(config.talentIds());
+    if (config.newGamePlus() != null) {
+      initial.removeAll(config.newGamePlus().unlockedTalentIds());
+    }
+    return Set.copyOf(initial);
+  }
+
+  /** Rejects client-supplied Talent identifiers that are unknown or Legacy-only. */
+  public void validateInitialTalents(RulesConfig config, List<String> talentIds) {
+    if (talentIds == null || new HashSet<>(talentIds).size() != talentIds.size()
+      || !initialTalentIds(config).containsAll(talentIds)) {
+      throw new InvalidRuleInputException("Talent identifiers are not available for ordinary creation");
     }
   }
 

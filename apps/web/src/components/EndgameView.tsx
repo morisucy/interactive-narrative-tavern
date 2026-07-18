@@ -63,10 +63,10 @@ export function EndgameView({
   });
 
   return (
-      <div className="min-h-screen w-full flex items-center justify-center px-4 pb-24 pt-4 sm:p-6">
+      <div data-testid="endgame-view" className="min-h-screen w-full flex items-center justify-center px-4 pb-24 pt-4 sm:p-6">
         <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             className="glass-card p-4 sm:p-6 w-full max-w-md mx-auto text-center shadow-2xl"
         >
           <motion.div
@@ -153,7 +153,8 @@ export function EndgameView({
           <motion.button
               whileTap={{ scale: 0.98 }}
               onClick={handleRestart}
-              className="w-full py-3 sm:py-4 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 font-medium text-sm sm:text-base hover:shadow-lg hover:shadow-purple-500/30 transition-all"
+              style={{ minHeight: 44 }}
+              className="min-h-11 w-full py-3 sm:py-4 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 font-medium text-sm sm:text-base hover:shadow-lg hover:shadow-purple-500/30 transition-all"
           >
             🔄 完全重新开始
           </motion.button>

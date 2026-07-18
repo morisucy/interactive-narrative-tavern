@@ -58,6 +58,7 @@ public class TestConsoleService {
   public FixtureResult applyFixture(TestFixtureCode code) {
     return switch (code) {
       case M1_CLEAN -> fixtures.applyM1Clean();
+      case M1_ACTIVE -> fixtures.applyM1Active();
     };
   }
 

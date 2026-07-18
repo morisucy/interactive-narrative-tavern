@@ -371,7 +371,7 @@ class QuotaAccountingIntegrationTest {
       """
         {"worldRevisionId":"world-emberfall-r1","modelProfileCode":"STANDARD_LOCAL",
          "character":{"name":"%s","className":"Wayfarer","bio":"Quota test",
-         "attributes":{"insight":3,"resolve":4,"vitality":3},"talentIds":["ember-sense"]}}
+         "attributes":{"insight":3,"resolve":4,"vitality":3},"talentIds":[]}}
         """.formatted(name)
     )).path("adventureId").asText();
   }

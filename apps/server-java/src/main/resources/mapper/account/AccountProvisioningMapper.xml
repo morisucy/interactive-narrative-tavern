@@ -66,7 +66,7 @@
       SELECT candidate."id" FROM "QuotaPlanRevision" candidate
       WHERE candidate."quotaPlanId" = q."id"
       ORDER BY CASE candidate."lifecycle" WHEN 'ACTIVE' THEN 0 ELSE 1 END,
-        candidate."revisionNo" DESC
+        CASE candidate."lifecycle" WHEN 'DRAFT' THEN candidate."revisionNo" ELSE -candidate."revisionNo" END
       LIMIT 1
     ) revision ON true
     WHERE q."code" = #{quotaPlanCode}

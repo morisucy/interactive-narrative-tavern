@@ -26,11 +26,28 @@ public final class AdventurePayloads {
   ) {
   }
 
+  public record AdventureAttributeOptionPayload(
+    String id,
+    int initialValue,
+    int minimum,
+    int maximum
+  ) {
+  }
+
+  public record AdventureTalentOptionPayload(
+    String id,
+    String name,
+    String description
+  ) {
+  }
+
   public record AdventureOptionPayload(
     String worldRevisionId,
     String worldCode,
     String worldName,
-    List<ModelProfileOptionPayload> modelProfiles
+    List<ModelProfileOptionPayload> modelProfiles,
+    List<AdventureAttributeOptionPayload> attributes,
+    List<AdventureTalentOptionPayload> talents
   ) {
   }
 

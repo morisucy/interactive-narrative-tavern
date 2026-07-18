@@ -61,7 +61,8 @@ class FlywaySchemaTest {
       migrationSql("db/migration/V16__private_custom_world_revisions.sql"),
       migrationSql("db/migration/V17__custom_world_generation_attempts.sql"),
       migrationSql("db/migration/V19__world_publication_review_and_safety_blocks.sql"),
-      migrationSql("db/migration/V20__adventure_legacy.sql")
+      migrationSql("db/migration/V20__adventure_legacy.sql"),
+      migrationSql("db/migration/V21__m1_fast_local_model_profile.sql")
     );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");
@@ -163,16 +164,20 @@ class FlywaySchemaTest {
           SELECT plan."code" || ':' || revision."revisionNo"::text || ':' || revision."lifecycle"
           FROM "QuotaPlanRevision" revision
           JOIN "QuotaPlan" plan ON plan."id" = revision."quotaPlanId"
-          ORDER BY plan."code"
+          ORDER BY plan."code", revision."revisionNo"
           """))
-          .containsExactly("ADMIN_FULL:1:DRAFT", "FREE:1:DRAFT", "TESTER_FULL:1:DRAFT");
+          .containsExactly(
+            "ADMIN_FULL:1:DRAFT", "ADMIN_FULL:2:DRAFT",
+            "FREE:1:DRAFT", "FREE:2:DRAFT",
+            "TESTER_FULL:1:DRAFT", "TESTER_FULL:2:DRAFT"
+          );
         assertThat(queryStrings(connection, """
           SELECT profile."code" || ':' || revision."revisionNo"::text || ':' || revision."lifecycle"
           FROM "ModelProfileRevision" revision
           JOIN "ModelProfile" profile ON profile."id" = revision."modelProfileId"
           ORDER BY profile."code"
           """))
-          .containsExactly("STANDARD_LOCAL:1:DRAFT");
+          .containsExactly("FAST_LOCAL:1:DRAFT", "STANDARD_LOCAL:1:DRAFT");
         assertThat(queryStrings(connection, """
           SELECT policy."code" || ':' || release."releaseNo"::text || ':' || release."lifecycle"
           FROM "GenerationPolicyRelease" release

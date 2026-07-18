@@ -29,6 +29,16 @@ class AdventureRulesTest {
   }
 
   @Test
+  void keepsLegacyOnlyTalentsOutOfOrdinaryCharacterCreation() {
+    AdventureRules.RulesConfig versioned = rules.parseConfig(loadManifest("emberfall-v2.json"));
+
+    assertThat(rules.initialTalentIds(versioned)).isEmpty();
+    assertThatThrownBy(() -> rules.validateInitialTalents(versioned, List.of("legacy-wayfinder")))
+      .isInstanceOf(AdventureRules.InvalidRuleInputException.class);
+    rules.validateInitialTalents(versioned, List.of());
+  }
+
+  @Test
   void appliesOnlyConfiguredEffectsAndRecordsTheActualBoundedChange() {
     AdventureRules.Evaluation result = rules.evaluate(
       config,

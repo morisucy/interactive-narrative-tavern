@@ -30,11 +30,26 @@ export interface AdventureModelProfileOption {
   capabilityTier: string;
 }
 
+export interface AdventureAttributeOption {
+  id: string;
+  initialValue: number;
+  minimum: number;
+  maximum: number;
+}
+
+export interface AdventureTalentOption {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export interface AdventureOption {
   worldRevisionId: string;
   worldCode: string;
   worldName: string;
   modelProfiles: AdventureModelProfileOption[];
+  attributes: AdventureAttributeOption[];
+  talents: AdventureTalentOption[];
 }
 
 export interface PlayerAdventure {
@@ -128,6 +143,17 @@ export async function listAdventureOptions(): Promise<AdventureOption[]> {
       code: required(profile.code, 'Model Profile code'),
       name: required(profile.name, 'Model Profile name'),
       capabilityTier: required(profile.capabilityTier, 'Model Profile capability tier'),
+    })),
+    attributes: (option.attributes ?? []).map((attribute) => ({
+      id: required(attribute.id, 'World attribute id'),
+      initialValue: attribute.initialValue ?? 0,
+      minimum: attribute.minimum ?? 0,
+      maximum: attribute.maximum ?? 0,
+    })),
+    talents: (option.talents ?? []).map((talent) => ({
+      id: required(talent.id, 'World talent id'),
+      name: required(talent.name, 'World talent name'),
+      description: required(talent.description, 'World talent description'),
     })),
   }));
 }

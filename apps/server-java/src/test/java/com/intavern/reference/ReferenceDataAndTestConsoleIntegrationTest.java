@@ -94,7 +94,7 @@ class ReferenceDataAndTestConsoleIntegrationTest {
     JsonNode body = OBJECT_MAPPER.readTree(status.body()).at("/data");
     assertThat(body.at("/catalog").isArray()).isTrue();
     assertThat(body.at("/catalog").toString()).contains("FAKE_LLM_SUCCESS").contains("BROWSER_OLLAMA");
-    assertThat(body.at("/fixtureCatalog").toString()).contains("M1_CLEAN");
+    assertThat(body.at("/fixtureCatalog").toString()).contains("M1_CLEAN").contains("M1_ACTIVE");
 
     HttpResponse<String> me = authorizedGet("/api/v1/auth/me", adminToken);
     assertThat(OBJECT_MAPPER.readTree(me.body()).at("/data/capabilities/menus").toString())

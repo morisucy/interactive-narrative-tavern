@@ -891,6 +891,15 @@ export interface components {
             worldName?: string;
             worldType?: string;
         };
+        AdventureAttributeOptionPayload: {
+            id?: string;
+            /** Format: int32 */
+            initialValue?: number;
+            /** Format: int32 */
+            maximum?: number;
+            /** Format: int32 */
+            minimum?: number;
+        };
         AdventureConflictPayload: {
             activeAttemptId?: string;
             adventureId?: string;
@@ -920,7 +929,9 @@ export interface components {
             successorWorldName?: string;
         };
         AdventureOptionPayload: {
+            attributes?: components["schemas"]["AdventureAttributeOptionPayload"][];
             modelProfiles?: components["schemas"]["ModelProfileOptionPayload"][];
+            talents?: components["schemas"]["AdventureTalentOptionPayload"][];
             worldCode?: string;
             worldName?: string;
             worldRevisionId?: string;
@@ -949,6 +960,11 @@ export interface components {
             };
             choices?: components["schemas"]["ChoicePayload"][];
             narrative?: string;
+        };
+        AdventureTalentOptionPayload: {
+            description?: string;
+            id?: string;
+            name?: string;
         };
         ApiResponseAccountProfilePayload: {
             code?: string;
@@ -1598,7 +1614,7 @@ export interface components {
             catalog?: components["schemas"]["TestScenarioDefinition"][];
             controlledClock?: boolean;
             ephemeralProviders?: components["schemas"]["EphemeralModelProfile"][];
-            fixtureCatalog?: "M1_CLEAN"[];
+            fixtureCatalog?: ("M1_CLEAN" | "M1_ACTIVE")[];
         };
         TestScenarioActivation: {
             /** Format: date-time */

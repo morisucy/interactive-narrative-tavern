@@ -25,6 +25,8 @@ import {
   createLegacySuccessor,
   mapAdventureToRecord,
   startOpeningAttempt,
+  type AdventureAttributeOption,
+  type AdventureTalentOption,
   type GenerationAttempt,
   type PlayerAdventure,
 } from './services/adventureClient';
@@ -92,11 +94,16 @@ function App() {
   const [openingInitialOptions, setOpeningInitialOptions] = useState<LLMResponsePayload['next_options']>([]);
   const [activePath, setActivePath] = useState(() => window.location.pathname || '/');
   const [openingDraft, setOpeningDraft] = useState<PlayerAdventure | null>(null);
+  const [creationWorldRules, setCreationWorldRules] = useState<{
+    attributes: AdventureAttributeOption[];
+    talents: AdventureTalentOption[];
+  } | null>(null);
   const [legacySetup, setLegacySetup] = useState<LegacySetupState | null>(null);
   const [openingError, setOpeningError] = useState<string | null>(null);
   const [isCancellingGeneration, setIsCancellingGeneration] = useState(false);
   const initialGenerationRecovery = useRef(activeGeneration);
   const idleAdventureRestore = useRef<string | null>(null);
+  const setupPhaseRef = useRef(setupPhase);
   const isCustomModeReady = mode === 'custom' && Boolean(customWorldConfig);
   const currentUser = authentication?.user ?? null;
   const capabilities = authentication?.capabilities ?? null;
@@ -156,7 +163,11 @@ function App() {
   }, [canPlay]);
 
   useEffect(() => {
-    if (!canPlay || !persistedSessionId || activeGeneration || setupPhase !== 'setup') {
+    setupPhaseRef.current = setupPhase;
+  }, [setupPhase]);
+
+  useEffect(() => {
+    if (!canPlay || !persistedSessionId || activeGeneration || setupPhaseRef.current !== 'setup') {
       return;
     }
     if (idleAdventureRestore.current === persistedSessionId) {
@@ -188,7 +199,7 @@ function App() {
     return () => {
       disposed = true;
     };
-  }, [activeGeneration, applyServerAdventure, canPlay, persistedSessionId, queryClient, setLoading, setupPhase]);
+  }, [activeGeneration, applyServerAdventure, canPlay, persistedSessionId, queryClient, setLoading]);
 
   useEffect(() => {
     if (!canUseCustomWorld && mode === 'custom') {
@@ -228,6 +239,8 @@ function App() {
         worldRevisionId?: string;
         worldCode?: string;
         modelProfileCode?: string;
+        attributes?: AdventureAttributeOption[];
+        talents?: AdventureTalentOption[];
         characterInfo?: { playerClass: string; appearance: string; gender: string };
       }>;
       setSetupData({
@@ -254,6 +267,11 @@ function App() {
       if (e.detail.characterInfo) {
         setCharacterInfo(e.detail.characterInfo);
       }
+      setCreationWorldRules(
+        e.detail.attributes?.length
+          ? { attributes: e.detail.attributes, talents: e.detail.talents ?? [] }
+          : null,
+      );
       initAttributesForWorld(e.detail.worldType);
       setSetupPhase('creation');
     };
@@ -494,6 +512,7 @@ function App() {
     useGameStore.getState().resetGame();
     setMode('preset');
     setSetupPhase('setup');
+    setCreationWorldRules(null);
     setOpeningInitialOptions([]);
     setOpeningDraft(null);
     setOpeningError(null);
@@ -722,6 +741,8 @@ function App() {
                       worldType: setupData.worldType,
                       backstory: setupData.backstory,
                     }}
+                    authoritativeAttributes={creationWorldRules?.attributes}
+                    authoritativeTalents={creationWorldRules?.talents}
                     characterInfo={characterInfo}
                     onConfirm={handleConfirmCreation}
                     onBack={handleBackToSetup}
@@ -855,7 +876,11 @@ function PlayerMenuNavigation({
   if (items.length === 0) return null;
 
   return (
-    <nav aria-label="玩家导航" className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-2xl backdrop-blur-xl">
+    <nav
+      aria-label="玩家导航"
+      className="fixed left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-2xl backdrop-blur-xl"
+      style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+    >
       {items.map(item => (
         <button
           key={item.code}

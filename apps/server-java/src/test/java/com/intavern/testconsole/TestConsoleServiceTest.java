@@ -53,6 +53,23 @@ class TestConsoleServiceTest {
     verifyNoInteractions(fixtures);
   }
 
+  @Test
+  void dispatchesTheAtomicActiveFixtureThroughTheFixtureService() {
+    TestScenarioRegistry scenarios = new TestScenarioRegistry(
+      3600,
+      Instant::now,
+      new ControllableClock(ZoneOffset.UTC)
+    );
+    TestFixtureService fixtures = mock(TestFixtureService.class);
+    TestFixtureService.FixtureResult expected = new TestFixtureService.FixtureResult("M1_ACTIVE", 3, 0);
+    when(fixtures.applyM1Active()).thenReturn(expected);
+    TestConsoleService service = service(scenarios, fixtures);
+
+    assertThat(service.applyFixture(TestFixtureCode.M1_ACTIVE)).isEqualTo(expected);
+    verify(fixtures).applyM1Active();
+    assertThat(scenarios.active()).isEmpty();
+  }
+
   private TestConsoleService service(TestScenarioRegistry scenarios, TestFixtureService fixtures) {
     return new TestConsoleService(
       scenarios,

@@ -308,6 +308,26 @@
         },
         "type" : "object"
       },
+      "AdventureAttributeOptionPayload" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "initialValue" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maximum" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "minimum" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "AdventureConflictPayload" : {
         "properties" : {
           "activeAttemptId" : {
@@ -386,9 +406,21 @@
       },
       "AdventureOptionPayload" : {
         "properties" : {
+          "attributes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdventureAttributeOptionPayload"
+            },
+            "type" : "array"
+          },
           "modelProfiles" : {
             "items" : {
               "$ref" : "#/components/schemas/ModelProfileOptionPayload"
+            },
+            "type" : "array"
+          },
+          "talents" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdventureTalentOptionPayload"
             },
             "type" : "array"
           },
@@ -470,6 +502,20 @@
             "type" : "array"
           },
           "narrative" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdventureTalentOptionPayload" : {
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
             "type" : "string"
           }
         },
@@ -2280,7 +2326,7 @@
           },
           "fixtureCatalog" : {
             "items" : {
-              "enum" : [ "M1_CLEAN" ],
+              "enum" : [ "M1_CLEAN", "M1_ACTIVE" ],
               "type" : "string"
             },
             "type" : "array"

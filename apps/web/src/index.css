@@ -31,6 +31,38 @@ body {
   overflow-x: hidden;
 }
 
+@supports (min-height: 100dvh) {
+  body,
+  .app-container {
+    min-height: 100dvh;
+  }
+}
+
+@media (pointer: coarse) {
+  button,
+  [role="button"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 
 
 /* 移除了全屏的 HUD 边缘光晕 */

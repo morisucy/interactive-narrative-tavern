@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import type { WorldType, CharacterInfo } from '../types';
 import { getWorldConfig, drawTalentWithPity, hexToRgbStr, getAttrRank, getAttrDesc, type TalentDef, type TalentRarity, RARITY_CONFIG, PITY_CONFIG } from '../worldConfigs';
 import { useGameStore } from '../store/useGameStore';
+import type { AdventureAttributeOption, AdventureTalentOption } from '../services/adventureClient';
 
 interface SetupData {
   name: string;
@@ -16,6 +17,8 @@ interface CharacterCreationViewProps {
   onConfirm: (attributes: { id: string; value: number }[], talentIds: string[]) => void;
   onBack: () => void;
   legacyMode?: boolean;
+  authoritativeAttributes?: AdventureAttributeOption[];
+  authoritativeTalents?: AdventureTalentOption[];
 }
 
 const TOTAL_POINTS = 8; // 可自由分配的点数
@@ -32,10 +35,40 @@ export function CharacterCreationView({
   onConfirm,
   onBack,
   legacyMode = false,
+  authoritativeAttributes,
+  authoritativeTalents,
 }: CharacterCreationViewProps) {
   const { customWorldConfig, isLoading, setCharacterInfo } = useGameStore();
 
   const config = getWorldConfig(setupData.worldType, customWorldConfig);
+
+  const attributeDefinitions = authoritativeAttributes?.length
+    ? authoritativeAttributes.map((attribute) => ({
+        id: attribute.id,
+        name: attribute.id.replace(/[-_]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()),
+        max: attribute.maximum,
+        icon: '◆',
+        color: getAttrRank(attribute.initialValue).color,
+        initialValue: attribute.initialValue,
+        minimum: attribute.minimum,
+      }))
+    : config.attributes.map((attribute) => ({
+        ...attribute,
+        initialValue: INITIAL_PER_ATTR,
+        minimum: INITIAL_PER_ATTR,
+      }));
+  const baselineValues = Object.fromEntries(
+    attributeDefinitions.map((attribute) => [attribute.id, attribute.initialValue]),
+  );
+  const fullTalentPool: TalentDef[] = authoritativeTalents
+    ? authoritativeTalents.map((talent) => ({
+        id: talent.id,
+        name: talent.name,
+        desc: talent.description,
+        icon: '✦',
+        rarity: 'common',
+      }))
+    : config.talents;
 
   // Character info local state
   const [playerClass, setPlayerClass] = useState(characterInfo?.playerClass || '');
@@ -43,7 +76,7 @@ export function CharacterCreationView({
   const [gender, setGender] = useState(characterInfo?.gender || '');
 
   const [attributeValues, setAttributeValues] = useState<Record<string, number>>(
-      Object.fromEntries(config.attributes.map(attr => [attr.id, INITIAL_PER_ATTR]))
+      baselineValues
   );
 
   const [pityCounter, setPityCounter] = useState(0);
@@ -51,7 +84,7 @@ export function CharacterCreationView({
     const talents: TalentDef[] = [];
     const excludeIds: string[] = [];
     for (let i = 0; i < 3; i++) {
-      const drawn = drawTalentWithPity(config.talents, 0, excludeIds);
+      const drawn = drawTalentWithPity(fullTalentPool, 0, excludeIds);
       if (drawn) {
         talents.push(drawn);
         excludeIds.push(drawn.id);
@@ -66,19 +99,18 @@ export function CharacterCreationView({
   );
   const [lockedSlots, setLockedSlots] = useState<boolean[]>([false, false, false]);
 
-  const fullTalentPool = config.talents;
-
-  const usedPoints = Object.values(attributeValues).reduce((a, b) => a + b, 0) - INITIAL_PER_ATTR * config.attributes.length;
+  const baselineTotal = Object.values(baselineValues).reduce((sum, value) => sum + value, 0);
+  const usedPoints = Object.values(attributeValues).reduce((a, b) => a + b, 0) - baselineTotal;
 
   const adjustAttribute = (attrId: string, delta: number) => {
     setAttributeValues(prev => {
       const newVal = prev[attrId] + delta;
       // 不能低于初始值，不能超过max
-      if (newVal < INITIAL_PER_ATTR) return prev;
-      const attrDef = config.attributes.find(a => a.id === attrId);
+      const attrDef = attributeDefinitions.find(a => a.id === attrId);
+      if (newVal < (attrDef?.minimum ?? 0)) return prev;
       if (newVal > (attrDef?.max || 100)) return prev;
       // 检查剩余可分配点数
-      const currentUsed = Object.values(prev).reduce((a, b) => a + b, 0) - INITIAL_PER_ATTR * config.attributes.length;
+      const currentUsed = Object.values(prev).reduce((a, b) => a + b, 0) - baselineTotal;
       if (delta > 0 && currentUsed + delta > TOTAL_POINTS) return prev;
       if (delta < 0 && currentUsed + delta < 0) return prev;
       return { ...prev, [attrId]: newVal };
@@ -170,7 +202,7 @@ export function CharacterCreationView({
   };
 
   const handleConfirm = () => {
-    const attrs = config.attributes.map(attr => ({
+    const attrs = attributeDefinitions.map(attr => ({
       id: attr.id,
       value: attributeValues[attr.id],
     }));
@@ -251,7 +283,7 @@ export function CharacterCreationView({
               <span className="text-sm font-bold text-gray-300 tracking-wider">{config.terminology.attrOverclock}</span>
               <div className="flex items-center gap-2">
                 <button
-                    onClick={() => setAttributeValues(Object.fromEntries(config.attributes.map(attr => [attr.id, INITIAL_PER_ATTR])))}
+                    onClick={() => setAttributeValues(baselineValues)}
                     className="px-2 py-1 text-[11px] rounded border border-gray-600 bg-gray-800/50 text-gray-400 hover:text-white hover:border-gray-400 transition-all"
                 >
                   🎲 逆天改命
@@ -262,10 +294,10 @@ export function CharacterCreationView({
               </div>
             </div>
             <div className="space-y-3">
-              {config.attributes.map(attr => {
+              {attributeDefinitions.map(attr => {
                 const val = attributeValues[attr.id];
                 const rank = getAttrRank(val);
-                const canDecrease = val > INITIAL_PER_ATTR;
+                const canDecrease = val > attr.initialValue;
                 const canIncrease = val < (attr.max || 100) && usedPoints < TOTAL_POINTS;
                 return (
                     <div key={attr.id} className="p-3 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-all group">

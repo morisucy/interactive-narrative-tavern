@@ -19,6 +19,8 @@ apps/server-java/target/
 prisma/.env
 config/local-stack.env
 .runtime/
+playwright-report/
+test-results/
 
 # Editor directories and files
 .vscode/*
