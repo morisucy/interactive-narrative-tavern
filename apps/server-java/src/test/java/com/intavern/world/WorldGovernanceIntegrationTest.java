@@ -234,7 +234,7 @@ class WorldGovernanceIntegrationTest {
       """
         {"worldRevisionId":"%s","modelProfileCode":"STANDARD_LOCAL",
          "character":{"name":"%s","className":"Wayfarer","bio":"Governance integration test",
-         "attributes":{"insight":3,"resolve":3,"vitality":3},"talentIds":["ember-sense"]}}
+         "attributes":{"insight":3,"resolve":3,"vitality":3},"talentIds":[]}}
         """.formatted(revisionId, name)
     );
   }
