@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Milestone: M2
 User stories: US-27, US-29, US-30, US-31, US-32, US-45, US-47
 
