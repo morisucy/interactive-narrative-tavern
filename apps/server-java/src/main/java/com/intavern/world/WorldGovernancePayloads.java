@@ -30,14 +30,12 @@ public final class WorldGovernancePayloads {
     String safetyReasonCode,
     String safetyReason,
     List<String> safetyEvidence,
+    boolean blocked,
     String previousRevisionId,
     JsonNode previousManifest,
     JsonNode manifest,
     Instant createdAt,
     Instant updatedAt
   ) {
-    public boolean blocked() {
-      return "BLOCK".equals(safetyAction);
-    }
   }
 }

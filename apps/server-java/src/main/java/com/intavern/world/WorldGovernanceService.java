@@ -241,7 +241,7 @@ public class WorldGovernanceService {
         row.visibility(), row.revisionNo(), row.lifecycle(), row.safetyAssessmentStatus(),
         row.reviewId(), row.reviewAttemptNo(), row.reviewStatus(), row.reviewVersion(), row.decisionReason(),
         readList(row.reviewEvidenceJson()), row.safetyAction(), row.safetyEventNo(), row.safetyReasonCode(),
-        row.safetyReason(), readList(row.safetyEvidenceJson()), row.previousRevisionId(),
+        row.safetyReason(), readList(row.safetyEvidenceJson()), "BLOCK".equals(row.safetyAction()), row.previousRevisionId(),
         row.previousManifestJson() == null ? null : objectMapper.readTree(row.previousManifestJson()),
         objectMapper.readTree(row.manifestJson()),
         row.createdAt(), row.updatedAt()

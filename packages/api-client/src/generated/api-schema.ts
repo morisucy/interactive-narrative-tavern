@@ -1367,6 +1367,7 @@ export interface components {
             status?: string;
         };
         GovernanceRevisionPayload: {
+            blocked?: boolean;
             /** Format: date-time */
             createdAt?: string;
             decisionReason?: string;
