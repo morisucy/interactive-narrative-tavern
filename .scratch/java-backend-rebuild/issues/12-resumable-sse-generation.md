@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: needs-triage
 Milestone: M2
 User stories: US-15, US-17, US-18, US-19, US-51, US-54
 
@@ -11,6 +11,19 @@ User stories: US-15, US-17, US-18, US-19, US-51, US-54
 ## What to build
 
 Add progressive narrative delivery to the existing persistent Generation Attempt workflow without changing Turn or quota semantics. Streaming is a transport projection of an Attempt: disconnect, reconnect, cancellation, fallback, restart, and final commit continue to be governed by the same command and status resources.
+
+## Implementation Notes
+
+- Added a Java SSE attachment endpoint for an existing `adventureId + commandId`; it emits persisted Attempt snapshots and a terminal `done` event without starting generation or cancelling on disconnect.
+- Added a Player Web parser and generation-flow integration that carries `lastEventId` across bounded reconnects, projects persisted narrative progress, falls back to status polling, and keeps cancellation on the existing command endpoint.
+- The current Narrative Model Client still returns a complete validated Proposal, so this slice intentionally does not claim token-level provider chunking.
+
+## Verification Notes
+
+- `npm run test --prefix apps/web` passes, including Vitest coverage for CRLF/chunk-safe parsing, malformed JSON, EOF, `lastEventId` reconnect, persisted progress projection, status fallback, and disconnect-without-cancel.
+- Java compile/package and API client typecheck pass.
+- Generated-client drift checking passes with `INTAVERN_OPENAPI_SKIP_JAVA_TEST=true`; the OpenAPI response is declared as `text/event-stream` string. Live contract regeneration remains blocked on this host because Docker/Testcontainers is unavailable; rerun `npm run openapi:update` with Docker before completion.
+- Full browser journey, Java MockMvc stream coverage, and provider-level chunking remain open. The current provider contract returns one validated Proposal, so no token-level streaming is claimed.
 
 ## Acceptance criteria
 

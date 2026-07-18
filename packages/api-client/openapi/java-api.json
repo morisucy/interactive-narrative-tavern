@@ -1762,6 +1762,15 @@
         },
         "type" : "object"
       },
+      "SseEmitter" : {
+        "properties" : {
+          "timeout" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "StartOpeningRequest" : {
         "properties" : {
           "commandId" : {
@@ -2866,6 +2875,48 @@
           }
         },
         "tags" : [ "adventure-controller" ]
+      }
+    },
+    "/api/v1/adventures/{adventureId}/attempts/by-command/{commandId}/stream" : {
+      "get" : {
+        "operationId" : "stream",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "commandId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "lastEventId",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-attempt-stream-controller" ]
       }
     },
     "/api/v1/adventures/{adventureId}/intents" : {

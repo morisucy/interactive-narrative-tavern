@@ -436,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/adventures/{adventureId}/attempts/by-command/{commandId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/adventures/{adventureId}/intents": {
         parameters: {
             query?: never;
@@ -1240,6 +1256,10 @@ export interface components {
             lastActiveAt?: string;
             sessionId?: string;
         };
+        SseEmitter: {
+            /** Format: int64 */
+            timeout?: number;
+        };
         StartOpeningRequest: {
             commandId: string;
             /** Format: int32 */
@@ -2033,6 +2053,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseGenerationAttemptPayload"];
+                };
+            };
+        };
+    };
+    stream: {
+        parameters: {
+            query?: {
+                lastEventId?: number;
+            };
+            header?: never;
+            path: {
+                adventureId: string;
+                commandId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
         };

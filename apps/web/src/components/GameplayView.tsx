@@ -18,6 +18,7 @@ import {
   recoverGenerationAttempt,
   runGenerationAttempt,
   stopGenerationAttempt,
+  type GenerationProgress,
 } from '../services/generationAttemptFlow';
 import { getWorldConfig, hexToRgbStr } from '../worldConfigs';
 import type { LLMResponsePayload } from '../types';
@@ -96,6 +97,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
   const didMountRef = useRef(false);
   const [modelProfileError, setModelProfileError] = useState<string | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generationProgress, setGenerationProgress] = useState<GenerationProgress | null>(null);
   const [lastIntent, setLastIntent] = useState<SubmitIntentInput | null>(null);
 
   useEffect(() => {
@@ -220,6 +222,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     );
     const terminal = result.status !== 'STARTED';
     if (terminal) {
+      setGenerationProgress(null);
       setActiveGeneration(null);
       setLoading(false);
       setGenerationState('idle');
@@ -266,6 +269,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     }
     setLastIntent(input);
     setGenerationError(null);
+    setGenerationProgress(null);
     setActiveGeneration({
       adventureId: persistedSessionId,
       commandId: input.commandId,
@@ -290,6 +294,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
         command,
         () => submitAdventureIntent(persistedSessionId, input),
         () => setGenerationState('recovering'),
+        setGenerationProgress,
       );
       terminal = applyGenerationResult(result);
       if (result.status !== 'SUCCEEDED' && result.status !== 'CANCELLED') {
@@ -328,9 +333,11 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     }
     setGenerationState('recovering');
     setLoading(true);
+    setGenerationProgress(null);
     try {
       const result = await recoverGenerationAttempt(activeGeneration, {
         onCommandResolved: setActiveGeneration,
+        onProgress: setGenerationProgress,
       });
       applyGenerationResult(result);
     } catch (error) {
@@ -755,7 +762,9 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                         {loadingMode === 'talent' ? '天赋共鸣中...' : '命运判定中...'}
                       </div>
                       <div className="mt-1 text-xs text-gray-400">
-                        {generationState === 'recovering'
+                        {generationProgress?.narrative
+                          ? generationProgress.narrative
+                          : generationState === 'recovering'
                           ? '正在恢复服务器上的生成任务...'
                           : generationState === 'disconnected'
                             ? '连接已中断，刷新页面后仍可继续恢复。'
