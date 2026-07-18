@@ -7,16 +7,16 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy lockfile first for Docker layer caching
-COPY package*.json ./
+# Copy the Player Web lockfile first for Docker layer caching.
+COPY apps/web/package*.json ./apps/web/
 
-RUN npm ci
+RUN npm ci --prefix apps/web
 
 # Copy full source tree (respects .dockerignore)
 COPY . .
 
 # Build production bundle → apps/web/dist/
-RUN npm run build
+RUN npm run build --prefix apps/web
 
 # ---- Stage 2: Server ----
 FROM nginx:alpine AS server
