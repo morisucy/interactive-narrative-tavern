@@ -1,20 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
-  appendPersistedTurn,
-  deletePersistedSession,
-  finalizePersistedSession,
-  mapPersistedDetailToAdventureRecord
-} from '../services/sessionPersistence';
-import {
-  getAdventure,
-  listAdventures,
   mapAdventureToRecord,
   type ActiveGenerationCommand,
   type PlayerAdventure,
 } from '../services/adventureClient';
 import type {
-  AdventureRecord,
   ChatMessage,
   CharacterInfo,
   CustomWorldConfig,
@@ -47,12 +38,10 @@ interface GameState {
   modelConfig: ModelConfig;
   showModelPanel: boolean;
   customWorldConfig: CustomWorldConfig | null;
-  adventureHistory: AdventureRecord[];
   sessionId: number;
   pendingOptions: LLMResponsePayload['next_options'];
   pendingEvent: string;
   persistedSessionId: string | null;
-  persistedTurnCount: number;
   syncStatus: 'synced' | 'syncing' | 'error' | 'offline';
   ngPlus: NgPlusState;
   activeEvent: GameEvent | null;
@@ -81,10 +70,6 @@ interface GameState {
   setShowModelPanel: (show: boolean) => void;
   resetGame: () => void;
   startNewCycle: () => void;
-  saveCurrentToHistory: () => Promise<void>;
-  loadFromHistory: (record: AdventureRecord) => Promise<void>;
-  deleteHistory: (id: string) => Promise<void>;
-  refreshAdventureHistory: () => Promise<void>;
   applyServerAdventure: (adventure: PlayerAdventure) => void;
   resetForLogout: () => void;
   getDefaultModelConfig: (provider: ModelProvider) => ModelConfig;
@@ -115,12 +100,10 @@ export const useGameStore = create<GameState>()(
       modelConfig: { ...DEFAULT_MODEL_CONFIGS[DEFAULT_PROVIDER] },
       showModelPanel: false,
       customWorldConfig: null,
-      adventureHistory: [],
       sessionId: Date.now(),
       pendingOptions: [],
       pendingEvent: '',
       persistedSessionId: null,
-      persistedTurnCount: 0,
       syncStatus: 'synced',
       ngPlus: { cycleCount: 0, inheritedBonuses: {}, unlockedTalentIds: [] },
       activeEvent: null,
@@ -204,7 +187,6 @@ export const useGameStore = create<GameState>()(
           history: [],
           roundCount: 0,
           persistedSessionId: null,
-          persistedTurnCount: 0,
           finalTitle: '',
           finalComment: '',
           endingRoute: null,
@@ -218,7 +200,7 @@ export const useGameStore = create<GameState>()(
 
       applyServerAdventure: (adventure) => {
         const record = mapAdventureToRecord(adventure);
-        set((state) => ({
+        set({
           setup: { ...record.setup },
           characterInfo: record.characterInfo || null,
           attributes: [...record.attributes],
@@ -231,10 +213,8 @@ export const useGameStore = create<GameState>()(
           finalComment: record.finalComment || '',
           endingRoute: record.endingRoute || null,
           persistedSessionId: record.id,
-          persistedTurnCount: adventure.turns.length,
           syncStatus: 'synced',
-          adventureHistory: upsertAdventureRecord(state.adventureHistory, record),
-        }));
+        });
       },
 
       setLoading: (loading) => set({ isLoading: loading }),
@@ -255,7 +235,7 @@ export const useGameStore = create<GameState>()(
       setShowModelPanel: (show) => set({ showModelPanel: show }),
 
       resetGame: () =>
-        set((state) => ({
+        set({
           phase: 'setup',
           setup: {
             playerName: '',
@@ -277,14 +257,12 @@ export const useGameStore = create<GameState>()(
           pendingOptions: [],
           pendingEvent: '',
           persistedSessionId: null,
-          persistedTurnCount: 0,
           syncStatus: 'synced',
           ngPlus: { cycleCount: 0, inheritedBonuses: {}, unlockedTalentIds: [] },
           activeEvent: null,
           eventHistory: [],
           activeGeneration: null,
-          adventureHistory: state.adventureHistory
-        })),
+        }),
 
       startNewCycle: () =>
         set((state) => {
@@ -316,7 +294,6 @@ export const useGameStore = create<GameState>()(
             pendingOptions: [],
             pendingEvent: '',
             persistedSessionId: null,
-            persistedTurnCount: 0,
             syncStatus: 'synced',
             ngPlus: {
               cycleCount: newCycleCount,
@@ -326,150 +303,12 @@ export const useGameStore = create<GameState>()(
             activeEvent: null,
             eventHistory: [],
             activeGeneration: null,
-            adventureHistory: state.adventureHistory
           };
         }),
 
-      saveCurrentToHistory: async () => {
-        const state = get();
-        if (state.history.length === 0) {
-          return;
-        }
-
-        const localRecord = buildAdventureRecordFromState(state);
-        set((current) => ({
-          adventureHistory: upsertAdventureRecord(current.adventureHistory, localRecord)
-        }));
-
-        try {
-          const assistantTurnCount = countAssistantMessages(state.history);
-
-          if (!state.persistedSessionId) {
-            set({ syncStatus: 'error' });
-            console.error('[saveCurrentToHistory] Adventure must be created through the Java v1 API first');
-            return;
-          }
-
-          if (state.finalTitle) {
-            set({ syncStatus: 'syncing' });
-            const detail = await finalizePersistedSession(state.persistedSessionId, {
-              finalTitle: state.finalTitle,
-              finalComment: state.finalComment,
-              currentAttributes: state.attributes
-            });
-            if (!detail) {
-              set({ syncStatus: 'error' });
-              console.error('[saveCurrentToHistory] finalizePersistedSession 同步失败，下次将重试');
-              return;
-            }
-            const persistedRecord = mapPersistedDetailToAdventureRecord(detail);
-            persistedRecord.endingRoute = state.endingRoute || undefined;
-            set((current) => ({
-              persistedTurnCount: detail.turns.length,
-              adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord),
-              syncStatus: 'synced'
-            }));
-            return;
-          }
-
-          if (assistantTurnCount <= state.persistedTurnCount) {
-            return;
-          }
-
-          const latestTurn = getLatestTurnPayload(state.history, state.attributes, state.pendingOptions, state.pendingEvent);
-          if (!latestTurn) {
-            return;
-          }
-
-          // 乐观更新：UI 状态已由 addHistory 等方法完成，此处仅异步同步后端
-          set({ syncStatus: 'syncing' });
-          const detail = await appendPersistedTurn(state.persistedSessionId, latestTurn);
-          if (!detail) {
-            // 不回滚 UI 状态，仅标记同步失败
-            set({ syncStatus: 'error' });
-            console.error('[saveCurrentToHistory] appendPersistedTurn 同步失败，下次将重试');
-            return;
-          }
-          const persistedRecord = mapPersistedDetailToAdventureRecord(detail);
-          set((current) => ({
-            persistedTurnCount: detail.turns.length,
-            adventureHistory: upsertAdventureRecord(current.adventureHistory, persistedRecord),
-            syncStatus: 'synced'
-          }));
-        } catch (error) {
-          console.error('Failed to persist adventure history', error);
-          set({ syncStatus: 'error' });
-        }
-      },
-
-      loadFromHistory: async (record) => {
-        const adventure = await getAdventure(record.id);
-        const nextRecord = mapAdventureToRecord(adventure);
-        set((state) => ({
-          adventureHistory: upsertAdventureRecord(state.adventureHistory, nextRecord)
-        }));
-
-        // 冲突检测：对比本地 persistedTurnCount 与后端 roundCount
-        const currentState = get();
-        if (
-          currentState.persistedSessionId === nextRecord.id &&
-          currentState.persistedTurnCount !== nextRecord.roundCount
-        ) {
-          console.warn(
-            `[loadFromHistory] 本地 persistedTurnCount(${currentState.persistedTurnCount}) 与后端 roundCount(${nextRecord.roundCount}) 不一致，以后端数据为准覆盖本地状态`
-          );
-        }
-
-        set({
-          setup: { ...nextRecord.setup },
-          characterInfo: nextRecord.characterInfo || null,
-          attributes: [...nextRecord.attributes],
-          talents: [...nextRecord.talents],
-          history: [...nextRecord.history],
-          roundCount: nextRecord.roundCount,
-          finalTitle: nextRecord.finalTitle || '',
-          finalComment: nextRecord.finalComment || '',
-          endingRoute: nextRecord.endingRoute || null,
-          customWorldConfig: nextRecord.customWorldConfig || null,
-          pendingOptions: nextRecord.pendingOptions || [],
-          pendingEvent: nextRecord.pendingEvent || '',
-          phase: nextRecord.isFinished ? 'setup' : 'playing',
-          persistedSessionId: nextRecord.id,
-          persistedTurnCount: countAssistantMessages(nextRecord.history),
-          syncStatus: 'synced'
-        });
-      },
-
-      deleteHistory: async (id) => {
-        try {
-          await deletePersistedSession(id);
-        } catch (error) {
-          console.error('Failed to delete persisted session', error);
-        }
-
-        set((state) => ({
-          adventureHistory: state.adventureHistory.filter((historyRecord) => historyRecord.id !== id),
-          persistedSessionId: state.persistedSessionId === id ? null : state.persistedSessionId,
-          persistedTurnCount: state.persistedSessionId === id ? 0 : state.persistedTurnCount
-        }));
-      },
-
-     refreshAdventureHistory: async () => {
-        try {
-          const adventures = await listAdventures();
-          set(() => ({
-            adventureHistory: adventures.map(mapAdventureToRecord)
-          }));
-        } catch (error) {
-          console.error('Failed to refresh persisted adventure history', error);
-        }
-      },
-
       resetForLogout: () => {
         set((state) => ({
-          adventureHistory: [],
           persistedSessionId: null,
-          persistedTurnCount: 0,
           syncStatus: 'synced',
           phase: 'setup',
           setup: {
@@ -516,8 +355,13 @@ export const useGameStore = create<GameState>()(
       version: 3,
       partialize: (state) => ({
         persistedSessionId: state.persistedSessionId,
-        persistedTurnCount: state.persistedTurnCount,
-        modelConfig: state.modelConfig,
+        modelConfig: {
+          provider: state.modelConfig.provider,
+          modelName: state.modelConfig.modelName,
+          baseUrl: state.modelConfig.baseUrl,
+          thinkEnabled: state.modelConfig.thinkEnabled,
+          narrativeLength: state.modelConfig.narrativeLength,
+        },
         ngPlus: state.ngPlus,
         activeGeneration: state.activeGeneration,
       }),
@@ -539,90 +383,16 @@ export const useGameStore = create<GameState>()(
           delete (old as Record<string, unknown>)[key];
         }
 
+        const persistedModelConfig = old.modelConfig;
+        if (persistedModelConfig && typeof persistedModelConfig === 'object') {
+          delete (persistedModelConfig as Record<string, unknown>).apiKey;
+        }
+
         return persistedState;
       },
     }
   )
 );
-
-function buildAdventureRecordFromState(state: GameState): AdventureRecord {
-  const existingRecord = state.persistedSessionId
-    ? state.adventureHistory.find((record) => record.id === state.persistedSessionId)
-    : undefined;
-
-  return {
-    id: state.persistedSessionId || existingRecord?.id || Date.now().toString(),
-    date: new Date().toLocaleString(),
-    status: existingRecord?.status,
-    version: existingRecord?.version,
-    setup: { ...state.setup },
-    characterInfo: state.characterInfo ? { ...state.characterInfo } : null,
-    attributes: [...state.attributes],
-    talents: [...state.talents],
-    history: [...state.history],
-    finalTitle: state.finalTitle,
-    finalComment: state.finalComment,
-    endingRoute: state.endingRoute || undefined,
-    roundCount: state.roundCount,
-    isFinished: Boolean(state.finalTitle),
-    customWorldConfig: state.customWorldConfig ? { ...state.customWorldConfig } : null,
-    pendingOptions: [...state.pendingOptions],
-    pendingEvent: state.pendingEvent
-  };
-}
-
-function upsertAdventureRecord(records: AdventureRecord[], record: AdventureRecord) {
-  const next = [...records];
-  const index = next.findIndex((item) => item.id === record.id);
-
-  if (index >= 0) {
-    next[index] = record;
-  } else {
-    next.unshift(record);
-  }
-
-  return next;
-}
-
-function countAssistantMessages(history: ChatMessage[]) {
-  return history.filter((message) => message.role === 'assistant').length;
-}
-
-function getLatestTurnPayload(
-  history: ChatMessage[],
-  attributes: DynamicAttribute[],
-  pendingOptions: LLMResponsePayload['next_options'],
-  pendingEvent: string
-) {
-  const assistantIndex = findLastIndex(history, (message) => message.role === 'assistant');
-  if (assistantIndex === -1) {
-    return null;
-  }
-
-  const assistantMessage = history[assistantIndex];
-  const userMessage = assistantIndex > 0 && history[assistantIndex - 1]?.role === 'user'
-    ? history[assistantIndex - 1]
-    : null;
-
-  return {
-    userActionType: userMessage ? 'FREE_TEXT' as const : 'OPENING' as const,
-    userActionText: userMessage?.content,
-    storyText: assistantMessage.content,
-    options: pendingOptions,
-    attributesAfter: attributes,
-    pendingEvent
-  };
-}
-
-function findLastIndex<T>(items: T[], predicate: (item: T) => boolean) {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    if (predicate(items[index])) {
-      return index;
-    }
-  }
-
-  return -1;
-}
 
 function calculateInheritedBonuses(
   attrs: DynamicAttribute[],

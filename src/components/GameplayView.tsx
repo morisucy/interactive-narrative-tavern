@@ -1,7 +1,19 @@
 import { useRef, useEffect, useState, type CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
-import { submitAdventureIntent, type PlayerAdventure, type SubmitIntentInput } from '../services/adventureClient';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  submitAdventureIntent,
+  type PlayerAdventure,
+  type SubmitIntentInput,
+} from '../services/adventureClient';
+import {
+  cachePlayerAdventure,
+  invalidatePlayerAdventureQueries,
+  useChangePlayerAdventureModelProfile,
+  usePlayerActiveAttempt,
+  usePlayerAdventureOptions,
+} from '../services/playerQueries';
 import {
   recoverGenerationAttempt,
   runGenerationAttempt,
@@ -34,6 +46,9 @@ function getLoadingMode(option: ChatOption | null) {
 }
 
 export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: GameplayViewProps) {
+  const queryClient = useQueryClient();
+  const adventureOptionsQuery = usePlayerAdventureOptions();
+  const modelProfileMutation = useChangePlayerAdventureModelProfile();
   const {
     setup,
     attributes,
@@ -54,6 +69,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     activeGeneration,
     setActiveGeneration,
   } = useGameStore();
+  const activeAttemptQuery = usePlayerActiveAttempt(persistedSessionId);
 
   const config = getWorldConfig(setup.worldType, customWorldConfig);
 
@@ -78,6 +94,42 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
   const chatEndRef = useRef<HTMLDivElement>(null);
   const typingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const didMountRef = useRef(false);
+  const [modelProfileError, setModelProfileError] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [lastIntent, setLastIntent] = useState<SubmitIntentInput | null>(null);
+
+  useEffect(() => {
+    const attempt = activeAttemptQuery.data;
+    if (attempt?.status === 'STARTED' && !activeGeneration) {
+      setActiveGeneration({
+        adventureId: attempt.adventure.adventureId,
+        commandId: attempt.commandId,
+        expectedVersion: attempt.expectedVersion,
+        kind: attempt.kind,
+      });
+    }
+  }, [activeAttemptQuery.data, activeGeneration, setActiveGeneration]);
+
+  const modelProfiles = adventureOptionsQuery.data
+    ?.find((option) => option.worldRevisionId === setup.worldRevisionId)
+    ?.modelProfiles ?? [];
+
+  const handleModelProfileChange = async (modelProfileCode: string) => {
+    if (!persistedSessionId || !setup.modelProfileCode || modelProfileCode === setup.modelProfileCode) {
+      return;
+    }
+    setModelProfileError(null);
+    try {
+      const adventure = await modelProfileMutation.mutateAsync({
+        adventureId: persistedSessionId,
+        modelProfileCode,
+        expectedVersion: roundCount,
+      });
+      applyServerAdventure(adventure);
+    } catch (error) {
+      setModelProfileError(error instanceof Error ? error.message : '模型档位切换失败，请稍后重试。');
+    }
+  };
 
   const scrollToBottom = () => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -145,6 +197,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
   };
 
   const applyServerTurn = (adventure: PlayerAdventure) => {
+    cachePlayerAdventure(queryClient, adventure);
     applyServerAdventure(adventure);
     const latestTurn = adventure.turns.at(-1);
     setCurrentEvent(latestTurn?.eventDescription ?? '');
@@ -160,11 +213,17 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
 
   const applyGenerationResult = (result: Awaited<ReturnType<typeof recoverGenerationAttempt>>) => {
     applyServerTurn(result.adventure);
+    setGenerationError(
+      result.status !== 'SUCCEEDED' && result.status !== 'CANCELLED'
+        ? result.failureMessage || '生成失败，请重试。'
+        : null,
+    );
     const terminal = result.status !== 'STARTED';
     if (terminal) {
       setActiveGeneration(null);
       setLoading(false);
       setGenerationState('idle');
+      void invalidatePlayerAdventureQueries(queryClient, result.adventure.adventureId);
     }
     return terminal;
   };
@@ -205,6 +264,8 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
     if (!persistedSessionId) {
       return;
     }
+    setLastIntent(input);
+    setGenerationError(null);
     setActiveGeneration({
       adventureId: persistedSessionId,
       commandId: input.commandId,
@@ -236,6 +297,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       }
     } catch (error) {
       setGenerationState('disconnected');
+      setGenerationError(error instanceof Error ? error.message : '生成连接中断，请恢复或重试。');
       console.error('Player Intent connection was interrupted:', error);
     } finally {
       if (terminal) {
@@ -255,6 +317,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       applyGenerationResult(result);
     } catch (error) {
       setGenerationState('disconnected');
+      setGenerationError(error instanceof Error ? error.message : '停止生成失败，请稍后重试。');
       console.error('Failed to stop Generation Attempt:', error);
     }
   };
@@ -272,8 +335,18 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       applyGenerationResult(result);
     } catch (error) {
       setGenerationState('disconnected');
+      setGenerationError(error instanceof Error ? error.message : '生成状态恢复失败，请稍后重试。');
       console.error('Failed to recover Generation Attempt:', error);
     }
+  };
+
+  const retryLastIntent = () => {
+    if (!lastIntent || activeGeneration || isLoading) return;
+    void runIntent({
+      ...lastIntent,
+      commandId: crypto.randomUUID(),
+      expectedVersion: roundCount,
+    });
   };
 
   return (
@@ -321,6 +394,20 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                 <div className="text-[10px] font-mono text-gray-400">
                   ROUND <span className="text-white font-bold">{roundCount}</span>
                 </div>
+                {modelProfiles.length > 0 && !activeGeneration && (
+                  <label className="flex items-center gap-1 text-[10px] text-gray-400">
+                    <span className="sr-only">模型档位</span>
+                    <select
+                      value={setup.modelProfileCode ?? ''}
+                      onChange={(event) => void handleModelProfileChange(event.target.value)}
+                      className="min-h-9 max-w-32 rounded border border-white/10 bg-black/30 px-2 text-[10px] text-gray-200"
+                    >
+                      {modelProfiles.map((profile) => (
+                        <option key={profile.code} value={profile.code}>{profile.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <div className="flex items-center gap-1.5">
                   <button
                       disabled={isLoading || Boolean(activeGeneration)}
@@ -337,6 +424,15 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                 </div>
               </div>
             </div>
+            {modelProfileError && (
+              <p role="alert" className="relative z-10 mt-2 text-right text-[10px] text-rose-300">{modelProfileError}</p>
+            )}
+            {generationError && !activeGeneration && (
+              <div role="alert" className="relative z-10 mt-3 flex items-center justify-between gap-3 rounded border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-100">
+                <span>{generationError}</span>
+                {lastIntent && <button type="button" onClick={retryLastIntent} className="min-h-9 shrink-0 rounded border border-rose-200/30 px-3 text-[10px]">重试</button>}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 relative z-10">
               {attributes.map((attr) => {
@@ -579,7 +675,6 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
                     disabled={isLoading || Boolean(activeGeneration)}
                     onClick={async () => {
                       if(confirm('确认存档并退出吗？')) {
-                        await useGameStore.getState().saveCurrentToHistory();
                         resetGame();
                         onExitToSetup();
                       }

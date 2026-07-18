@@ -194,6 +194,38 @@
     LIMIT 1
   </select>
 
+  <select id="findEligibleModelProfileId" resultType="java.lang.String">
+    SELECT model_profile."id"
+    FROM "GameSession" adventure
+    JOIN "WorldRevision" world_revision ON world_revision."id" = adventure."worldRevisionId"
+    JOIN "ModelProfile" model_profile ON model_profile."code" = #{modelProfileCode}
+    JOIN "ModelProfileRevision" model_revision ON model_revision."modelProfileId" = model_profile."id"
+      AND model_revision."lifecycle" = 'ACTIVE'
+    JOIN "GenerationPolicyRelease" policy_release ON policy_release."lifecycle" = 'ACTIVE'
+      AND policy_release."worldSchemaVersion" = world_revision."schemaVersion"
+      AND policy_release."outputContract" = model_revision."outputContract"
+    JOIN "QuotaPlanAssignment" assignment ON assignment."userId" = #{accountId}
+      AND assignment."effectiveFrom" &lt;= #{now}
+      AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{now})
+    JOIN "QuotaPlanRevision" quota_revision ON quota_revision."id" = assignment."quotaPlanRevisionId"
+      AND quota_revision."quotaPlanId" = assignment."quotaPlanId"
+      AND quota_revision."lifecycle" IN ('ACTIVE', 'RETIRED')
+      AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(model_profile."code")
+    WHERE adventure."id" = #{adventureId}
+      AND adventure."userId" = #{accountId}
+    ORDER BY assignment."effectiveFrom" DESC, model_revision."activatedAt" DESC, policy_release."activatedAt" DESC
+    LIMIT 1
+  </select>
+
+  <update id="updatePreferredModelProfile">
+    UPDATE "GameSession"
+    SET "preferredModelProfileId" = #{modelProfileId}, "updatedAt" = #{now}
+    WHERE "id" = #{adventureId}
+      AND "userId" = #{accountId}
+      AND "status" = 'ACTIVE'
+      AND "version" = #{expectedVersion}
+  </update>
+
   <sql id="attemptColumns">
     attempt."id" AS "attemptId", attempt."adventureId", attempt."accountId", attempt."commandId",
     attempt."expectedVersion", attempt."kind", attempt."intentType", attempt."choiceId", attempt."freeText",

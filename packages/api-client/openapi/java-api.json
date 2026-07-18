@@ -1173,6 +1173,22 @@
         "required" : [ "apiKey", "baseUrl", "model", "scope" ],
         "type" : "object"
       },
+      "ChangeModelProfileRequest" : {
+        "properties" : {
+          "expectedVersion" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "modelProfileCode" : {
+            "maxLength" : 120,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "modelProfileCode" ],
+        "type" : "object"
+      },
       "CreateAdventureRequest" : {
         "properties" : {
           "character" : {
@@ -2745,6 +2761,42 @@
             "type" : "string"
           }
         } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdventurePayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adventure-controller" ]
+      }
+    },
+    "/api/v1/adventures/{adventureId}/model-profile" : {
+      "patch" : {
+        "operationId" : "changeModelProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeModelProfileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "200" : {
             "content" : {

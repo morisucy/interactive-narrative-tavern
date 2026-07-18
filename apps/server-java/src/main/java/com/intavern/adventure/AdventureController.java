@@ -5,6 +5,7 @@ import com.intavern.adventure.AdventurePayloads.AdventurePayload;
 import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
 import com.intavern.adventure.AdventurePayloads.GenerationAttemptPayload;
 import com.intavern.adventure.dto.CreateAdventureRequest;
+import com.intavern.adventure.dto.ChangeModelProfileRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
 import com.intavern.adventure.dto.SubmitIntentRequest;
 import com.intavern.common.api.ApiResponse;
@@ -17,6 +18,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -75,6 +77,19 @@ public class AdventureController {
   ) {
     return responses.ok(
       adventureService.createDraft(CurrentUserContext.require(), body),
+      traceId(request)
+    );
+  }
+
+  @PatchMapping("/{adventureId}/model-profile")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  public ApiResponse<AdventurePayload> changeModelProfile(
+    @PathVariable String adventureId,
+    @Valid @RequestBody ChangeModelProfileRequest body,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adventureService.changeModelProfile(CurrentUserContext.require(), adventureId, body),
       traceId(request)
     );
   }

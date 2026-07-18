@@ -14,6 +14,7 @@ import com.intavern.adventure.AdventurePayloads.ModelProfileOptionPayload;
 import com.intavern.adventure.AdventurePayloads.TurnPayload;
 import com.intavern.adventure.dto.CreateAdventureRequest;
 import com.intavern.adventure.dto.CreateCharacterRequest;
+import com.intavern.adventure.dto.ChangeModelProfileRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
 import com.intavern.adventure.dto.SubmitIntentRequest;
 import com.intavern.adventure.persistence.AdventureInsert;
@@ -160,6 +161,36 @@ public class AdventureTransactionService {
         List.copyOf(entry.getValue().modelProfiles)
       ))
       .toList();
+  }
+
+  @Transactional
+  public AdventurePayload changeModelProfile(
+    AuthenticatedPrincipal principal,
+    String adventureId,
+    ChangeModelProfileRequest request
+  ) {
+    assertCanPlay(principal);
+    AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), adventureId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (!"ACTIVE".equals(adventure.status()) || adventure.version() != request.expectedVersion()
+      || mapper.countActiveAttempts(adventureId) > 0) {
+      throw conflict(adventure);
+    }
+    String modelProfileId = mapper.findEligibleModelProfileId(
+      principal.accountId(), adventureId, request.modelProfileCode().trim(), clock.instant()
+    ).orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
+    if (modelProfileId.equals(adventure.preferredModelProfileId())) {
+      return payload(adventure);
+    }
+    int updated = mapper.updatePreferredModelProfile(
+      principal.accountId(), adventureId, request.expectedVersion(), modelProfileId, clock.instant()
+    );
+    if (updated != 1) {
+      throw conflict(adventure);
+    }
+    return mapper.findOwnedAdventure(principal.accountId(), adventureId)
+      .map(this::payload)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
   }
 
   @Transactional

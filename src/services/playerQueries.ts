@@ -1,5 +1,5 @@
-import { QueryClient } from '@tanstack/react-query';
-import type { AuthMeResponse, AuthResponse, UserCapabilities } from '../types';
+import { QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { AdventureRecord, AuthMeResponse, AuthResponse, UserCapabilities } from '../types';
 import {
   fetchAuthMe,
   loginWithPassword,
@@ -7,9 +7,24 @@ import {
   refreshAuthSession,
   registerUser,
 } from './authClient';
-import { clearStoredAuthTokens, readStoredAuthTokens } from './apiClient';
+import { ApiError, clearStoredAuthTokens, readStoredAuthTokens } from './apiClient';
+import {
+  getActiveAttempt,
+  getAdventure,
+  changeAdventureModelProfile,
+  listAdventureOptions,
+  listAdventures,
+  mapAdventureToRecord,
+  type PlayerAdventure,
+} from './adventureClient';
 
 export const playerAuthQueryKey = ['player', 'authentication'] as const;
+export const playerAdventureOptionsQueryKey = ['player', 'adventures', 'options'] as const;
+export const playerAdventuresQueryKey = ['player', 'adventures'] as const;
+export const playerAdventureQueryKey = (adventureId: string) =>
+  ['player', 'adventures', adventureId] as const;
+export const playerActiveAttemptQueryKey = (adventureId: string) =>
+  ['player', 'adventures', adventureId, 'attempts', 'active'] as const;
 
 export const playerQueryClient = new QueryClient({
   defaultOptions: {
@@ -40,6 +55,105 @@ export function clearPlayerAuthentication(queryClient: QueryClient): void {
 
 export function getCachedPlayerAccountId(): string | null {
   return playerQueryClient.getQueryData<AuthMeResponse | null>(playerAuthQueryKey)?.user.userId ?? null;
+}
+
+export function playerAdventureOptionsQueryOptions() {
+  return queryOptions({
+    queryKey: playerAdventureOptionsQueryKey,
+    queryFn: listAdventureOptions,
+  });
+}
+
+export function playerAdventuresQueryOptions() {
+  return queryOptions({
+    queryKey: playerAdventuresQueryKey,
+    queryFn: async () => (await listAdventures()).map(mapAdventureToRecord),
+  });
+}
+
+export function playerAdventureQueryOptions(adventureId: string) {
+  return queryOptions({
+    queryKey: playerAdventureQueryKey(adventureId),
+    queryFn: () => getAdventure(adventureId),
+    enabled: Boolean(adventureId),
+  });
+}
+
+export function playerActiveAttemptQueryOptions(adventureId: string) {
+  return queryOptions({
+    queryKey: playerActiveAttemptQueryKey(adventureId),
+    queryFn: async () => {
+      try {
+        return await getActiveAttempt(adventureId);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          return null;
+        }
+        throw error;
+      }
+    },
+    enabled: Boolean(adventureId),
+    retry: false,
+  });
+}
+
+export function usePlayerAdventures() {
+  return useQuery(playerAdventuresQueryOptions());
+}
+
+export function usePlayerAdventureOptions() {
+  return useQuery(playerAdventureOptionsQueryOptions());
+}
+
+export function usePlayerAdventure(adventureId: string | null) {
+  return useQuery(playerAdventureQueryOptions(adventureId ?? ''));
+}
+
+export function usePlayerActiveAttempt(adventureId: string | null) {
+  return useQuery(playerActiveAttemptQueryOptions(adventureId ?? ''));
+}
+
+export function useChangePlayerAdventureModelProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ adventureId, modelProfileCode, expectedVersion }: {
+      adventureId: string;
+      modelProfileCode: string;
+      expectedVersion: number;
+    }) => changeAdventureModelProfile(adventureId, modelProfileCode, expectedVersion),
+    onSuccess: (adventure) => {
+      cachePlayerAdventure(queryClient, adventure);
+      void invalidatePlayerAdventureQueries(queryClient, adventure.adventureId);
+    },
+  });
+}
+
+export function cachePlayerAdventure(queryClient: QueryClient, adventure: PlayerAdventure): void {
+  queryClient.setQueryData(playerAdventureQueryKey(adventure.adventureId), adventure);
+  queryClient.setQueryData(playerAdventuresQueryKey, (current: AdventureRecord[] | undefined) => {
+    const record = mapAdventureToRecord(adventure);
+    if (!current) return [record];
+    const index = current.findIndex((item) => item.id === record.id);
+    if (index < 0) return [record, ...current];
+    const next = [...current];
+    next[index] = record;
+    return next;
+  });
+}
+
+export function invalidatePlayerAdventureQueries(
+  queryClient: QueryClient,
+  adventureId?: string,
+): Promise<void[]> {
+  const invalidations = [
+    queryClient.invalidateQueries({ queryKey: playerAdventuresQueryKey }),
+    queryClient.invalidateQueries({ queryKey: playerAdventureOptionsQueryKey }),
+  ];
+  if (adventureId) {
+    invalidations.push(queryClient.invalidateQueries({ queryKey: playerAdventureQueryKey(adventureId) }));
+    invalidations.push(queryClient.invalidateQueries({ queryKey: playerActiveAttemptQueryKey(adventureId) }));
+  }
+  return Promise.all(invalidations);
 }
 
 export function projectPlayerMenus(capabilities: UserCapabilities): PlayerMenuItem[] {

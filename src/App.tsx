@@ -11,19 +11,23 @@ import { LoginView } from './components/LoginView';
 import { usePlayerAuth } from './components/PlayerAuthProvider';
 import { parseCustomWorld } from './services/llmService';
 import { projectPlayerMenus, type PlayerMenuItem } from './services/playerQueries';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMyQuota, playerQuotaQueryKey } from './services/quotaClient';
-import { playerQueryClient } from './services/playerQueries';
+import {
+  cachePlayerAdventure,
+  invalidatePlayerAdventureQueries,
+  playerActiveAttemptQueryOptions,
+  playerAdventureQueryOptions,
+  playerQueryClient,
+} from './services/playerQueries';
 import {
   createDraftAdventure,
-  getAdventure,
   mapAdventureToRecord,
   startOpeningAttempt,
   type GenerationAttempt,
   type PlayerAdventure,
 } from './services/adventureClient';
 import {
-  findActiveGenerationCommand,
   recoverGenerationAttempt,
   runGenerationAttempt,
   stopGenerationAttempt,
@@ -56,9 +60,9 @@ function App() {
     setLoading,
     setCustomWorldConfig,
     customWorldConfig,
+    persistedSessionId,
     setPendingOptions,
     endGame,
-    refreshAdventureHistory,
     characterInfo,
     setCharacterInfo,
     applyServerAdventure,
@@ -66,6 +70,7 @@ function App() {
     setActiveGeneration,
   } = useGameStore();
   const { authentication, isReady: isAuthReady, logout } = usePlayerAuth();
+  const queryClient = useQueryClient();
   const [setupPhase, setSetupPhase] = useState<SetupPhase>('setup');
   const [backgroundPreset, setBackgroundPreset] = useState<FluidBackgroundPreset>(getInitialBackgroundPreset);
   const [isBackgroundPreview, setIsBackgroundPreview] = useState(false);
@@ -83,6 +88,7 @@ function App() {
   const [openingError, setOpeningError] = useState<string | null>(null);
   const [isCancellingGeneration, setIsCancellingGeneration] = useState(false);
   const initialGenerationRecovery = useRef(activeGeneration);
+  const idleAdventureRestore = useRef<string | null>(null);
   const isCustomModeReady = mode === 'custom' && Boolean(customWorldConfig);
   const currentUser = authentication?.user ?? null;
   const capabilities = authentication?.capabilities ?? null;
@@ -91,13 +97,6 @@ function App() {
   const authUser = currentUser;
   const canPlay = currentUser?.status === 'ACTIVE' && capabilities?.featureFlags?.['gameplay.core'] === true;
   const canUseCustomWorld = Boolean(capabilities?.featureFlags?.['gameplay.custom-world']);
-
-  useEffect(() => {
-    if (!canPlay) {
-      return;
-    }
-    void refreshAdventureHistory();
-  }, [canPlay, refreshAdventureHistory]);
 
   useEffect(() => {
     const command = initialGenerationRecovery.current;
@@ -131,6 +130,40 @@ function App() {
       disposed = true;
     };
   }, [canPlay]);
+
+  useEffect(() => {
+    if (!canPlay || !persistedSessionId || activeGeneration || setupPhase !== 'setup') {
+      return;
+    }
+    if (idleAdventureRestore.current === persistedSessionId) {
+      return;
+    }
+    idleAdventureRestore.current = persistedSessionId;
+    let disposed = false;
+    setLoading(true);
+    void queryClient.fetchQuery(playerAdventureQueryOptions(persistedSessionId))
+      .then((adventure) => {
+        if (disposed) return;
+        cachePlayerAdventure(queryClient, adventure);
+        applyServerAdventure(adventure);
+        const record = mapAdventureToRecord(adventure);
+        setSetupData(record.setup);
+        setOpeningInitialOptions(record.pendingOptions ?? []);
+        setMode(record.setup.worldType === 'custom_world' ? 'custom' : 'preset');
+        setSetupPhase(adventure.status === 'COMPLETED' ? 'endgame' : 'playing');
+      })
+      .catch((error) => {
+        if (!disposed) {
+          setOpeningError(error instanceof Error ? error.message : '冒险恢复失败，请从列表重新打开。');
+        }
+      })
+      .finally(() => {
+        if (!disposed) setLoading(false);
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [activeGeneration, applyServerAdventure, canPlay, persistedSessionId, queryClient, setLoading, setupPhase]);
 
   useEffect(() => {
     if (!canUseCustomWorld && mode === 'custom') {
@@ -285,7 +318,6 @@ function App() {
         setOpeningError(result.failureMessage || '开场生成未完成，请重试。');
         return;
       }
-      await refreshAdventureHistory();
     } catch (error) {
       console.error('Failed to start Adventure opening:', error);
       setOpeningError(error instanceof Error ? error.message : '开场生成失败，请重试。');
@@ -294,11 +326,12 @@ function App() {
     }
   };
 
-  const applyRecoveredAttempt = (
+  function applyRecoveredAttempt(
     result: GenerationAttempt,
     commandKind: 'OPENING' | 'INTENT',
-  ) => {
+  ) {
     setOpeningDraft(result.adventure);
+    cachePlayerAdventure(queryClient, result.adventure);
     applyServerAdventure(result.adventure);
     const choices = result.adventure.snapshot.choices.map((choice) => ({
       choiceId: choice.choiceId,
@@ -309,7 +342,10 @@ function App() {
     setPendingOptions(choices);
     if (result.status !== 'STARTED') {
       setActiveGeneration(null);
-      void playerQueryClient.invalidateQueries({ queryKey: playerQuotaQueryKey });
+      void Promise.all([
+        playerQueryClient.invalidateQueries({ queryKey: playerQuotaQueryKey }),
+        invalidatePlayerAdventureQueries(queryClient, result.adventure.adventureId),
+      ]);
     }
     if (result.status === 'SUCCEEDED' || (commandKind === 'INTENT' && result.status !== 'STARTED')) {
       setSetupPhase(result.adventure.status === 'COMPLETED' ? 'endgame' : 'playing');
@@ -318,7 +354,7 @@ function App() {
     } else if (result.status !== 'STARTED') {
       setOpeningError(result.failureMessage || '生成失败，请重试。');
     }
-  };
+  }
 
   const stopActiveGeneration = async () => {
     if (!activeGeneration || isCancellingGeneration) {
@@ -388,6 +424,7 @@ function App() {
           talentIds,
         },
       });
+      cachePlayerAdventure(queryClient, draft);
       setOpeningDraft(draft);
       applyServerAdventure(draft);
       await runOpeningAttempt(draft);
@@ -400,6 +437,7 @@ function App() {
   };
 
   const handleBackToSetup = () => {
+    useGameStore.getState().resetGame();
     setMode('preset');
     setSetupPhase('setup');
     setOpeningInitialOptions([]);
@@ -416,6 +454,7 @@ function App() {
 
   // Bug 6 修复：提供 onRestart 回调，重置本地 setupPhase
   const handleRestart = () => {
+    useGameStore.getState().resetGame();
     setMode('preset');
     setSetupPhase('setup');
     setOpeningInitialOptions([]);
@@ -426,14 +465,23 @@ function App() {
   };
 
   const handleLoadHistory = async (record: AdventureRecord) => {
-    const adventure = await getAdventure(record.id);
+    const adventure = await queryClient.fetchQuery(playerAdventureQueryOptions(record.id));
+    cachePlayerAdventure(queryClient, adventure);
     applyServerAdventure(adventure);
     const nextRecord = mapAdventureToRecord(adventure);
     setOpeningInitialOptions(nextRecord.pendingOptions || []);
     setSetupData({ ...nextRecord.setup });
     setMode(nextRecord.setup.worldType === 'custom_world' ? 'custom' : 'preset');
 
-    const serverCommand = await findActiveGenerationCommand(adventure.adventureId);
+    const activeAttempt = await queryClient.fetchQuery(
+      playerActiveAttemptQueryOptions(adventure.adventureId),
+    );
+    const serverCommand = activeAttempt ? {
+      adventureId: adventure.adventureId,
+      commandId: activeAttempt.commandId,
+      expectedVersion: activeAttempt.expectedVersion,
+      kind: activeAttempt.kind,
+    } : null;
     if (serverCommand) {
       setActiveGeneration(serverCommand);
       setOpeningDraft(adventure);

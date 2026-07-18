@@ -4,14 +4,14 @@ import { motion } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
 import { getWorldConfig, hexToRgbStr } from '../worldConfigs';
 import type { AdventureRecord, ModelConfig } from '../types';
-import { listAdventureOptions } from '../services/adventureClient';
+import { playerAdventureOptionsQueryOptions, playerAdventuresQueryOptions } from '../services/playerQueries';
 
 interface SetupViewProps {
   onLoadHistory?: (record: AdventureRecord) => void;
 }
 
 export function SetupView({ onLoadHistory }: SetupViewProps) {
-  const { setup, setSetup, setWorldType, modelConfig, setModelConfig, getDefaultModelConfig, adventureHistory, deleteHistory, customWorldConfig, ngPlus } = useGameStore();
+  const { setup, setSetup, setWorldType, modelConfig, setModelConfig, getDefaultModelConfig, customWorldConfig, ngPlus } = useGameStore();
   const config = getWorldConfig(setup.worldType, customWorldConfig);
   const [name, setName] = useState(setup.playerName);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -23,9 +23,10 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
   const [attemptedNext, setAttemptedNext] = useState(false);
   const isCustomWorldActive = setup.worldType === 'custom_world' && Boolean(customWorldConfig);
   const adventureOptionsQuery = useQuery({
-    queryKey: ['player', 'adventure-options'],
-    queryFn: listAdventureOptions,
+    ...playerAdventureOptionsQueryOptions(),
   });
+  const adventureHistoryQuery = useQuery(playerAdventuresQueryOptions());
+  const adventureHistory = adventureHistoryQuery.data ?? [];
   const adventureOptions = adventureOptionsQuery.data ?? [];
   const selectedWorld = adventureOptions.find((option) => option.worldRevisionId === setup.worldRevisionId)
     ?? adventureOptions[0];
@@ -749,6 +750,9 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
           )}
 
           {/* 历史记录回顾 */}
+          {adventureHistoryQuery.isError && (
+              <p className="mb-4 text-sm text-rose-200" role="alert">冒险列表加载失败，请刷新后重试。</p>
+          )}
           {adventureHistory.length > 0 && (
               <div className="mb-6">
                 <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-3">往期冒险回顾</label>
@@ -770,12 +774,6 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                                 }`}
                             >
                               {record.isFinished ? '复刻配置' : '继续冒险'}
-                            </button>
-                            <button
-                                onClick={() => deleteHistory(record.id)}
-                                className="min-h-11 min-w-11 text-gray-500 transition-colors hover:text-red-400"
-                            >
-                              🗑️
                             </button>
                           </div>
                         </div>

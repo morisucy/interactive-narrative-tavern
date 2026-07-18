@@ -136,6 +136,20 @@ export async function createDraftAdventure(body: CreateAdventureInput): Promise<
   return adventure(await requestWithRefresh(() => javaApi.POST('/api/v1/adventures', { body })));
 }
 
+export async function changeAdventureModelProfile(
+  adventureId: string,
+  modelProfileCode: string,
+  expectedVersion: number,
+): Promise<PlayerAdventure> {
+  return adventure(await requestWithRefresh(() => javaApi.PATCH(
+    '/api/v1/adventures/{adventureId}/model-profile',
+    {
+      params: { path: { adventureId } },
+      body: { modelProfileCode, expectedVersion },
+    },
+  )));
+}
+
 export async function startOpeningAttempt(
   adventureId: string,
   commandId: string,

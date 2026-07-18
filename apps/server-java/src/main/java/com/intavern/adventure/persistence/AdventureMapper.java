@@ -37,6 +37,21 @@ public interface AdventureMapper {
     @Param("adventureId") String adventureId
   );
 
+  Optional<String> findEligibleModelProfileId(
+    @Param("accountId") String accountId,
+    @Param("adventureId") String adventureId,
+    @Param("modelProfileCode") String modelProfileCode,
+    @Param("now") Instant now
+  );
+
+  int updatePreferredModelProfile(
+    @Param("accountId") String accountId,
+    @Param("adventureId") String adventureId,
+    @Param("expectedVersion") int expectedVersion,
+    @Param("modelProfileId") String modelProfileId,
+    @Param("now") Instant now
+  );
+
   Optional<OpeningReferenceRecord> findOpeningReference(
     @Param("accountId") String accountId,
     @Param("adventureId") String adventureId,

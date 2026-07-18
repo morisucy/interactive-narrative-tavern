@@ -6,6 +6,7 @@ import com.intavern.adventure.AdventurePayloads.GenerationAttemptPayload;
 import com.intavern.adventure.AdventureTransactionService.OpeningStart;
 import com.intavern.adventure.AdventureTransactionService.IntentStart;
 import com.intavern.adventure.dto.CreateAdventureRequest;
+import com.intavern.adventure.dto.ChangeModelProfileRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
 import com.intavern.adventure.dto.SubmitIntentRequest;
 import com.intavern.generation.GenerationExecutionRegistry;
@@ -47,6 +48,14 @@ public class AdventureService {
 
   public List<AdventureOptionPayload> options(AuthenticatedPrincipal principal) {
     return transactions.options(principal);
+  }
+
+  public AdventurePayload changeModelProfile(
+    AuthenticatedPrincipal principal,
+    String adventureId,
+    ChangeModelProfileRequest request
+  ) {
+    return transactions.changeModelProfile(principal, adventureId, request);
   }
 
   public GenerationAttemptPayload startOpening(
