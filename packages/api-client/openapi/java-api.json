@@ -996,6 +996,36 @@
         },
         "type" : "object"
       },
+      "ApiResponseCustomWorldUploadPayload" : {
+        "properties" : {
+          "code" : { "type" : "string" },
+          "data" : { "$ref" : "#/components/schemas/CustomWorldUploadPayload" },
+          "message" : { "type" : "string" },
+          "traceId" : { "type" : "string" },
+          "timestamp" : { "format" : "int64", "type" : "integer" }
+        },
+        "type" : "object"
+      },
+      "ApiResponseListPrivateWorldRevisionPayload" : {
+        "properties" : {
+          "code" : { "type" : "string" },
+          "data" : { "items" : { "$ref" : "#/components/schemas/PrivateWorldRevisionPayload" }, "type" : "array" },
+          "message" : { "type" : "string" },
+          "traceId" : { "type" : "string" },
+          "timestamp" : { "format" : "int64", "type" : "integer" }
+        },
+        "type" : "object"
+      },
+      "ApiResponsePrivateWorldRevisionPayload" : {
+        "properties" : {
+          "code" : { "type" : "string" },
+          "data" : { "$ref" : "#/components/schemas/PrivateWorldRevisionPayload" },
+          "message" : { "type" : "string" },
+          "traceId" : { "type" : "string" },
+          "timestamp" : { "format" : "int64", "type" : "integer" }
+        },
+        "type" : "object"
+      },
       "AuthResponse" : {
         "properties" : {
           "accessToken" : {
@@ -1768,6 +1798,53 @@
             "format" : "int64",
             "type" : "integer"
           }
+        },
+        "type" : "object"
+      },
+      "CreateCustomWorldRequest" : {
+        "properties" : {
+          "commandId" : { "maxLength" : 120, "minLength" : 1, "type" : "string" },
+          "modelProfileCode" : { "maxLength" : 80, "minLength" : 1, "type" : "string" },
+          "sourceText" : { "maxLength" : 100000, "minLength" : 100, "type" : "string" },
+          "worldId" : { "maxLength" : 80, "type" : "string" }
+        },
+        "required" : [ "commandId", "modelProfileCode", "sourceText" ],
+        "type" : "object"
+      },
+      "CreateStructuredWorldRequest" : {
+        "properties" : {
+          "commandId" : { "maxLength" : 120, "minLength" : 1, "type" : "string" },
+          "manifest" : { "additionalProperties" : true, "type" : "object" },
+          "worldId" : { "maxLength" : 80, "type" : "string" }
+        },
+        "required" : [ "commandId", "manifest" ],
+        "type" : "object"
+      },
+      "CustomWorldUploadPayload" : {
+        "properties" : {
+          "createdAt" : { "format" : "date-time", "type" : "string" },
+          "failureCode" : { "type" : "string" },
+          "status" : { "type" : "string" },
+          "uploadId" : { "type" : "string" },
+          "updatedAt" : { "format" : "date-time", "type" : "string" },
+          "validationErrors" : { "items" : { "type" : "string" }, "type" : "array" },
+          "worldId" : { "type" : "string" },
+          "worldRevisionId" : { "type" : "string" }
+        },
+        "type" : "object"
+      },
+      "PrivateWorldRevisionPayload" : {
+        "properties" : {
+          "createdAt" : { "format" : "date-time", "type" : "string" },
+          "lifecycle" : { "type" : "string" },
+          "manifest" : { "additionalProperties" : true, "type" : "object" },
+          "revisionNo" : { "format" : "int32", "type" : "integer" },
+          "safetyReasonCodes" : { "items" : { "type" : "string" }, "type" : "array" },
+          "safetyStatus" : { "type" : "string" },
+          "worldCode" : { "type" : "string" },
+          "worldId" : { "type" : "string" },
+          "worldName" : { "type" : "string" },
+          "worldRevisionId" : { "type" : "string" }
         },
         "type" : "object"
       },
@@ -2695,6 +2772,61 @@
           }
         },
         "tags" : [ "test-console-controller" ]
+      }
+    },
+    "/api/v1/worlds/private" : {
+      "get" : {
+        "operationId" : "listPrivateWorlds",
+        "responses" : {
+          "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponseListPrivateWorldRevisionPayload" } } }, "description" : "OK" }
+        },
+        "tags" : [ "world-controller" ]
+      },
+      "post" : {
+        "operationId" : "createStructured",
+        "requestBody" : { "content" : { "application/json" : { "schema" : { "$ref" : "#/components/schemas/CreateStructuredWorldRequest" } } }, "required" : true },
+        "responses" : {
+          "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponsePrivateWorldRevisionPayload" } } }, "description" : "OK" }
+        },
+        "tags" : [ "world-controller" ]
+      }
+    },
+    "/api/v1/worlds/private/generate" : {
+      "post" : {
+        "operationId" : "generateCustomWorld",
+        "requestBody" : { "content" : { "application/json" : { "schema" : { "$ref" : "#/components/schemas/CreateCustomWorldRequest" } } }, "required" : true },
+        "responses" : {
+          "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponsePrivateWorldRevisionPayload" } } }, "description" : "OK" }
+        },
+        "tags" : [ "world-controller" ]
+      }
+    },
+    "/api/v1/worlds/private/upload" : {
+      "post" : {
+        "operationId" : "uploadCustomWorld",
+        "parameters" : [
+          { "in" : "query", "name" : "commandId", "required" : true, "schema" : { "type" : "string" } },
+          { "in" : "query", "name" : "modelProfileCode", "required" : true, "schema" : { "type" : "string" } },
+          { "in" : "query", "name" : "worldId", "required" : false, "schema" : { "type" : "string" } }
+        ],
+        "requestBody" : { "content" : { "multipart/form-data" : { "schema" : {
+          "properties" : { "file" : { "format" : "binary", "type" : "string" } },
+          "required" : [ "file" ], "type" : "object"
+        } } }, "required" : true },
+        "responses" : {
+          "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponsePrivateWorldRevisionPayload" } } }, "description" : "OK" }
+        },
+        "tags" : [ "world-controller" ]
+      }
+    },
+    "/api/v1/worlds/private/uploads/{uploadId}" : {
+      "get" : {
+        "operationId" : "privateWorldUploadStatus",
+        "parameters" : [ { "in" : "path", "name" : "uploadId", "required" : true, "schema" : { "type" : "string" } } ],
+        "responses" : {
+          "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponseCustomWorldUploadPayload" } } }, "description" : "OK" }
+        },
+        "tags" : [ "world-controller" ]
       }
     },
     "/api/v1/adventures" : {

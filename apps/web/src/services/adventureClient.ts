@@ -272,7 +272,7 @@ export function mapAdventureToRecord(payload: PlayerAdventure): AdventureRecord 
   };
 }
 
-async function requestWithRefresh<T>(request: () => Promise<OpenApiResult<T>>): Promise<T> {
+export async function requestWithRefresh<T>(request: () => Promise<OpenApiResult<T>>): Promise<T> {
   let result = await request();
   if (result.response.status === 401 && await attemptTokenRefresh()) {
     result = await request();

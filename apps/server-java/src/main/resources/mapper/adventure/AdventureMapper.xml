@@ -92,7 +92,12 @@
       AND quota_revision."quotaPlanId" = assignment."quotaPlanId"
       AND quota_revision."lifecycle" IN ('ACTIVE', 'RETIRED')
       AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(#{modelProfileCode})
+    LEFT JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = world_revision."id"
     WHERE world_revision."id" = #{worldRevisionId} AND world_revision."lifecycle" = 'ACTIVE'
+      AND (
+        world."official" = true
+        OR (world."ownerAccountId" = #{accountId} AND world."visibility" = 'PRIVATE' AND safety."status" = 'PASSED')
+      )
     ORDER BY assignment."effectiveFrom" DESC, model_revision."activatedAt" DESC, policy_release."activatedAt" DESC
     LIMIT 1
   </select>
@@ -155,7 +160,12 @@
       AND quota_revision."quotaPlanId" = assignment."quotaPlanId"
       AND quota_revision."lifecycle" IN ('ACTIVE', 'RETIRED')
       AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(model_profile."code")
+    LEFT JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = world_revision."id"
     WHERE world_revision."lifecycle" = 'ACTIVE'
+      AND (
+        world."official" = true
+        OR (world."ownerAccountId" = #{accountId} AND world."visibility" = 'PRIVATE' AND safety."status" = 'PASSED')
+      )
     ORDER BY world."name", world_revision."id", model_profile."name", model_profile."code"
   </select>
 
@@ -319,6 +329,16 @@
     )
   </insert>
 
+  <insert id="insertCustomWorldAttempt">
+    INSERT INTO "GenerationAttempt" (
+      "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "status",
+      "modelProfileRevisionId", "generationPolicyReleaseId", "promptSnapshot", "requestTraceId", "createdAt", "updatedAt"
+    ) VALUES (
+      #{attemptId}, NULL, #{accountId}, #{commandId}, 0, 'CUSTOM_WORLD', 'STARTED',
+      #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{promptSnapshot}, #{requestTraceId}, #{now}, #{now}
+    )
+  </insert>
+
   <insert id="insertGenerationJob">
     INSERT INTO "GenerationJob" ("id", "attemptId", "status", "createdAt", "updatedAt")
     VALUES (#{jobId}, #{attemptId}, 'READY', #{now}, #{now})
@@ -333,11 +353,14 @@
   </select>
 
   <select id="findNextClaimableJob" resultType="com.intavern.adventure.persistence.GenerationJobRow">
-    SELECT "id" AS "jobId", "attemptId", "status", "leaseOwner", "leaseExpiresAt", "deliveryCount", "createdAt"
-    FROM "GenerationJob"
-    WHERE ("status" = 'READY' AND "createdAt" &lt;= #{readyBefore})
-      OR ("status" = 'RUNNING' AND "leaseExpiresAt" &lt;= #{now})
-    ORDER BY "createdAt", "id"
+    SELECT job."id" AS "jobId", job."attemptId", job."status", job."leaseOwner",
+      job."leaseExpiresAt", job."deliveryCount", job."createdAt"
+    FROM "GenerationJob" job
+    JOIN "GenerationAttempt" attempt ON attempt."id" = job."attemptId"
+    WHERE attempt."kind" &lt;&gt; 'CUSTOM_WORLD'
+      AND ((job."status" = 'READY' AND job."createdAt" &lt;= #{readyBefore})
+        OR (job."status" = 'RUNNING' AND job."leaseExpiresAt" &lt;= #{now}))
+    ORDER BY job."createdAt", job."id"
     LIMIT 1
     FOR UPDATE SKIP LOCKED
   </select>

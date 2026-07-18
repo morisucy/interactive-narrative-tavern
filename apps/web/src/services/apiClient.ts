@@ -105,7 +105,7 @@ export async function apiRequest<T>(path: string, init?: ApiRequestOptions): Pro
     const { accessToken } = readStoredAuthTokens();
     const userHeaders = new Headers(init?.headers);
 
-    if (!userHeaders.has('Content-Type')) {
+    if (!userHeaders.has('Content-Type') && !(fetchInit.body instanceof FormData)) {
       userHeaders.set('Content-Type', 'application/json');
     }
     if (!skipAuth && accessToken && !userHeaders.has('Authorization')) {

@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.world.persistence.WorldMapper">
+
+  <select id="findEligibleModel" resultType="com.intavern.world.persistence.EligibleWorldModelRecord">
+    SELECT revision."id" AS "modelProfileRevisionId", profile."code" AS "modelProfileCode",
+      policy_release."id" AS "generationPolicyReleaseId",
+      quota."id" AS "quotaPlanRevisionId", revision."maxTokensPerAttempt"
+    FROM "ModelProfile" profile
+    JOIN "ModelProfileRevision" revision ON revision."modelProfileId" = profile."id"
+      AND revision."lifecycle" = 'ACTIVE'
+    JOIN "QuotaPlanAssignment" assignment ON assignment."userId" = #{accountId}
+      AND assignment."effectiveFrom" &lt;= #{now}
+      AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{now})
+    JOIN "QuotaPlanRevision" quota ON quota."id" = assignment."quotaPlanRevisionId"
+      AND quota."quotaPlanId" = assignment."quotaPlanId"
+      AND quota."lifecycle" IN ('ACTIVE', 'RETIRED')
+      AND quota."canUploadCustomWorld" = true
+      AND quota."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(profile."code")
+    JOIN "GenerationPolicyRelease" policy_release ON policy_release."lifecycle" = 'ACTIVE'
+      AND policy_release."worldSchemaVersion" = 'intavern.world.v1'
+      AND policy_release."outputContract" = revision."outputContract"
+    WHERE profile."code" = #{modelProfileCode}
+    ORDER BY assignment."effectiveFrom" DESC, revision."activatedAt" DESC
+    LIMIT 1
+  </select>
+
+  <select id="countOwnedAssetByChecksum" resultType="_int">
+    SELECT COUNT(*) FROM "AssetObject"
+    WHERE "ownerUserId" = #{accountId} AND "checksum" = #{checksum}
+      AND "objectKey" LIKE 'custom-worlds/%'
+  </select>
+
+  <insert id="insertAsset">
+    INSERT INTO "AssetObject" (
+      "id", "ownerUserId", "bucket", "objectKey", "originalFileName", "mimeType",
+      "sizeBytes", "visibility", "checksum", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{accountId}, #{bucket}, #{objectKey}, #{originalFileName}, #{mimeType},
+      #{sizeBytes}, 'PRIVATE', #{checksum}, #{now}, #{now}
+    )
+  </insert>
+
+  <insert id="insertUpload">
+    INSERT INTO "CustomWorldUpload" (
+      "id", "userId", "commandId", "sourceAssetId", "sourceText", "status", "moderationStatus", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{accountId}, #{commandId}, #{sourceAssetId}, #{sourceText}, 'UPLOADED', 'PENDING', #{now}, #{now}
+    )
+  </insert>
+
+  <update id="failUpload">
+    UPDATE "CustomWorldUpload"
+    SET "status" = 'FAILED', "failureReason" = #{failureReason}, "updatedAt" = #{now}
+    WHERE "id" = #{id} AND "userId" = #{accountId}
+  </update>
+
+  <update id="completeUpload">
+    UPDATE "CustomWorldUpload"
+    SET "status" = 'PARSED', "parsedWorldJson" = CAST(#{manifestJson} AS jsonb),
+      "contentHash" = #{contentHash}, "worldId" = #{worldId}, "worldRevisionId" = #{worldRevisionId},
+      "failureReason" = NULL, "updatedAt" = #{now}
+    WHERE "id" = #{id} AND "userId" = #{accountId}
+  </update>
+
+  <select id="findOwnedUpload" resultType="com.intavern.world.persistence.CustomWorldUploadRecord">
+    SELECT upload."id" AS "uploadId", upload."userId" AS "accountId", upload."status"::text AS "status",
+      upload."failureReason", upload."worldId", upload."worldRevisionId", upload."createdAt", upload."updatedAt"
+    FROM "CustomWorldUpload" upload
+    WHERE upload."id" = #{uploadId} AND upload."userId" = #{accountId}
+  </select>
+
+  <select id="findOwnedUploadByCommand" resultType="com.intavern.world.persistence.CustomWorldUploadRecord">
+    SELECT upload."id" AS "uploadId", upload."userId" AS "accountId", upload."status"::text AS "status",
+      upload."failureReason", upload."worldId", upload."worldRevisionId", upload."createdAt", upload."updatedAt"
+    FROM "CustomWorldUpload" upload
+    WHERE upload."userId" = #{accountId} AND upload."commandId" = #{commandId}
+  </select>
+
+  <select id="findOwnedWorldForUpdate" resultType="com.intavern.world.persistence.WorldRecord">
+    SELECT "id" AS "worldId", "code" AS "worldCode", "name" AS "worldName", "ownerAccountId"
+    FROM "World"
+    WHERE "id" = #{worldId} AND "ownerAccountId" = #{accountId} AND "official" = false
+    FOR UPDATE
+  </select>
+
+  <select id="findRevisionByHash" resultType="com.intavern.world.persistence.WorldRevisionRecord">
+    SELECT world."id" AS "worldId", revision."id" AS "worldRevisionId", world."code" AS "worldCode",
+      world."name" AS "worldName", revision."revisionNo", revision."lifecycle"::text AS "lifecycle",
+      safety."status"::text AS "safetyStatus", safety."reasonCodesJson"::text AS "safetyReasonCodesJson",
+      revision."manifestJson"::text AS "manifestJson", revision."createdAt"
+    FROM "World" world
+    JOIN "WorldRevision" revision ON revision."worldId" = world."id"
+    JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = revision."id"
+    WHERE world."id" = #{worldId} AND world."ownerAccountId" = #{accountId}
+      AND revision."contentHash" = #{contentHash}
+  </select>
+
+  <select id="nextRevisionNo" resultType="_int">
+    SELECT COALESCE(MAX("revisionNo"), 0) + 1 FROM "WorldRevision" WHERE "worldId" = #{worldId}
+  </select>
+
+  <update id="retireActiveRevisions">
+    UPDATE "WorldRevision"
+    SET "lifecycle" = 'RETIRED', "retiredAt" = #{now}, "updatedAt" = #{now}
+    WHERE "worldId" = #{worldId} AND "lifecycle" = 'ACTIVE'
+  </update>
+
+  <insert id="insertWorld">
+    INSERT INTO "World" (
+      "id", "code", "name", "official", "ownerAccountId", "visibility", "createdAt", "updatedAt"
+    ) VALUES (#{id}, #{code}, #{name}, false, #{accountId}, 'PRIVATE', #{now}, #{now})
+  </insert>
+
+  <insert id="insertRevision">
+    INSERT INTO "WorldRevision" (
+      "id", "worldId", "revisionNo", "schemaVersion", "lifecycle", "contentHash", "manifestJson",
+      "validatedAt", "activatedAt", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{worldId}, #{revisionNo}, 'intavern.world.v1', CAST(#{lifecycle} AS "ConfigurationLifecycle"),
+      #{contentHash}, CAST(#{manifestJson} AS jsonb), #{now},
+      CASE WHEN #{lifecycle} = 'ACTIVE' THEN #{now} ELSE NULL END, #{now}, #{now}
+    )
+  </insert>
+
+  <insert id="insertSafetyAssessment">
+    INSERT INTO "WorldRevisionSafetyAssessment" (
+      "worldRevisionId", "status", "reasonCodesJson", "assessorVersion", "assessedAt"
+    ) VALUES (
+      #{worldRevisionId}, CAST(#{status} AS "WorldSafetyStatus"), CAST(#{reasonCodesJson} AS jsonb),
+      'baseline-v1', #{now}
+    )
+  </insert>
+
+  <sql id="ownedRevisionColumns">
+    world."id" AS "worldId", revision."id" AS "worldRevisionId", world."code" AS "worldCode",
+    world."name" AS "worldName", revision."revisionNo", revision."lifecycle"::text AS "lifecycle",
+    safety."status"::text AS "safetyStatus", safety."reasonCodesJson"::text AS "safetyReasonCodesJson",
+    revision."manifestJson"::text AS "manifestJson", revision."createdAt"
+  </sql>
+
+  <select id="findOwnedRevision" resultType="com.intavern.world.persistence.WorldRevisionRecord">
+    SELECT <include refid="ownedRevisionColumns"/>
+    FROM "World" world
+    JOIN "WorldRevision" revision ON revision."worldId" = world."id"
+    JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = revision."id"
+    WHERE world."ownerAccountId" = #{accountId} AND revision."id" = #{worldRevisionId}
+  </select>
+
+  <select id="listOwnedRevisions" resultType="com.intavern.world.persistence.WorldRevisionRecord">
+    SELECT <include refid="ownedRevisionColumns"/>
+    FROM "World" world
+    JOIN "WorldRevision" revision ON revision."worldId" = world."id"
+    JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = revision."id"
+    WHERE world."ownerAccountId" = #{accountId}
+    ORDER BY world."updatedAt" DESC, revision."revisionNo" DESC
+  </select>
+</mapper>

@@ -34,6 +34,10 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
     fail-on-missing-locations: false
+  servlet:
+    multipart:
+      max-file-size: 1MB
+      max-request-size: 1MB
   data:
     redis:
       url: ${SPRING_DATA_REDIS_URL:redis://127.0.0.1:6379}

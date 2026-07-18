@@ -20,6 +20,7 @@ public final class PermissionCatalog {
   public static final String REFERENCE_CONFIG_RETIRE = "reference.config.retire";
   public static final String TEST_CONSOLE_READ = "test-console.read";
   public static final String TEST_CONSOLE_MANAGE = "test-console.manage";
+  public static final String WORLD_PRIVATE_MANAGE = "world.private.manage";
 
   private static final SortedSet<String> CODES = Collections.unmodifiableSortedSet(new TreeSet<>(java.util.Set.of(
     ACCOUNT_PROFILE_UPDATE,
@@ -35,7 +36,8 @@ public final class PermissionCatalog {
     REFERENCE_CONFIG_ACTIVATE,
     REFERENCE_CONFIG_RETIRE,
     TEST_CONSOLE_READ,
-    TEST_CONSOLE_MANAGE
+    TEST_CONSOLE_MANAGE,
+    WORLD_PRIVATE_MANAGE
   )));
 
   private PermissionCatalog() {

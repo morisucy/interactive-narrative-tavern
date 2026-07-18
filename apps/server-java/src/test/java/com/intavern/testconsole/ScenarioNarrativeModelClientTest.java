@@ -34,6 +34,18 @@ class ScenarioNarrativeModelClientTest {
   }
 
   @Test
+  void returnsSchemaShapedManifestForCustomWorldGenerationScope() {
+    TestScenarioRegistry registry = registry();
+    ScenarioNarrativeModelClient client = new ScenarioNarrativeModelClient(registry);
+    registry.activate(TestScenarioCode.FAKE_LLM_SUCCESS, "custom-world:account-1", 60, Map.of());
+
+    var response = client.generate(request("custom-world:account-1"), new GenerationCancellation())
+      .toCompletableFuture().join();
+
+    assertThat(response.rawOutput()).contains("intavern.world.v1").contains("initialAttributes");
+  }
+
+  @Test
   void exposesFailureTimeoutAndCancellableSlowScenarios() {
     TestScenarioRegistry registry = registry();
     ScenarioNarrativeModelClient client = new ScenarioNarrativeModelClient(registry);

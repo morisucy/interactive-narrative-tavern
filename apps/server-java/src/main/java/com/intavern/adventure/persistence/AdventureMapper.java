@@ -121,6 +121,17 @@ public interface AdventureMapper {
     @Param("now") Instant now
   );
 
+  void insertCustomWorldAttempt(
+    @Param("attemptId") String attemptId,
+    @Param("accountId") String accountId,
+    @Param("commandId") String commandId,
+    @Param("modelProfileRevisionId") String modelProfileRevisionId,
+    @Param("generationPolicyReleaseId") String generationPolicyReleaseId,
+    @Param("promptSnapshot") String promptSnapshot,
+    @Param("requestTraceId") String requestTraceId,
+    @Param("now") Instant now
+  );
+
   void insertGenerationJob(
     @Param("jobId") String jobId,
     @Param("attemptId") String attemptId,

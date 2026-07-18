@@ -72,6 +72,18 @@ public class QuotaService {
     );
   }
 
+  /** Reserves the same governed quota budget for a generation that has no Adventure yet. */
+  @Transactional
+  public void reserveCustomWorld(
+    String attemptId,
+    String accountId,
+    String quotaPlanRevisionId,
+    int maxTokensPerAttempt,
+    Instant now
+  ) {
+    reserve(attemptId, accountId, null, quotaPlanRevisionId, maxTokensPerAttempt, now);
+  }
+
   @Transactional(readOnly = true)
   public List<QuotaMeter> meters(String accountId, String quotaPlanRevisionId, Instant now) {
     return evaluateLimits(accountId, quotaPlanRevisionId, now).stream()

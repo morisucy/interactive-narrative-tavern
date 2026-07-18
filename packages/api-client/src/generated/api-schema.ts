@@ -340,6 +340,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worlds/private": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPrivateWorlds"];
+        put?: never;
+        post: operations["createStructured"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["generateCustomWorld"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadCustomWorld"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/uploads/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["privateWorldUploadStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/adventures": {
         parameters: {
             query?: never;
@@ -972,6 +1036,30 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseCustomWorldUploadPayload: {
+            code?: string;
+            data?: components["schemas"]["CustomWorldUploadPayload"];
+            message?: string;
+            traceId?: string;
+            /** Format: int64 */
+            timestamp?: number;
+        };
+        ApiResponseListPrivateWorldRevisionPayload: {
+            code?: string;
+            data?: components["schemas"]["PrivateWorldRevisionPayload"][];
+            message?: string;
+            traceId?: string;
+            /** Format: int64 */
+            timestamp?: number;
+        };
+        ApiResponsePrivateWorldRevisionPayload: {
+            code?: string;
+            data?: components["schemas"]["PrivateWorldRevisionPayload"];
+            message?: string;
+            traceId?: string;
+            /** Format: int64 */
+            timestamp?: number;
+        };
         AuthResponse: {
             accessToken?: string;
             account?: components["schemas"]["AccountPayload"];
@@ -1259,6 +1347,47 @@ export interface components {
         SseEmitter: {
             /** Format: int64 */
             timeout?: number;
+        };
+        CreateCustomWorldRequest: {
+            commandId: string;
+            modelProfileCode: string;
+            sourceText: string;
+            worldId?: string;
+        };
+        CreateStructuredWorldRequest: {
+            commandId: string;
+            manifest: {
+                [key: string]: unknown;
+            };
+            worldId?: string;
+        };
+        CustomWorldUploadPayload: {
+            /** Format: date-time */
+            createdAt?: string;
+            failureCode?: string;
+            status?: string;
+            uploadId?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            validationErrors?: string[];
+            worldId?: string;
+            worldRevisionId?: string;
+        };
+        PrivateWorldRevisionPayload: {
+            /** Format: date-time */
+            createdAt?: string;
+            lifecycle?: string;
+            manifest?: {
+                [key: string]: unknown;
+            };
+            /** Format: int32 */
+            revisionNo?: number;
+            safetyReasonCodes?: string[];
+            safetyStatus?: string;
+            worldCode?: string;
+            worldId?: string;
+            worldName?: string;
+            worldRevisionId?: string;
         };
         StartOpeningRequest: {
             commandId: string;
@@ -1899,6 +2028,127 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseMapStringBoolean"];
+                };
+            };
+        };
+    };
+    listPrivateWorlds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListPrivateWorldRevisionPayload"];
+                };
+            };
+        };
+    };
+    createStructured: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStructuredWorldRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePrivateWorldRevisionPayload"];
+                };
+            };
+        };
+    };
+    generateCustomWorld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomWorldRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePrivateWorldRevisionPayload"];
+                };
+            };
+        };
+    };
+    uploadCustomWorld: {
+        parameters: {
+            query: {
+                commandId: string;
+                modelProfileCode: string;
+                worldId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePrivateWorldRevisionPayload"];
+                };
+            };
+        };
+    };
+    privateWorldUploadStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCustomWorldUploadPayload"];
                 };
             };
         };

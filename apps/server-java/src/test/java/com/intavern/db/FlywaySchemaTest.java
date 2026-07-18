@@ -32,6 +32,7 @@ class FlywaySchemaTest {
     "QuotaPlanRevision",
     "World",
     "WorldRevision",
+    "WorldRevisionSafetyAssessment",
     "ModelProfile",
     "ModelProfileRevision",
     "GenerationPolicy",
@@ -53,7 +54,9 @@ class FlywaySchemaTest {
       migrationSql("db/migration/V1__init_schema.sql"),
       migrationSql("db/migration/V5__account_email_verification.sql"),
       migrationSql("db/migration/V6__client_menus_and_role_templates.sql"),
-      migrationSql("db/migration/V8__versioned_reference_data_and_test_console.sql")
+      migrationSql("db/migration/V8__versioned_reference_data_and_test_console.sql"),
+      migrationSql("db/migration/V16__private_custom_world_revisions.sql"),
+      migrationSql("db/migration/V17__custom_world_generation_attempts.sql")
     );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");

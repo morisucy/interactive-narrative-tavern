@@ -29,7 +29,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
   const adventureHistory = adventureHistoryQuery.data ?? [];
   const adventureOptions = adventureOptionsQuery.data ?? [];
   const selectedWorld = adventureOptions.find((option) => option.worldRevisionId === setup.worldRevisionId)
-    ?? adventureOptions[0];
+    ?? (isCustomWorldActive ? undefined : adventureOptions[0]);
   const selectedModelProfile = selectedWorld?.modelProfiles.find((profile) => profile.code === setup.modelProfileCode)
     ?? selectedWorld?.modelProfiles[0];
 
@@ -180,9 +180,9 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
     && (!isBioRequired || setup.backstory)
     && !isGenerating
     && !isGeneratingName
-    && !isCustomWorldActive
-    && selectedWorld
-    && selectedModelProfile
+    && (isCustomWorldActive
+      ? setup.worldRevisionId && setup.modelProfileCode
+      : selectedWorld && selectedModelProfile)
   );
   // 实际职业列表已移至 CharacterCreationView
 
@@ -810,9 +810,9 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                         name,
                         worldType: setup.worldType,
                         backstory: setup.backstory,
-                        worldRevisionId: selectedWorld?.worldRevisionId,
-                        worldCode: selectedWorld?.worldCode,
-                        modelProfileCode: selectedModelProfile?.code,
+                        worldRevisionId: isCustomWorldActive ? setup.worldRevisionId : selectedWorld?.worldRevisionId,
+                        worldCode: isCustomWorldActive ? setup.worldCode : selectedWorld?.worldCode,
+                        modelProfileCode: isCustomWorldActive ? setup.modelProfileCode : selectedModelProfile?.code,
                       }
                     }));
                   } else {

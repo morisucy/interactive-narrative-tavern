@@ -9,7 +9,7 @@ import { CustomWorldUploadView } from './components/CustomWorldUploadView';
 import { FLUID_BACKGROUND_PRESET_OPTIONS, FluidBackground, type FluidBackgroundPreset } from './components/FluidBackground';
 import { LoginView } from './components/LoginView';
 import { usePlayerAuth } from './components/PlayerAuthProvider';
-import { parseCustomWorld } from './services/llmService';
+import { generatePrivateWorld } from './services/worldClient';
 import { projectPlayerMenus, type PlayerMenuItem } from './services/playerQueries';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMyQuota, playerQuotaQueryKey } from './services/quotaClient';
@@ -243,7 +243,10 @@ function App() {
 
     // Bug 5 修复：监听自定义世界解析完成事件
     const handleCustomWorldReady = async (event: Event) => {
-      const e = event as CustomEvent<string | { parsedWorld: Awaited<ReturnType<typeof parseCustomWorld>> }>;
+      const e = event as CustomEvent<string | {
+        parsedWorld: Awaited<ReturnType<typeof generatePrivateWorld>>['config'];
+        worldRevision?: Awaited<ReturnType<typeof generatePrivateWorld>>['revision'];
+      }>;
       const detail = e.detail;
 
       if (typeof detail === 'object' && detail !== null && 'parsedWorld' in detail && detail.parsedWorld) {
@@ -253,6 +256,8 @@ function App() {
           playerName: '',
           backstory: '',
           worldType: 'custom_world' as WorldType,
+          worldRevisionId: detail.worldRevision?.worldRevisionId,
+          modelProfileCode: 'STANDARD_LOCAL',
         });
         setSetupData({ playerName: '', backstory: '', worldType: 'custom_world' as WorldType });
         setMode('custom');
@@ -263,13 +268,15 @@ function App() {
       else if (typeof detail === 'string') {
         setLoading(true);
         try {
-          const parsed = await parseCustomWorld(detail, useGameStore.getState().modelConfig);
-          if (parsed) {
-            setCustomWorldConfig(parsed);
+          const generated = await generatePrivateWorld(detail);
+          if (generated) {
+            setCustomWorldConfig(generated.config);
             setSetup({
               playerName: '',
               backstory: '',
               worldType: 'custom_world' as WorldType,
+              worldRevisionId: generated.revision.worldRevisionId,
+              modelProfileCode: 'STANDARD_LOCAL',
             });
             setSetupData({ playerName: '', backstory: '', worldType: 'custom_world' as WorldType });
             setMode('custom');
@@ -420,7 +427,13 @@ function App() {
           className: currentCharacter?.playerClass.trim() || 'Adventurer',
           bio,
           gender: currentCharacter?.gender || undefined,
-          attributes: Object.fromEntries(attrs.map((attribute) => [attribute.id, attribute.value])),
+          attributes: currentSetup.worldType === 'custom_world'
+            ? {
+                resolve: attrs.find((attribute) => attribute.id === 'core')?.value ?? 3,
+                insight: attrs.find((attribute) => attribute.id === 'social')?.value ?? 3,
+                vitality: attrs.find((attribute) => attribute.id === 'survival')?.value ?? 3,
+              }
+            : Object.fromEntries(attrs.map((attribute) => [attribute.id, attribute.value])),
           talentIds,
         },
       });
