@@ -388,22 +388,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/adventures/{adventureId}/model-profile": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["changeModelProfile"];
-        trace?: never;
-    };
     "/api/v1/adventures/{adventureId}/attempts/active": {
         parameters: {
             query?: never;
@@ -466,6 +450,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adventures/{adventureId}/model-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["changeModelProfile"];
         trace?: never;
     };
     "/api/v1/adventures/{adventureId}/opening-attempts": {
@@ -972,6 +972,11 @@ export interface components {
             permissionCodes?: string[];
             roles?: string[];
         };
+        ChangeModelProfileRequest: {
+            /** Format: int32 */
+            expectedVersion?: number;
+            modelProfileCode: string;
+        };
         CharacterPayload: {
             age?: string;
             attributes?: {
@@ -1014,11 +1019,6 @@ export interface components {
             scope: string;
             /** Format: int64 */
             ttlSeconds?: number;
-        };
-        ChangeModelProfileRequest: {
-            /** Format: int32 */
-            expectedVersion?: number;
-            modelProfileCode: string;
         };
         CreateAdventureRequest: {
             character: components["schemas"]["CreateCharacterRequest"];
@@ -1969,32 +1969,6 @@ export interface operations {
             };
         };
     };
-    changeModelProfile: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                adventureId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChangeModelProfileRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseAdventurePayload"];
-                };
-            };
-        };
-    };
     activeAttempt: {
         parameters: {
             query?: never;
@@ -2094,6 +2068,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AdventureConflictResponse"];
+                };
+            };
+        };
+    };
+    changeModelProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeModelProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdventurePayload"];
                 };
             };
         };

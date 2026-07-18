@@ -17,6 +17,8 @@
     "stack:deploy": "bash scripts/stack-deploy.sh",
     "stack:stop": "bash scripts/stack-stop.sh",
     "stack:status": "bash scripts/stack-status.sh",
+    "cutover:java": "node scripts/java-cutover.mjs",
+    "test:cutover": "node --test scripts/java-cutover.test.mjs",
     "dev:admin": "cd apps/admin && npm run dev",
     "build:admin": "cd apps/admin && npm run build",
     "typecheck:api-client": "tsc -p packages/api-client/tsconfig.json",

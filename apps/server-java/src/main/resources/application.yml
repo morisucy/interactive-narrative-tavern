@@ -1,6 +1,24 @@
 server:
   port: ${SERVER_PORT:3000}
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+info:
+  app:
+    name: ${spring.application.name}
+    runtime: java
+
 spring:
   application:
     name: interactive-narrative-tavern-server
@@ -36,6 +54,8 @@ sa-token:
   is-log: false
 
 intavern:
+  maintenance:
+    lock-file: ${INTAVERN_MAINTENANCE_LOCK_FILE:}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   admin-url: ${ADMIN_URL:http://localhost:5174}
   minio:

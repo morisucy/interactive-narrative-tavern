@@ -17,7 +17,7 @@ echo "Docker services:"
 docker compose -f "$COMPOSE_FILE" ps
 echo
 
-for name in api web; do
+for name in api web admin; do
   pid_file="$RUNTIME_DIR/$name.pid"
   if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" >/dev/null 2>&1; then
     echo "$name process: running (pid $(cat "$pid_file"))"

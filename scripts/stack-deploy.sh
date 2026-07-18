@@ -21,6 +21,11 @@ RUNTIME_DIR="${STACK_RUNTIME_DIR:-$ROOT_DIR/.runtime}"
 LOG_DIR="${STACK_LOG_DIR:-$RUNTIME_DIR/logs}"
 API_RUNTIME="${API_RUNTIME:-java}"
 
+if [[ "$API_RUNTIME" != "java" ]]; then
+  echo "The local runtime is Java-only; API_RUNTIME must be java." >&2
+  exit 1
+fi
+
 mkdir -p "$LOG_DIR"
 
 kill_port() {
@@ -86,21 +91,7 @@ if [[ -d "$ROOT_DIR/apps/admin" ]] && [[ ! -d "$ROOT_DIR/apps/admin/node_modules
   npm install --prefix "$ROOT_DIR/apps/admin"
 fi
 
-case "$API_RUNTIME" in
-  nestjs)
-    if [[ ! -d "$ROOT_DIR/apps/api/node_modules" ]]; then
-      npm install --prefix "$ROOT_DIR/apps/api"
-    fi
-    npm run build:api --prefix "$ROOT_DIR" >/dev/null 2>&1 || npm run build:api --prefix "$ROOT_DIR"
-    ;;
-  java)
-    mvn -f "$ROOT_DIR/apps/server-java/pom.xml" -DskipTests package
-    ;;
-  *)
-    echo "Unsupported API_RUNTIME: $API_RUNTIME. Expected nestjs or java." >&2
-    exit 1
-    ;;
-esac
+mvn -f "$ROOT_DIR/apps/server-java/pom.xml" -DskipTests package
 
 API_LOG="$LOG_DIR/api.log"
 WEB_LOG="$LOG_DIR/web.log"
@@ -125,14 +116,7 @@ kill_port "$API_PORT"
 kill_port "$WEB_PORT"
 kill_port "${ADMIN_PORT:-5174}"
 
-case "$API_RUNTIME" in
-  nestjs)
-    nohup bash -lc "cd \"$ROOT_DIR/apps/api\" && exec node dist/main.js" >"$API_LOG" 2>&1 < /dev/null &
-    ;;
-  java)
-    nohup bash -lc "cd \"$ROOT_DIR/apps/server-java\" && set -a && source .env && set +a && exec java -jar target/interactive-narrative-tavern-server.jar" >"$API_LOG" 2>&1 < /dev/null &
-    ;;
-esac
+nohup bash -lc "cd \"$ROOT_DIR/apps/server-java\" && set -a && source .env && set +a && exec java -jar target/interactive-narrative-tavern-server.jar" >"$API_LOG" 2>&1 < /dev/null &
 echo $! > "$API_PID_FILE"
 disown || true
 

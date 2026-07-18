@@ -234,7 +234,7 @@ export async function waitForAttempt(
 }
 
 export function mapAdventureToRecord(payload: PlayerAdventure): AdventureRecord {
-  const latestTurn = payload.turns.at(-1);
+  const latestTurn = payload.turns[payload.turns.length - 1];
   const ending = endingPresentation(latestTurn?.endingType);
   return {
     id: payload.adventureId,
