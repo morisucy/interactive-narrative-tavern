@@ -1026,6 +1026,26 @@
         },
         "type" : "object"
       },
+      "ApiResponseGovernanceRevisionPayload" : {
+        "properties" : {
+          "code" : { "type" : "string" },
+          "data" : { "$ref" : "#/components/schemas/GovernanceRevisionPayload" },
+          "message" : { "type" : "string" },
+          "traceId" : { "type" : "string" },
+          "timestamp" : { "format" : "int64", "type" : "integer" }
+        },
+        "type" : "object"
+      },
+      "ApiResponseListGovernanceRevisionPayload" : {
+        "properties" : {
+          "code" : { "type" : "string" },
+          "data" : { "items" : { "$ref" : "#/components/schemas/GovernanceRevisionPayload" }, "type" : "array" },
+          "message" : { "type" : "string" },
+          "traceId" : { "type" : "string" },
+          "timestamp" : { "format" : "int64", "type" : "integer" }
+        },
+        "type" : "object"
+      },
       "AuthResponse" : {
         "properties" : {
           "accessToken" : {
@@ -1810,6 +1830,62 @@
         },
         "required" : [ "commandId", "modelProfileCode", "sourceText" ],
         "type" : "object"
+      },
+      "GovernanceRevisionPayload" : {
+        "properties" : {
+          "blocked" : { "type" : "boolean" },
+          "createdAt" : { "format" : "date-time", "type" : "string" },
+          "decisionReason" : { "type" : "string" },
+          "lifecycle" : { "type" : "string" },
+          "manifest" : { "additionalProperties" : true, "type" : "object" },
+          "ownerAccountId" : { "type" : "string" },
+          "previousManifest" : { "additionalProperties" : true, "type" : "object" },
+          "previousRevisionId" : { "type" : "string" },
+          "reviewAttemptNo" : { "format" : "int32", "type" : "integer" },
+          "reviewEvidence" : { "items" : { "type" : "string" }, "type" : "array" },
+          "reviewId" : { "type" : "string" },
+          "reviewStatus" : { "type" : "string" },
+          "reviewVersion" : { "format" : "int32", "type" : "integer" },
+          "revisionNo" : { "format" : "int32", "type" : "integer" },
+          "safetyAction" : { "type" : "string" },
+          "safetyAssessmentStatus" : { "type" : "string" },
+          "safetyEventNo" : { "format" : "int32", "type" : "integer" },
+          "safetyEvidence" : { "items" : { "type" : "string" }, "type" : "array" },
+          "safetyReason" : { "type" : "string" },
+          "safetyReasonCode" : { "type" : "string" },
+          "updatedAt" : { "format" : "date-time", "type" : "string" },
+          "visibility" : { "type" : "string" },
+          "worldCode" : { "type" : "string" },
+          "worldId" : { "type" : "string" },
+          "worldName" : { "type" : "string" },
+          "worldRevisionId" : { "type" : "string" }
+        },
+        "type" : "object"
+      },
+      "SubmitWorldReviewRequest" : {
+        "properties" : { "evidence" : { "items" : { "maxLength" : 500, "type" : "string" }, "maxItems" : 20, "type" : "array" } },
+        "type" : "object"
+      },
+      "WithdrawWorldReviewRequest" : {
+        "properties" : { "expectedVersion" : { "format" : "int32", "minimum" : 0, "type" : "integer" } },
+        "required" : [ "expectedVersion" ], "type" : "object"
+      },
+      "WorldReviewDecisionRequest" : {
+        "properties" : {
+          "evidence" : { "items" : { "maxLength" : 500, "type" : "string" }, "maxItems" : 20, "type" : "array" },
+          "expectedVersion" : { "format" : "int32", "minimum" : 0, "type" : "integer" },
+          "reason" : { "maxLength" : 1000, "minLength" : 1, "type" : "string" }
+        },
+        "required" : [ "expectedVersion", "reason" ], "type" : "object"
+      },
+      "WorldSafetyActionRequest" : {
+        "properties" : {
+          "evidence" : { "items" : { "maxLength" : 500, "type" : "string" }, "maxItems" : 20, "type" : "array" },
+          "expectedEventNo" : { "format" : "int32", "minimum" : 0, "type" : "integer" },
+          "reason" : { "maxLength" : 1000, "minLength" : 1, "type" : "string" },
+          "reasonCode" : { "pattern" : "[A-Z0-9][A-Z0-9_]{1,63}", "type" : "string" }
+        },
+        "required" : [ "expectedEventNo", "reason", "reasonCode" ], "type" : "object"
       },
       "CreateStructuredWorldRequest" : {
         "properties" : {
@@ -2772,6 +2848,67 @@
           }
         },
         "tags" : [ "test-console-controller" ]
+      }
+    },
+    "/api/v1/admin/world-governance/revisions" : {
+      "get" : {
+        "operationId" : "listWorldGovernance",
+        "parameters" : [
+          { "in" : "query", "name" : "reviewStatus", "required" : false, "schema" : { "type" : "string" } },
+          { "in" : "query", "name" : "blocked", "required" : false, "schema" : { "type" : "boolean" } }
+        ],
+        "responses" : { "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponseListGovernanceRevisionPayload" } } }, "description" : "OK" } },
+        "tags" : [ "world-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/world-governance/revisions/{revisionId}" : {
+      "get" : {
+        "operationId" : "worldGovernanceDetail",
+        "parameters" : [ { "in" : "path", "name" : "revisionId", "required" : true, "schema" : { "type" : "string" } } ],
+        "responses" : { "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponseGovernanceRevisionPayload" } } }, "description" : "OK" } },
+        "tags" : [ "world-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/world-governance/reviews/{reviewId}/{decision}" : {
+      "post" : {
+        "operationId" : "decideWorldPublicationReview",
+        "parameters" : [
+          { "in" : "path", "name" : "reviewId", "required" : true, "schema" : { "type" : "string" } },
+          { "in" : "path", "name" : "decision", "required" : true, "schema" : { "type" : "string" } }
+        ],
+        "requestBody" : { "content" : { "application/json" : { "schema" : { "$ref" : "#/components/schemas/WorldReviewDecisionRequest" } } }, "required" : true },
+        "responses" : { "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponseGovernanceRevisionPayload" } } }, "description" : "OK" } },
+        "tags" : [ "world-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/world-governance/revisions/{revisionId}/safety/{action}" : {
+      "post" : {
+        "operationId" : "changeWorldSafetyBlock",
+        "parameters" : [
+          { "in" : "path", "name" : "revisionId", "required" : true, "schema" : { "type" : "string" } },
+          { "in" : "path", "name" : "action", "required" : true, "schema" : { "type" : "string" } }
+        ],
+        "requestBody" : { "content" : { "application/json" : { "schema" : { "$ref" : "#/components/schemas/WorldSafetyActionRequest" } } }, "required" : true },
+        "responses" : { "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponseGovernanceRevisionPayload" } } }, "description" : "OK" } },
+        "tags" : [ "world-governance-controller" ]
+      }
+    },
+    "/api/v1/worlds/private/revisions/{revisionId}/publication-reviews" : {
+      "post" : {
+        "operationId" : "submitWorldPublicationReview",
+        "parameters" : [ { "in" : "path", "name" : "revisionId", "required" : true, "schema" : { "type" : "string" } } ],
+        "requestBody" : { "content" : { "application/json" : { "schema" : { "$ref" : "#/components/schemas/SubmitWorldReviewRequest" } } }, "required" : true },
+        "responses" : { "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponseGovernanceRevisionPayload" } } }, "description" : "OK" } },
+        "tags" : [ "world-governance-controller" ]
+      }
+    },
+    "/api/v1/worlds/private/publication-reviews/{reviewId}/withdraw" : {
+      "post" : {
+        "operationId" : "withdrawWorldPublicationReview",
+        "parameters" : [ { "in" : "path", "name" : "reviewId", "required" : true, "schema" : { "type" : "string" } } ],
+        "requestBody" : { "content" : { "application/json" : { "schema" : { "$ref" : "#/components/schemas/WithdrawWorldReviewRequest" } } }, "required" : true },
+        "responses" : { "200" : { "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/ApiResponseGovernanceRevisionPayload" } } }, "description" : "OK" } },
+        "tags" : [ "world-governance-controller" ]
       }
     },
     "/api/v1/worlds/private" : {

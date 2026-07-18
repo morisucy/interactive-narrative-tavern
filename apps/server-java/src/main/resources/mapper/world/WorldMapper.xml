@@ -119,7 +119,7 @@
     ) VALUES (
       #{id}, #{worldId}, #{revisionNo}, 'intavern.world.v1', CAST(#{lifecycle} AS "ConfigurationLifecycle"),
       #{contentHash}, CAST(#{manifestJson} AS jsonb), #{now},
-      CASE WHEN #{lifecycle} = 'ACTIVE' THEN #{now} ELSE NULL END, #{now}, #{now}
+      CASE WHEN #{lifecycle} = 'ACTIVE' THEN CAST(#{now} AS TIMESTAMP) ELSE NULL END, #{now}, #{now}
     )
   </insert>
 

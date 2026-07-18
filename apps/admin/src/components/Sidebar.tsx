@@ -3,11 +3,12 @@ import { useAdminAuth } from './LoginGate'
 import { X } from 'lucide-react'
 
 const items = [
-  { to: '/accounts', label: '账号管理', menuCode: 'accounts' },
-  { to: '/adventures', label: '冒险观察', menuCode: 'adventures' },
-  { to: '/quota', label: '配额与用量', menuCode: 'quota' },
-  { to: '/reference-data', label: '版本化配置', menuCode: 'reference-data' },
-  { to: '/test-console', label: '测试控制台', menuCode: 'test-console' },
+  { to: '/accounts', label: '账号管理', menuCodes: ['accounts'] },
+  { to: '/adventures', label: '冒险观察', menuCodes: ['adventures'] },
+  { to: '/quota', label: '配额与用量', menuCodes: ['quota'] },
+  { to: '/reference-data', label: '版本化配置', menuCodes: ['reference-data'] },
+  { to: '/content-governance', label: '内容治理', menuCodes: ['content-governance', 'content-governance-safety'] },
+  { to: '/test-console', label: '测试控制台', menuCodes: ['test-console'] },
 ]
 
 export default function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -45,7 +46,7 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
           </button>
         </div>
         <nav className="flex-1 space-y-1 p-3">
-          {items.filter(item => visibleMenus.has(item.menuCode)).map(item => (
+          {items.filter(item => item.menuCodes.some(code => visibleMenus.has(code))).map(item => (
             <NavLink
               key={item.to}
               to={item.to}

@@ -94,12 +94,42 @@
       AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(#{modelProfileCode})
     LEFT JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = world_revision."id"
     WHERE world_revision."id" = #{worldRevisionId} AND world_revision."lifecycle" = 'ACTIVE'
+      AND NOT "world_revision_is_blocked"(world_revision."id")
       AND (
-        world."official" = true
-        OR (world."ownerAccountId" = #{accountId} AND world."visibility" = 'PRIVATE' AND safety."status" = 'PASSED')
-      )
+        (world."ownerAccountId" = #{accountId} AND world."official" = false
+          AND world."visibility" IN ('PRIVATE', 'UNLISTED', 'PUBLIC') AND safety."status" = 'PASSED')
+        OR (world."visibility" IN ('PUBLIC', 'OFFICIAL') AND EXISTS (
+          SELECT 1 FROM "WorldPublicationReview" review
+          WHERE review."worldRevisionId" = world_revision."id" AND review."status" = 'APPROVED'
+        ))
+    )
     ORDER BY assignment."effectiveFrom" DESC, model_revision."activatedAt" DESC, policy_release."activatedAt" DESC
     LIMIT 1
+  </select>
+
+  <select id="isWorldSafetyBlocked" resultType="_boolean">
+    SELECT "world_revision_is_blocked"(#{worldRevisionId})
+  </select>
+
+  <select id="lockWorldRevision" resultType="java.lang.String">
+    SELECT "id" FROM "WorldRevision" WHERE "id" = #{worldRevisionId} FOR SHARE
+  </select>
+
+  <select id="lockAdventureWorldRevision" resultType="java.lang.String">
+    SELECT revision."id"
+    FROM "GameSession" adventure
+    JOIN "WorldRevision" revision ON revision."id" = adventure."worldRevisionId"
+    WHERE adventure."id" = #{adventureId} AND adventure."userId" = #{accountId}
+    FOR SHARE OF revision
+  </select>
+
+  <select id="lockAttemptWorldRevision" resultType="java.lang.String">
+    SELECT revision."id"
+    FROM "GenerationAttempt" attempt
+    JOIN "GameSession" adventure ON adventure."id" = attempt."adventureId"
+    JOIN "WorldRevision" revision ON revision."id" = adventure."worldRevisionId"
+    WHERE attempt."id" = #{attemptId} AND attempt."accountId" = #{accountId}
+    FOR SHARE OF revision
   </select>
 
   <insert id="insertCharacter">
@@ -162,9 +192,14 @@
       AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(model_profile."code")
     LEFT JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = world_revision."id"
     WHERE world_revision."lifecycle" = 'ACTIVE'
+      AND NOT "world_revision_is_blocked"(world_revision."id")
       AND (
-        world."official" = true
-        OR (world."ownerAccountId" = #{accountId} AND world."visibility" = 'PRIVATE' AND safety."status" = 'PASSED')
+        (world."ownerAccountId" = #{accountId} AND world."official" = false
+          AND world."visibility" IN ('PRIVATE', 'UNLISTED', 'PUBLIC') AND safety."status" = 'PASSED')
+        OR (world."visibility" IN ('PUBLIC', 'OFFICIAL') AND EXISTS (
+          SELECT 1 FROM "WorldPublicationReview" review
+          WHERE review."worldRevisionId" = world_revision."id" AND review."status" = 'APPROVED'
+        ))
       )
     ORDER BY world."name", world_revision."id", model_profile."name", model_profile."code"
   </select>
@@ -200,6 +235,7 @@
     JOIN "ModelProfile" model_profile ON model_profile."id" = adventure."preferredModelProfileId"
       AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(model_profile."code")
     WHERE adventure."id" = #{adventureId} AND adventure."userId" = #{accountId}
+      AND NOT "world_revision_is_blocked"(world_revision."id")
     ORDER BY assignment."effectiveFrom" DESC, model_revision."activatedAt" DESC, policy_release."activatedAt" DESC
     LIMIT 1
   </select>
@@ -223,6 +259,7 @@
       AND quota_revision."eligibleModelProfileCodesJson" @&gt; jsonb_build_array(model_profile."code")
     WHERE adventure."id" = #{adventureId}
       AND adventure."userId" = #{accountId}
+      AND NOT "world_revision_is_blocked"(world_revision."id")
     ORDER BY assignment."effectiveFrom" DESC, model_revision."activatedAt" DESC, policy_release."activatedAt" DESC
     LIMIT 1
   </select>

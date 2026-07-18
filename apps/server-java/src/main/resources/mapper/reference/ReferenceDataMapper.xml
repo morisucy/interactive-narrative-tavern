@@ -19,9 +19,33 @@
   </resultMap>
 
   <insert id="upsertOfficialWorld">
-    INSERT INTO "World" ("id", "code", "name", "official", "createdAt", "updatedAt")
-    VALUES (#{id}, #{code}, #{name}, true, #{now}, #{now})
-    ON CONFLICT ("code") DO UPDATE SET "name" = EXCLUDED."name", "updatedAt" = EXCLUDED."updatedAt"
+    INSERT INTO "World" ("id", "code", "name", "official", "ownerAccountId", "visibility", "createdAt", "updatedAt")
+    VALUES (#{id}, #{code}, #{name}, true, NULL, 'OFFICIAL', #{now}, #{now})
+    ON CONFLICT ("code") DO UPDATE SET "name" = EXCLUDED."name", "official" = true,
+      "ownerAccountId" = NULL, "visibility" = 'OFFICIAL', "updatedAt" = EXCLUDED."updatedAt"
+  </insert>
+
+  <insert id="upsertOfficialSafetyAssessment">
+    INSERT INTO "WorldRevisionSafetyAssessment" (
+      "worldRevisionId", "status", "reasonCodesJson", "assessorVersion", "assessedAt"
+    ) VALUES (
+      #{worldRevisionId}, CAST(#{status} AS "WorldSafetyStatus"), CAST(#{reasonCodesJson} AS jsonb),
+      'official-import-v1', #{now}
+    )
+    ON CONFLICT ("worldRevisionId") DO UPDATE SET
+      "status" = EXCLUDED."status", "reasonCodesJson" = EXCLUDED."reasonCodesJson",
+      "assessorVersion" = EXCLUDED."assessorVersion", "assessedAt" = EXCLUDED."assessedAt"
+  </insert>
+
+  <insert id="ensureOfficialPublicationApproval">
+    INSERT INTO "WorldPublicationReview" (
+      "id", "worldRevisionId", "attemptNo", "status", "version", "submittedByAccountId",
+      "reviewedByAccountId", "decisionReason", "evidenceJson", "submittedAt", "decidedAt", "updatedAt"
+    ) VALUES (
+      'official-review-' || #{worldRevisionId}, #{worldRevisionId}, 1, 'APPROVED', 1, NULL, NULL,
+      'VERSION_CONTROLLED_OFFICIAL_IMPORT', '["git-manifest"]'::jsonb, #{now}, #{now}, #{now}
+    )
+    ON CONFLICT ("worldRevisionId", "attemptNo") DO NOTHING
   </insert>
 
   <select id="findWorldRevision" resultMap="ConfigurationRevisionMap">

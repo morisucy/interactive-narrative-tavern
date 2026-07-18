@@ -33,6 +33,8 @@ class FlywaySchemaTest {
     "World",
     "WorldRevision",
     "WorldRevisionSafetyAssessment",
+    "WorldPublicationReview",
+    "WorldSafetyBlockEvent",
     "ModelProfile",
     "ModelProfileRevision",
     "GenerationPolicy",
@@ -56,7 +58,8 @@ class FlywaySchemaTest {
       migrationSql("db/migration/V6__client_menus_and_role_templates.sql"),
       migrationSql("db/migration/V8__versioned_reference_data_and_test_console.sql"),
       migrationSql("db/migration/V16__private_custom_world_revisions.sql"),
-      migrationSql("db/migration/V17__custom_world_generation_attempts.sql")
+      migrationSql("db/migration/V17__custom_world_generation_attempts.sql"),
+      migrationSql("db/migration/V19__world_publication_review_and_safety_blocks.sql")
     );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");
@@ -221,7 +224,21 @@ class FlywaySchemaTest {
           GROUP BY r."code"
           ORDER BY r."code"
           """))
-          .containsExactly("ADMIN:14", "TESTER:5", "USER:4");
+          .containsExactly("ADMIN:16", "TESTER:5", "USER:4");
+        assertThat(queryStrings(connection, """
+          SELECT application."code" || ':' || menu."code"
+          FROM "RoleTemplateMenuGrant" grant_row
+          JOIN "RoleTemplate" template ON template."id" = grant_row."roleTemplateId"
+          JOIN "ClientMenu" menu ON menu."id" = grant_row."menuId"
+          JOIN "ClientApplication" application ON application."id" = menu."clientApplicationId"
+          WHERE template."code" = 'ADMINISTRATOR'
+            AND menu."code" IN ('content-governance', 'content-governance-safety')
+          ORDER BY application."code", menu."code"
+          """))
+          .containsExactly(
+            "ADMIN_CONSOLE:content-governance",
+            "ADMIN_CONSOLE:content-governance-safety"
+          );
         assertThat(queryStrings(connection, """
           SELECT application."code" || ':' || menu."code"
           FROM "RoleTemplateMenuGrant" grant_row

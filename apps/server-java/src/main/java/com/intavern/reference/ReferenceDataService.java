@@ -16,6 +16,7 @@ import com.intavern.reference.persistence.ActiveWorldRevisionRecord;
 import com.intavern.reference.persistence.ConfigurationRevisionRecord;
 import com.intavern.reference.persistence.ConfigurationValidationRecord;
 import com.intavern.reference.persistence.ReferenceDataMapper;
+import com.intavern.world.WorldSafetyAssessor;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
@@ -39,17 +40,20 @@ public class ReferenceDataService {
   private final ObjectMapper objectMapper;
   private final Clock clock;
   private final OfficialWorldManifestValidator worldManifestValidator;
+  private final WorldSafetyAssessor worldSafetyAssessor;
 
   public ReferenceDataService(
     ReferenceDataMapper mapper,
     ObjectMapper objectMapper,
     Clock clock,
-    OfficialWorldManifestValidator worldManifestValidator
+    OfficialWorldManifestValidator worldManifestValidator,
+    WorldSafetyAssessor worldSafetyAssessor
   ) {
     this.mapper = mapper;
     this.objectMapper = objectMapper.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
     this.clock = clock;
     this.worldManifestValidator = worldManifestValidator;
+    this.worldSafetyAssessor = worldSafetyAssessor;
   }
 
   public List<ConfigurationRevisionRecord> listRevisions() {
@@ -141,6 +145,7 @@ public class ReferenceDataService {
     Instant now = clock.instant();
     mapper.upsertOfficialWorld(worldId, metadata.worldCode(), metadata.worldName(), now);
     var existing = mapper.findWorldRevision(worldId, metadata.revisionNo());
+    ConfigurationRevisionRecord imported;
     if (existing.isPresent()) {
       if (!existing.orElseThrow().contentHash().equals(hash)) {
         throw new IllegalStateException(
@@ -148,23 +153,32 @@ public class ReferenceDataService {
             + " changed content without a new revision number"
         );
       }
-      return existing.orElseThrow();
+      imported = existing.orElseThrow();
+    } else {
+      mapper.insertWorldRevision(
+        revisionId,
+        worldId,
+        metadata.revisionNo(),
+        metadata.schemaVersion(),
+        hash,
+        canonicalManifest,
+        now
+      );
+      imported = validate(
+        ConfigurationKind.WORLD_REVISION,
+        revisionId,
+        null,
+        "official-world-import"
+      );
     }
-    mapper.insertWorldRevision(
-      revisionId,
-      worldId,
-      metadata.revisionNo(),
-      metadata.schemaVersion(),
-      hash,
-      canonicalManifest,
-      now
+    WorldSafetyAssessor.Assessment assessment = worldSafetyAssessor.assess(manifest);
+    mapper.upsertOfficialSafetyAssessment(
+      revisionId, assessment.status(), json(assessment.reasonCodes()), now
     );
-    return validate(
-      ConfigurationKind.WORLD_REVISION,
-      revisionId,
-      null,
-      "official-world-import"
-    );
+    if ("PASSED".equals(assessment.status())) {
+      mapper.ensureOfficialPublicationApproval(revisionId, now);
+    }
+    return imported;
   }
 
   public ActiveReferenceDataBundle resolveActiveBundle(
@@ -438,7 +452,7 @@ public class ReferenceDataService {
     }
   }
 
-  private String json(Map<String, String> value) {
+  private String json(Object value) {
     try {
       return objectMapper.writeValueAsString(value);
     } catch (JsonProcessingException exception) {

@@ -340,6 +340,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/world-governance/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorldGovernance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/world-governance/revisions/{revisionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["worldGovernanceDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/world-governance/reviews/{reviewId}/{decision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideWorldPublicationReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/world-governance/revisions/{revisionId}/safety/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeWorldSafetyBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/revisions/{revisionId}/publication-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitWorldPublicationReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/publication-reviews/{reviewId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawWorldPublicationReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/worlds/private": {
         parameters: {
             query?: never;
@@ -1060,6 +1156,22 @@ export interface components {
             /** Format: int64 */
             timestamp?: number;
         };
+        ApiResponseGovernanceRevisionPayload: {
+            code?: string;
+            data?: components["schemas"]["GovernanceRevisionPayload"];
+            message?: string;
+            traceId?: string;
+            /** Format: int64 */
+            timestamp?: number;
+        };
+        ApiResponseListGovernanceRevisionPayload: {
+            code?: string;
+            data?: components["schemas"]["GovernanceRevisionPayload"][];
+            message?: string;
+            traceId?: string;
+            /** Format: int64 */
+            timestamp?: number;
+        };
         AuthResponse: {
             accessToken?: string;
             account?: components["schemas"]["AccountPayload"];
@@ -1353,6 +1465,64 @@ export interface components {
             modelProfileCode: string;
             sourceText: string;
             worldId?: string;
+        };
+        GovernanceRevisionPayload: {
+            blocked?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            decisionReason?: string;
+            lifecycle?: string;
+            manifest?: {
+                [key: string]: unknown;
+            };
+            ownerAccountId?: string;
+            previousManifest?: {
+                [key: string]: unknown;
+            };
+            previousRevisionId?: string;
+            /** Format: int32 */
+            reviewAttemptNo?: number;
+            reviewEvidence?: string[];
+            reviewId?: string;
+            reviewStatus?: string;
+            /** Format: int32 */
+            reviewVersion?: number;
+            /** Format: int32 */
+            revisionNo?: number;
+            safetyAction?: string;
+            safetyAssessmentStatus?: string;
+            /** Format: int32 */
+            safetyEventNo?: number;
+            safetyEvidence?: string[];
+            safetyReason?: string;
+            safetyReasonCode?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            visibility?: string;
+            worldCode?: string;
+            worldId?: string;
+            worldName?: string;
+            worldRevisionId?: string;
+        };
+        SubmitWorldReviewRequest: {
+            evidence?: string[];
+        };
+        WithdrawWorldReviewRequest: {
+            /** Format: int32 */
+            expectedVersion: number;
+        };
+        WorldReviewDecisionRequest: {
+            evidence?: string[];
+            /** Format: int32 */
+            expectedVersion: number;
+            reason: string;
+        };
+        WorldSafetyActionRequest: {
+            evidence?: string[];
+            /** Format: int32 */
+            expectedEventNo: number;
+            reason: string;
+            reasonCode: string;
         };
         CreateStructuredWorldRequest: {
             commandId: string;
@@ -2028,6 +2198,157 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseMapStringBoolean"];
+                };
+            };
+        };
+    };
+    listWorldGovernance: {
+        parameters: {
+            query?: {
+                reviewStatus?: string;
+                blocked?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListGovernanceRevisionPayload"];
+                };
+            };
+        };
+    };
+    worldGovernanceDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
+                };
+            };
+        };
+    };
+    decideWorldPublicationReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+                decision: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorldReviewDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
+                };
+            };
+        };
+    };
+    changeWorldSafetyBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorldSafetyActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
+                };
+            };
+        };
+    };
+    submitWorldPublicationReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitWorldReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
+                };
+            };
+        };
+    };
+    withdrawWorldPublicationReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawWorldReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
                 };
             };
         };

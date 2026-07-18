@@ -78,6 +78,23 @@ export async function getPrivateWorldUpload(uploadId: string) {
   }));
 }
 
+export async function submitPrivateWorldPublicationReview(
+  revisionId: string,
+  evidence: string[] = [],
+) {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/worlds/private/revisions/{revisionId}/publication-reviews', {
+    params: { path: { revisionId } },
+    body: { evidence },
+  }));
+}
+
+export async function withdrawPrivateWorldPublicationReview(reviewId: string, expectedVersion: number) {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/worlds/private/publication-reviews/{reviewId}/withdraw', {
+    params: { path: { reviewId } },
+    body: { expectedVersion },
+  }));
+}
+
 export function manifestToCustomWorldConfig(manifest: unknown): CustomWorldConfig {
   const value = isRecord(manifest) ? manifest : {};
   const attributes = {

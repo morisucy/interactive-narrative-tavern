@@ -16,6 +16,20 @@ public interface AdventureMapper {
     @Param("now") Instant now
   );
 
+  boolean isWorldSafetyBlocked(@Param("worldRevisionId") String worldRevisionId);
+
+  Optional<String> lockWorldRevision(@Param("worldRevisionId") String worldRevisionId);
+
+  Optional<String> lockAdventureWorldRevision(
+    @Param("accountId") String accountId,
+    @Param("adventureId") String adventureId
+  );
+
+  Optional<String> lockAttemptWorldRevision(
+    @Param("accountId") String accountId,
+    @Param("attemptId") String attemptId
+  );
+
   void insertCharacter(CharacterInsert character);
 
   void insertAdventure(AdventureInsert adventure);

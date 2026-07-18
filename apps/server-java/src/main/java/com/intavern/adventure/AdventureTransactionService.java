@@ -76,6 +76,8 @@ public class AdventureTransactionService {
   @Transactional
   public AdventurePayload createDraft(AuthenticatedPrincipal principal, CreateAdventureRequest request) {
     assertCanPlay(principal);
+    lockWorldRevision(request.worldRevisionId());
+    assertWorldNotBlocked(request.worldRevisionId());
     Instant now = clock.instant();
     AdventureReferenceSelectionRecord selection = mapper.findEligibleSelection(
       principal.accountId(),
@@ -170,6 +172,8 @@ public class AdventureTransactionService {
     ChangeModelProfileRequest request
   ) {
     assertCanPlay(principal);
+    String worldRevisionId = lockAdventureWorldRevision(principal.accountId(), adventureId);
+    assertWorldNotBlocked(worldRevisionId);
     AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), adventureId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (!"ACTIVE".equals(adventure.status()) || adventure.version() != request.expectedVersion()
@@ -201,6 +205,8 @@ public class AdventureTransactionService {
     String traceId
   ) {
     assertCanPlay(principal);
+    String worldRevisionId = lockAdventureWorldRevision(principal.accountId(), adventureId);
+    assertWorldNotBlocked(worldRevisionId);
     AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), adventureId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     GenerationAttemptRow existing = mapper.findAttemptByCommand(
@@ -262,6 +268,10 @@ public class AdventureTransactionService {
     int providerRequestNo,
     String leaseOwner
   ) {
+    String worldRevisionId = lockAttemptWorldRevision(accountId, attemptId);
+    if (mapper.isWorldSafetyBlocked(worldRevisionId)) {
+      return failBlockedCompletion(accountId, attemptId, providerRequestNo, leaseOwner);
+    }
     GenerationAttemptRow attempt = mapper.findAttemptForUpdate(accountId, attemptId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (GenerationAttemptStatus.fromPersistence(attempt.status()) != GenerationAttemptStatus.STARTED) {
@@ -285,6 +295,8 @@ public class AdventureTransactionService {
     String traceId
   ) {
     assertCanPlay(principal);
+    String worldRevisionId = lockAdventureWorldRevision(principal.accountId(), adventureId);
+    assertWorldNotBlocked(worldRevisionId);
     AdventureRow adventure = mapper.findOwnedAdventureForUpdate(principal.accountId(), adventureId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     GenerationAttemptRow existing = mapper.findAttemptByCommand(
@@ -357,6 +369,10 @@ public class AdventureTransactionService {
     int providerRequestNo,
     String leaseOwner
   ) {
+    String worldRevisionId = lockAttemptWorldRevision(accountId, attemptId);
+    if (mapper.isWorldSafetyBlocked(worldRevisionId)) {
+      return failBlockedCompletion(accountId, attemptId, providerRequestNo, leaseOwner);
+    }
     GenerationAttemptRow attempt = mapper.findAttemptForUpdate(accountId, attemptId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (GenerationAttemptStatus.fromPersistence(attempt.status()) != GenerationAttemptStatus.STARTED) {
@@ -435,6 +451,30 @@ public class AdventureTransactionService {
       accountId, adventure.adventureId(), attempt.commandId()
     ).orElseThrow();
     return attemptPayload(accountId, completed);
+  }
+
+  private GenerationAttemptPayload failBlockedCompletion(
+    String accountId,
+    String attemptId,
+    int providerRequestNo,
+    String leaseOwner
+  ) {
+    GenerationAttemptRow attempt = mapper.findAttemptForUpdate(accountId, attemptId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (GenerationAttemptStatus.fromPersistence(attempt.status()) == GenerationAttemptStatus.STARTED) {
+      generationTransactions.assertValidLease(attemptId, leaseOwner);
+      Instant now = clock.instant();
+      mapper.markProviderRequestFailed(
+        attemptId, providerRequestNo, ProviderRequestStatus.FAILED.name(), "WORLD_SAFETY_BLOCKED", now
+      );
+      mapper.markAttemptFailed(
+        attemptId, GenerationAttemptStatus.FAILED.name(), "WORLD_SAFETY_BLOCKED",
+        "The pinned World Revision is safety blocked", now
+      );
+      mapper.releaseReservation(attemptId, now);
+      attempt = mapper.findAttempt(accountId, attemptId).orElseThrow();
+    }
+    return attemptPayload(accountId, attempt);
   }
 
   @Transactional(readOnly = true)
@@ -627,6 +667,31 @@ public class AdventureTransactionService {
         mapper.findActiveAttemptId(adventure.adventureId()).orElse(null)
       )
     );
+  }
+
+  private BusinessException worldBlocked() {
+    return new BusinessException(ErrorCode.CAPABILITY_UNAVAILABLE, Map.of(
+      "capability", "world-revision", "reason", "WORLD_SAFETY_BLOCKED", "retryable", false
+    ));
+  }
+
+  private String lockWorldRevision(String worldRevisionId) {
+    return mapper.lockWorldRevision(worldRevisionId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
+  }
+
+  private String lockAdventureWorldRevision(String accountId, String adventureId) {
+    return mapper.lockAdventureWorldRevision(accountId, adventureId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+  }
+
+  private String lockAttemptWorldRevision(String accountId, String attemptId) {
+    return mapper.lockAttemptWorldRevision(accountId, attemptId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+  }
+
+  private void assertWorldNotBlocked(String worldRevisionId) {
+    if (mapper.isWorldSafetyBlocked(worldRevisionId)) throw worldBlocked();
   }
 
   private String json(Object value) {

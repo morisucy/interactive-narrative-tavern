@@ -25,6 +25,12 @@ import {
   appendQuotaAdjustment,
   getAccountQuota,
   type QuotaAdjustmentRequest,
+  getWorldGovernance,
+  getWorldGovernanceDetail,
+  decideWorldPublicationReview,
+  changeWorldSafetyBlock,
+  type WorldReviewDecisionRequest,
+  type WorldSafetyActionRequest,
 } from './api'
 
 export const adminQueryKeys = {
@@ -33,6 +39,46 @@ export const adminQueryKeys = {
   referenceData: ['admin', 'reference-data'] as const,
   testConsole: ['admin', 'test-console'] as const,
   quota: ['admin', 'quota'] as const,
+  worldGovernance: ['admin', 'world-governance'] as const,
+}
+
+export function useWorldGovernanceQuery(reviewStatus?: string, blocked?: boolean) {
+  return useQuery({
+    queryKey: [...adminQueryKeys.worldGovernance, reviewStatus ?? '', blocked ?? 'all'],
+    queryFn: () => getWorldGovernance(reviewStatus, blocked),
+  })
+}
+
+export function useWorldGovernanceDetailQuery(revisionId: string) {
+  return useQuery({
+    queryKey: [...adminQueryKeys.worldGovernance, 'detail', revisionId],
+    queryFn: () => getWorldGovernanceDetail(revisionId),
+    enabled: Boolean(revisionId),
+  })
+}
+
+export function useWorldReviewDecisionMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ reviewId, decision, body }: {
+      reviewId: string
+      decision: 'approved' | 'rejected'
+      body: WorldReviewDecisionRequest
+    }) => decideWorldPublicationReview(reviewId, decision, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.worldGovernance }),
+  })
+}
+
+export function useWorldSafetyMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ revisionId, action, body }: {
+      revisionId: string
+      action: 'block' | 'clear'
+      body: WorldSafetyActionRequest
+    }) => changeWorldSafetyBlock(revisionId, action, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.worldGovernance }),
+  })
 }
 
 export function referenceDataDetailQueryOptions(kind: string, id: string) {

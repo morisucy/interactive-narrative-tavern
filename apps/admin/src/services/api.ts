@@ -35,6 +35,9 @@ export type FixtureResult = components['schemas']['FixtureResult']
 export type QuotaSummary = components['schemas']['QuotaSummary']
 export type QuotaAdjustment = components['schemas']['QuotaAdjustmentRecord']
 export type QuotaAdjustmentRequest = components['schemas']['AdjustmentRequest']
+export type GovernanceRevision = components['schemas']['GovernanceRevisionPayload']
+export type WorldReviewDecisionRequest = components['schemas']['WorldReviewDecisionRequest']
+export type WorldSafetyActionRequest = components['schemas']['WorldSafetyActionRequest']
 
 export const AUTH_EXPIRED_EVENT = 'intavern:admin-auth-expired'
 
@@ -187,6 +190,43 @@ export function transitionConfiguration(
   }
   return requestWithRefresh(() => javaApi.POST('/api/v1/admin/reference-data/revisions/{kind}/{id}/retire', {
     params: { path: { kind, id } },
+  }))
+}
+
+export function getWorldGovernance(
+  reviewStatus?: string,
+  blocked?: boolean,
+): Promise<GovernanceRevision[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/world-governance/revisions', {
+    params: { query: { reviewStatus, blocked } },
+  }))
+}
+
+export function getWorldGovernanceDetail(revisionId: string): Promise<GovernanceRevision> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/world-governance/revisions/{revisionId}', {
+    params: { path: { revisionId } },
+  }))
+}
+
+export function decideWorldPublicationReview(
+  reviewId: string,
+  decision: 'approved' | 'rejected',
+  body: WorldReviewDecisionRequest,
+): Promise<GovernanceRevision> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/world-governance/reviews/{reviewId}/{decision}', {
+    params: { path: { reviewId, decision } },
+    body,
+  }))
+}
+
+export function changeWorldSafetyBlock(
+  revisionId: string,
+  action: 'block' | 'clear',
+  body: WorldSafetyActionRequest,
+): Promise<GovernanceRevision> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/world-governance/revisions/{revisionId}/safety/{action}', {
+    params: { path: { revisionId, action } },
+    body,
   }))
 }
 

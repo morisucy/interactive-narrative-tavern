@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.world.persistence.WorldGovernanceMapper">
+
+  <sql id="governanceColumns">
+    world."id" AS "worldId", revision."id" AS "worldRevisionId", world."code" AS "worldCode",
+    world."name" AS "worldName", world."ownerAccountId", world."visibility"::text AS "visibility",
+    revision."revisionNo", revision."lifecycle"::text AS "lifecycle",
+    COALESCE(assessment."status"::text, 'PENDING') AS "safetyAssessmentStatus",
+    review."id" AS "reviewId", review."attemptNo" AS "reviewAttemptNo",
+    review."status" AS "reviewStatus", review."version" AS "reviewVersion",
+    review."decisionReason", COALESCE(review."evidenceJson", '[]'::jsonb)::text AS "reviewEvidenceJson",
+    safety."action" AS "safetyAction", safety."eventNo" AS "safetyEventNo",
+    safety."reasonCode" AS "safetyReasonCode", safety."reason" AS "safetyReason",
+    COALESCE(safety."evidenceJson", '[]'::jsonb)::text AS "safetyEvidenceJson",
+    previous."id" AS "previousRevisionId", previous."manifestJson"::text AS "previousManifestJson",
+    revision."manifestJson"::text AS "manifestJson", revision."createdAt",
+    GREATEST(revision."updatedAt", COALESCE(review."updatedAt", revision."updatedAt"),
+      COALESCE(safety."createdAt", revision."updatedAt")) AS "updatedAt"
+  </sql>
+
+  <sql id="governanceJoins">
+    FROM "WorldRevision" revision
+    JOIN "World" world ON world."id" = revision."worldId"
+    LEFT JOIN "WorldRevisionSafetyAssessment" assessment ON assessment."worldRevisionId" = revision."id"
+    LEFT JOIN LATERAL (
+      SELECT candidate.* FROM "WorldPublicationReview" candidate
+      WHERE candidate."worldRevisionId" = revision."id"
+      ORDER BY candidate."attemptNo" DESC LIMIT 1
+    ) review ON true
+    LEFT JOIN LATERAL (
+      SELECT candidate.* FROM "WorldSafetyBlockEvent" candidate
+      WHERE candidate."worldRevisionId" = revision."id"
+      ORDER BY candidate."eventNo" DESC LIMIT 1
+    ) safety ON true
+    LEFT JOIN LATERAL (
+      SELECT candidate."id", candidate."manifestJson" FROM "WorldRevision" candidate
+      WHERE candidate."worldId" = revision."worldId" AND candidate."revisionNo" &lt; revision."revisionNo"
+      ORDER BY candidate."revisionNo" DESC LIMIT 1
+    ) previous ON true
+  </sql>
+
+  <select id="listGovernance" resultType="com.intavern.world.persistence.WorldGovernanceRecord">
+    SELECT <include refid="governanceColumns"/>
+    <include refid="governanceJoins"/>
+    WHERE 1 = 1
+    <if test="reviewStatus != null and reviewStatus != ''">
+      AND review."status" = #{reviewStatus}
+    </if>
+    <if test="blocked != null and blocked">
+      AND safety."action" = 'BLOCK'
+    </if>
+    <if test="blocked != null and !blocked">
+      AND COALESCE(safety."action", 'CLEAR') &lt;&gt; 'BLOCK'
+    </if>
+    ORDER BY CASE WHEN review."status" = 'SUBMITTED' THEN 0 ELSE 1 END,
+      review."submittedAt" NULLS LAST, world."name", revision."revisionNo" DESC
+  </select>
+
+  <select id="findGovernance" resultType="com.intavern.world.persistence.WorldGovernanceRecord">
+    SELECT <include refid="governanceColumns"/>
+    <include refid="governanceJoins"/>
+    WHERE revision."id" = #{worldRevisionId}
+  </select>
+
+  <select id="lockRevision" resultType="java.lang.String">
+    SELECT "id" FROM "WorldRevision" WHERE "id" = #{worldRevisionId} FOR UPDATE
+  </select>
+
+  <select id="findReviewForUpdate" resultType="com.intavern.world.persistence.WorldReviewRecord">
+    SELECT "id" AS "reviewId", "worldRevisionId", "status", "version", "submittedByAccountId"
+    FROM "WorldPublicationReview" WHERE "id" = #{reviewId} FOR UPDATE
+  </select>
+
+  <select id="nextReviewAttemptNo" resultType="_int">
+    SELECT COALESCE(MAX("attemptNo"), 0) + 1
+    FROM "WorldPublicationReview" WHERE "worldRevisionId" = #{worldRevisionId}
+  </select>
+
+  <select id="nextSafetyEventNo" resultType="_int">
+    SELECT COALESCE(MAX("eventNo"), 0) + 1
+    FROM "WorldSafetyBlockEvent" WHERE "worldRevisionId" = #{worldRevisionId}
+  </select>
+
+  <insert id="insertReview">
+    INSERT INTO "WorldPublicationReview" (
+      "id", "worldRevisionId", "attemptNo", "status", "version", "submittedByAccountId",
+      "evidenceJson", "submittedAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{worldRevisionId}, #{attemptNo}, 'SUBMITTED', 0, #{submittedByAccountId},
+      CAST(#{evidenceJson} AS jsonb), #{now}, #{now}
+    )
+  </insert>
+
+  <update id="updateReviewDecision">
+    UPDATE "WorldPublicationReview"
+    SET "status" = #{status}, "version" = "version" + 1,
+      "reviewedByAccountId" = #{reviewedByAccountId}, "decisionReason" = #{reason},
+      "evidenceJson" = CAST(#{evidenceJson} AS jsonb), "decidedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "id" = #{id} AND "status" = 'SUBMITTED' AND "version" = #{expectedVersion}
+  </update>
+
+  <update id="withdrawReview">
+    UPDATE "WorldPublicationReview"
+    SET "status" = 'WITHDRAWN', "version" = "version" + 1,
+      "decisionReason" = 'WITHDRAWN_BY_CREATOR', "decidedAt" = #{now}, "updatedAt" = #{now}
+    WHERE "id" = #{id} AND "submittedByAccountId" = #{accountId}
+      AND "status" = 'SUBMITTED' AND "version" = #{expectedVersion}
+  </update>
+
+  <insert id="insertSafetyEvent">
+    INSERT INTO "WorldSafetyBlockEvent" (
+      "id", "worldRevisionId", "eventNo", "action", "reasonCode", "reason", "evidenceJson",
+      "operatorAccountId", "requestId", "createdAt"
+    ) VALUES (
+      #{id}, #{worldRevisionId}, #{eventNo}, #{action}, #{reasonCode}, #{reason},
+      CAST(#{evidenceJson} AS jsonb), #{operatorAccountId}, #{requestId}, #{now}
+    )
+  </insert>
+
+  <update id="updateWorldVisibility">
+    UPDATE "World" SET "visibility" = CAST(#{visibility} AS "WorldVisibility"), "updatedAt" = #{now}
+    WHERE "id" = #{worldId} AND "official" = false
+  </update>
+
+  <update id="failActiveAttemptsForRevision">
+    UPDATE "GenerationAttempt" attempt
+    SET "status" = 'FAILED', "failureCode" = 'WORLD_SAFETY_BLOCKED',
+      "failureMessage" = 'The pinned World Revision is safety blocked',
+      "completedAt" = #{now}, "updatedAt" = #{now}
+    FROM "GameSession" adventure
+    WHERE adventure."id" = attempt."adventureId"
+      AND adventure."worldRevisionId" = #{worldRevisionId} AND attempt."status" = 'STARTED'
+  </update>
+
+  <select id="findActiveAttemptIdsForRevision" resultType="java.lang.String">
+    SELECT attempt."id"
+    FROM "GenerationAttempt" attempt
+    JOIN "GameSession" adventure ON adventure."id" = attempt."adventureId"
+    WHERE adventure."worldRevisionId" = #{worldRevisionId} AND attempt."status" = 'STARTED'
+    ORDER BY attempt."id"
+  </select>
+
+  <update id="releaseReservationsForRevision">
+    UPDATE "QuotaReservation" reservation
+    SET "status" = 'RELEASED', "releasedAt" = #{now}, "updatedAt" = #{now}
+    FROM "GenerationAttempt" attempt, "GameSession" adventure
+    WHERE reservation."attemptId" = attempt."id" AND adventure."id" = attempt."adventureId"
+      AND adventure."worldRevisionId" = #{worldRevisionId} AND reservation."status" = 'RESERVED'
+      AND attempt."status" = 'FAILED' AND attempt."failureCode" = 'WORLD_SAFETY_BLOCKED'
+  </update>
+
+  <update id="completeJobsForRevision">
+    UPDATE "GenerationJob" job
+    SET "status" = 'COMPLETED', "leaseOwner" = NULL, "leaseExpiresAt" = NULL,
+      "lastErrorCode" = 'WORLD_SAFETY_BLOCKED', "completedAt" = #{now}, "updatedAt" = #{now}
+    FROM "GenerationAttempt" attempt, "GameSession" adventure
+    WHERE job."attemptId" = attempt."id" AND adventure."id" = attempt."adventureId"
+      AND adventure."worldRevisionId" = #{worldRevisionId}
+      AND attempt."failureCode" = 'WORLD_SAFETY_BLOCKED' AND job."status" IN ('READY', 'RUNNING')
+  </update>
+
+  <update id="failProviderRequestsForRevision">
+    UPDATE "GenerationProviderRequest" request
+    SET "status" = 'FAILED', "failureCode" = 'WORLD_SAFETY_BLOCKED',
+      "completedAt" = #{now}, "updatedAt" = #{now}
+    FROM "GenerationAttempt" attempt, "GameSession" adventure
+    WHERE request."attemptId" = attempt."id" AND adventure."id" = attempt."adventureId"
+      AND adventure."worldRevisionId" = #{worldRevisionId}
+      AND attempt."failureCode" = 'WORLD_SAFETY_BLOCKED'
+      AND request."status" IN ('PLANNED', 'STARTED', 'RECEIVED')
+  </update>
+
+  <insert id="insertAudit">
+    INSERT INTO "AuditLog" (
+      "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
+    ) VALUES (
+      #{id}, #{operatorAccountId}, #{action}, 'WORLD_REVISION', #{targetId}, #{requestId},
+      CAST(#{detailJson} AS jsonb), #{now}
+    )
+  </insert>
+</mapper>

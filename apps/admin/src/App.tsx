@@ -7,6 +7,7 @@ import Adventures from './pages/Adventures'
 import ReferenceData from './pages/ReferenceData'
 import TestConsole from './pages/TestConsole'
 import Quota from './pages/Quota'
+import ContentGovernance from './pages/ContentGovernance'
 
 export default function App() {
   return (
@@ -22,6 +23,10 @@ export default function App() {
             <Route
               path="reference-data"
               element={<RequirePermission permission="reference.config.read"><ReferenceData /></RequirePermission>}
+            />
+            <Route
+              path="content-governance"
+              element={<RequirePermission permission={['world.review.manage', 'world.safety.block']}><ContentGovernance /></RequirePermission>}
             />
             <Route
               path="quota"

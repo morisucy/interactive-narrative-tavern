@@ -31,6 +31,18 @@ public interface ReferenceDataMapper {
     @Param("now") Instant now
   );
 
+  void upsertOfficialSafetyAssessment(
+    @Param("worldRevisionId") String worldRevisionId,
+    @Param("status") String status,
+    @Param("reasonCodesJson") String reasonCodesJson,
+    @Param("now") Instant now
+  );
+
+  void ensureOfficialPublicationApproval(
+    @Param("worldRevisionId") String worldRevisionId,
+    @Param("now") Instant now
+  );
+
   List<ConfigurationRevisionRecord> listRevisions();
 
   Optional<ConfigurationRevisionRecord> findRevision(
