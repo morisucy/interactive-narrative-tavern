@@ -4,8 +4,22 @@ import { getWorldConfig } from '../worldConfigs';
 import { ENDING_CONFIGS } from '../services/endingService';
 import type { EndingRoute } from '../types';
 
-export function EndgameView({ onRestart }: { onRestart?: () => void }) {
-  const { setup, attributes, talents, resetGame, startNewCycle, ngPlus, finalTitle, finalComment, endingRoute, customWorldConfig } = useGameStore();
+interface EndgameViewProps {
+  onRestart?: () => void;
+  onNewGamePlus?: () => void;
+  cycleNo?: number;
+  newGamePlusAvailable?: boolean;
+  successorAdventureId?: string;
+}
+
+export function EndgameView({
+  onRestart,
+  onNewGamePlus,
+  cycleNo = 1,
+  newGamePlusAvailable = false,
+  successorAdventureId,
+}: EndgameViewProps) {
+  const { setup, attributes, talents, resetGame, finalTitle, finalComment, endingRoute, customWorldConfig } = useGameStore();
   const title = finalTitle;
   const comment = finalComment;
 
@@ -49,7 +63,7 @@ export function EndgameView({ onRestart }: { onRestart?: () => void }) {
   });
 
   return (
-      <div className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
+      <div className="min-h-screen w-full flex items-center justify-center px-4 pb-24 pt-4 sm:p-6">
         <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -119,19 +133,22 @@ export function EndgameView({ onRestart }: { onRestart?: () => void }) {
           </div>
 
           {/* 周目信息 */}
-          {ngPlus.cycleCount > 0 && (
+          {cycleNo > 1 && (
             <div className="mb-3 text-amber-400 text-sm font-medium">
-              ✨ 第 {ngPlus.cycleCount} 周目完成
+              第 {cycleNo} 周目完成
             </div>
           )}
 
-          <motion.button
-              whileTap={{ scale: 0.98 }}
-              onClick={() => { startNewCycle(); }}
-              className="w-full py-3 sm:py-4 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 font-medium text-sm sm:text-base hover:shadow-lg hover:shadow-amber-500/30 transition-all mb-2 text-black"
-          >
-            ✨ 开始新周目 (NG+)
-          </motion.button>
+          {(newGamePlusAvailable || successorAdventureId) && (
+            <motion.button
+                whileTap={{ scale: 0.98 }}
+                onClick={onNewGamePlus}
+                disabled={!newGamePlusAvailable || !onNewGamePlus}
+                className="w-full py-3 sm:py-4 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 font-medium text-sm sm:text-base hover:shadow-lg hover:shadow-amber-500/30 transition-all mb-2 text-black disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {successorAdventureId ? '传承已创建' : '开始新周目 (NG+)'}
+            </motion.button>
+          )}
 
           <motion.button
               whileTap={{ scale: 0.98 }}

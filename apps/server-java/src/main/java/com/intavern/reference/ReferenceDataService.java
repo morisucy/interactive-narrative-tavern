@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
+import com.intavern.adventure.AdventureRules;
 import com.intavern.reference.persistence.ActiveGenerationPolicyReleaseRecord;
 import com.intavern.reference.persistence.ActiveModelProfileRevisionRecord;
 import com.intavern.reference.persistence.ActiveQuotaPlanRevisionRecord;
@@ -41,19 +42,22 @@ public class ReferenceDataService {
   private final Clock clock;
   private final OfficialWorldManifestValidator worldManifestValidator;
   private final WorldSafetyAssessor worldSafetyAssessor;
+  private final AdventureRules adventureRules;
 
   public ReferenceDataService(
     ReferenceDataMapper mapper,
     ObjectMapper objectMapper,
     Clock clock,
     OfficialWorldManifestValidator worldManifestValidator,
-    WorldSafetyAssessor worldSafetyAssessor
+    WorldSafetyAssessor worldSafetyAssessor,
+    AdventureRules adventureRules
   ) {
     this.mapper = mapper;
     this.objectMapper = objectMapper.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
     this.clock = clock;
     this.worldManifestValidator = worldManifestValidator;
     this.worldSafetyAssessor = worldSafetyAssessor;
+    this.adventureRules = adventureRules;
   }
 
   public List<ConfigurationRevisionRecord> listRevisions() {
@@ -262,6 +266,7 @@ public class ReferenceDataService {
 
   private void validateWorld(ConfigurationValidationRecord record, JsonNode details) {
     worldManifestValidator.validate(details);
+    adventureRules.parseConfig(details);
     if (!record.rootCode().equals(requiredText(details, "worldCode"))) {
       throw new IllegalStateException("World code does not match its manifest");
     }

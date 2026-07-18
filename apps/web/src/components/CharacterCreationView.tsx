@@ -15,6 +15,7 @@ interface CharacterCreationViewProps {
   characterInfo: CharacterInfo | null;
   onConfirm: (attributes: { id: string; value: number }[], talentIds: string[]) => void;
   onBack: () => void;
+  legacyMode?: boolean;
 }
 
 const TOTAL_POINTS = 8; // 可自由分配的点数
@@ -25,7 +26,13 @@ function getRarityLabel(rarity: TalentRarity) {
   return RARITY_CONFIG[rarity].label;
 }
 
-export function CharacterCreationView({ setupData, characterInfo, onConfirm, onBack }: CharacterCreationViewProps) {
+export function CharacterCreationView({
+  setupData,
+  characterInfo,
+  onConfirm,
+  onBack,
+  legacyMode = false,
+}: CharacterCreationViewProps) {
   const { customWorldConfig, isLoading, setCharacterInfo } = useGameStore();
 
   const config = getWorldConfig(setupData.worldType, customWorldConfig);
@@ -179,7 +186,7 @@ export function CharacterCreationView({ setupData, characterInfo, onConfirm, onB
           : '';
 
   return (
-      <div className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
+      <div className="min-h-screen w-full flex items-center justify-center px-4 pb-24 pt-4 sm:p-6">
         <div
             className="glass-card neon-container w-full max-w-xl bg-black/40 backdrop-blur-md p-4 sm:p-8 flex flex-col relative z-10 shadow-2xl"
             style={{ '--neon-color': hexToRgbStr(config.color) } as CSSProperties}
@@ -231,6 +238,13 @@ export function CharacterCreationView({ setupData, characterInfo, onConfirm, onB
             </div>
           </div>
 
+          {legacyMode && (
+            <div className="mb-6 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
+              属性与继承加成将在创建传承角色时由服务器规则确定。
+            </div>
+          )}
+
+          {!legacyMode && <>
           {/* 属性点分配 */}
           <div className="mb-6">
             <div className="flex items-center justify-between mb-4">
@@ -410,6 +424,7 @@ export function CharacterCreationView({ setupData, characterInfo, onConfirm, onB
               })}
             </div>
           </div>
+          </>}
 
           {/* 操作按钮 */}
           <div className="flex gap-4 mt-10 mb-2">

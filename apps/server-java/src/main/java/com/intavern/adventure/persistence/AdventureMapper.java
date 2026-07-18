@@ -34,6 +34,36 @@ public interface AdventureMapper {
 
   void insertAdventure(AdventureInsert adventure);
 
+  Optional<AdventureLegacyRecord> findLegacyByPredecessor(
+    @Param("accountId") String accountId,
+    @Param("predecessorAdventureId") String predecessorAdventureId
+  );
+
+  Optional<AdventureLegacyRecord> findLegacyBySuccessor(
+    @Param("accountId") String accountId,
+    @Param("successorAdventureId") String successorAdventureId
+  );
+
+  Optional<AdventureLegacyContextRecord> findLegacyContext(
+    @Param("adventureId") String adventureId
+  );
+
+  void insertAdventureLegacy(
+    @Param("legacyId") String legacyId,
+    @Param("accountId") String accountId,
+    @Param("predecessorAdventureId") String predecessorAdventureId,
+    @Param("successorAdventureId") String successorAdventureId,
+    @Param("commandId") String commandId,
+    @Param("requestHash") String requestHash,
+    @Param("cycleNo") int cycleNo,
+    @Param("sourceWorldRevisionId") String sourceWorldRevisionId,
+    @Param("targetWorldRevisionId") String targetWorldRevisionId,
+    @Param("sourceRuleSet") String sourceRuleSet,
+    @Param("targetRuleSet") String targetRuleSet,
+    @Param("derivedFactsJson") String derivedFactsJson,
+    @Param("now") Instant now
+  );
+
   Optional<AdventureRow> findOwnedAdventure(
     @Param("accountId") String accountId,
     @Param("adventureId") String adventureId

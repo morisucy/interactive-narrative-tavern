@@ -73,6 +73,25 @@ public final class AdventureRules {
       }
       endings.sort(Comparator.comparingInt(EndingRule::priority).reversed());
 
+      Set<String> talentIds = new LinkedHashSet<>();
+      for (JsonNode talent : manifest.path("talents")) {
+        if (!talentIds.add(requiredText(talent, "id"))) {
+          throw new InvalidRulesConfigurationException("duplicate Talent id");
+        }
+      }
+
+      JsonNode newGamePlusNode = rules.path("newGamePlus");
+      NewGamePlusRule newGamePlus = newGamePlusNode.isMissingNode()
+        ? null
+        : new NewGamePlusRule(
+          requiredInt(newGamePlusNode, "qualifyingAttributeThreshold"),
+          requiredInt(newGamePlusNode, "attributeBonusIncrement"),
+          requiredInt(newGamePlusNode, "maximumAttributeBonus"),
+          optionalTextMap(newGamePlusNode.path("attributeSources")),
+          optionalTextList(newGamePlusNode.path("unlockedTalentIds")),
+          optionalTextMap(newGamePlusNode.path("talentSources"))
+        );
+
       RulesConfig config = new RulesConfig(
         ruleSet,
         Map.copyOf(initialAttributes),
@@ -85,7 +104,9 @@ public final class AdventureRules {
         maximumChoiceTextLength,
         copyNestedMap(actionEffects),
         List.copyOf(events),
-        List.copyOf(endings)
+        List.copyOf(endings),
+        Set.copyOf(talentIds),
+        newGamePlus
       );
       validateConfiguration(config);
       return config;
@@ -118,6 +139,94 @@ public final class AdventureRules {
         throw new InvalidRuleInputException("attribute is outside the pinned rule bounds");
       }
     }
+  }
+
+  /** Derives server-owned successor attributes from immutable source and target World Rules. */
+  public LegacyBenefits deriveLegacyBenefits(
+    RulesConfig source,
+    RulesConfig target,
+    Map<String, Integer> predecessorFinalAttributes,
+    Map<String, Integer> previousAttributeBonuses
+  ) {
+    NewGamePlusRule rule = source.newGamePlus();
+    if (rule == null) {
+      throw new NewGamePlusUnavailableException("the pinned World Revision does not enable New Game Plus");
+    }
+    validateInitialAttributes(source, predecessorFinalAttributes);
+    Map<String, Integer> previous = previousAttributeBonuses == null
+      ? Map.of()
+      : previousAttributeBonuses;
+    if (!source.initialAttributes().keySet().containsAll(previous.keySet())) {
+      throw new InvalidRuleInputException("Persisted Legacy attributes do not match the predecessor World Revision");
+    }
+
+    Map<String, String> attributeSources = legacyAttributeSources(source, target);
+
+    Map<String, Integer> cumulative = new LinkedHashMap<>();
+    Map<String, Integer> applied = new LinkedHashMap<>();
+    Map<String, Integer> successor = new LinkedHashMap<>();
+    for (String targetAttribute : target.initialAttributes().keySet()) {
+      String sourceAttribute = attributeSources.get(targetAttribute);
+      int previousBonus = previous.getOrDefault(sourceAttribute, 0);
+      if (previousBonus < 0 || previousBonus > rule.maximumAttributeBonus()) {
+        throw new InvalidRuleInputException("Persisted Legacy bonus is outside the pinned rule bounds");
+      }
+      int nextBonus = predecessorFinalAttributes.get(sourceAttribute) >= rule.qualifyingAttributeThreshold()
+        ? Math.min(previousBonus + rule.attributeBonusIncrement(), rule.maximumAttributeBonus())
+        : previousBonus;
+      int initial = target.initialAttributes().get(targetAttribute);
+      int bounded = clamp(initial + nextBonus, target.attributeMinimum(), target.attributeMaximum());
+      cumulative.put(targetAttribute, nextBonus);
+      applied.put(targetAttribute, bounded - initial);
+      successor.put(targetAttribute, bounded);
+    }
+    return new LegacyBenefits(
+      Map.copyOf(cumulative), Map.copyOf(applied), Map.copyOf(successor),
+      legacyTalentUnlocks(source, target, rule)
+    );
+  }
+
+  private List<String> legacyTalentUnlocks(
+    RulesConfig source,
+    RulesConfig target,
+    NewGamePlusRule sourceRule
+  ) {
+    Map<String, String> configured = target.newGamePlus() == null
+      ? Map.of()
+      : target.newGamePlus().talentSources();
+    Map<String, String> sourceToTarget = new LinkedHashMap<>();
+    configured.forEach((targetTalent, sourceTalent) -> sourceToTarget.put(sourceTalent, targetTalent));
+    Set<String> resolved = new LinkedHashSet<>();
+    for (String sourceTalent : sourceRule.unlockedTalentIds()) {
+      String targetTalent = target.talentIds().contains(sourceTalent)
+        ? sourceTalent
+        : sourceToTarget.get(sourceTalent);
+      if (targetTalent == null || !target.talentIds().contains(targetTalent)) {
+        throw new InvalidRuleInputException("Legacy Talent mapping is incompatible with the target World Revision");
+      }
+      if (!resolved.add(targetTalent)) {
+        throw new InvalidRuleInputException("Legacy Talent mapping must be one-to-one");
+      }
+    }
+    return List.copyOf(resolved);
+  }
+
+  private Map<String, String> legacyAttributeSources(RulesConfig source, RulesConfig target) {
+    Map<String, String> configured = target.newGamePlus() == null
+      ? Map.of()
+      : target.newGamePlus().attributeSources();
+    Map<String, String> resolved = new LinkedHashMap<>();
+    for (String targetAttribute : target.initialAttributes().keySet()) {
+      String sourceAttribute = configured.getOrDefault(targetAttribute, targetAttribute);
+      if (!source.initialAttributes().containsKey(sourceAttribute)) {
+        throw new InvalidRuleInputException("Legacy attribute mapping is incompatible with the target World Revision");
+      }
+      resolved.put(targetAttribute, sourceAttribute);
+    }
+    if (new HashSet<>(resolved.values()).size() != resolved.size()) {
+      throw new InvalidRuleInputException("Legacy attribute mapping must be one-to-one");
+    }
+    return Map.copyOf(resolved);
   }
 
   public Evaluation evaluate(
@@ -295,6 +404,24 @@ public final class AdventureRules {
         throw new InvalidRulesConfigurationException("invalid Ending rule");
       }
     }
+    NewGamePlusRule newGamePlus = config.newGamePlus();
+    if (newGamePlus != null
+      && (newGamePlus.qualifyingAttributeThreshold() < config.attributeMinimum()
+        || newGamePlus.qualifyingAttributeThreshold() > config.attributeMaximum()
+        || newGamePlus.attributeBonusIncrement() < 1
+        || newGamePlus.maximumAttributeBonus() < newGamePlus.attributeBonusIncrement()
+        || (!newGamePlus.attributeSources().isEmpty()
+          && !newGamePlus.attributeSources().keySet().equals(attributeIds))
+        || new HashSet<>(newGamePlus.attributeSources().values()).size()
+          != newGamePlus.attributeSources().size()
+        || new HashSet<>(newGamePlus.unlockedTalentIds()).size()
+          != newGamePlus.unlockedTalentIds().size()
+        || !config.talentIds().containsAll(newGamePlus.unlockedTalentIds())
+        || !config.talentIds().containsAll(newGamePlus.talentSources().keySet())
+        || new HashSet<>(newGamePlus.talentSources().values()).size()
+          != newGamePlus.talentSources().size())) {
+      throw new InvalidRulesConfigurationException("invalid New Game Plus rule");
+    }
   }
 
   private void validateEffect(RulesConfig config, Map<String, Integer> effect) {
@@ -324,6 +451,32 @@ public final class AdventureRules {
 
   private String optionalText(JsonNode node, String field) {
     return node.path(field).isTextual() ? node.path(field).textValue() : null;
+  }
+
+  private Map<String, String> optionalTextMap(JsonNode node) {
+    if (node.isMissingNode()) return Map.of();
+    if (!node.isObject()) throw new InvalidRulesConfigurationException("expected text map");
+    Map<String, String> values = new LinkedHashMap<>();
+    node.fields().forEachRemaining(entry -> {
+      if (!entry.getValue().isTextual() || entry.getValue().textValue().isBlank()) {
+        throw new InvalidRulesConfigurationException("invalid text map value");
+      }
+      values.put(entry.getKey(), entry.getValue().textValue());
+    });
+    return Map.copyOf(values);
+  }
+
+  private List<String> optionalTextList(JsonNode node) {
+    if (node.isMissingNode()) return List.of();
+    if (!node.isArray()) throw new InvalidRulesConfigurationException("expected text list");
+    List<String> values = new ArrayList<>();
+    for (JsonNode value : node) {
+      if (!value.isTextual() || value.textValue().isBlank()) {
+        throw new InvalidRulesConfigurationException("invalid text list value");
+      }
+      values.add(value.textValue());
+    }
+    return List.copyOf(values);
   }
 
   private int requiredInt(JsonNode node, String field) {
@@ -356,7 +509,9 @@ public final class AdventureRules {
     int maximumChoiceTextLength,
     Map<String, Map<String, Integer>> actionEffects,
     List<EventRule> events,
-    List<EndingRule> endings
+    List<EndingRule> endings,
+    Set<String> talentIds,
+    NewGamePlusRule newGamePlus
   ) {
   }
 
@@ -378,6 +533,24 @@ public final class AdventureRules {
     String comparison,
     Integer threshold,
     boolean atMaxTurns
+  ) {
+  }
+
+  public record NewGamePlusRule(
+    int qualifyingAttributeThreshold,
+    int attributeBonusIncrement,
+    int maximumAttributeBonus,
+    Map<String, String> attributeSources,
+    List<String> unlockedTalentIds,
+    Map<String, String> talentSources
+  ) {
+  }
+
+  public record LegacyBenefits(
+    Map<String, Integer> cumulativeAttributeBonuses,
+    Map<String, Integer> appliedAttributeBonuses,
+    Map<String, Integer> successorInitialAttributes,
+    List<String> unlockedTalentIds
   ) {
   }
 
@@ -411,6 +584,12 @@ public final class AdventureRules {
 
     public InvalidRulesConfigurationException(String message, Throwable cause) {
       super(message, cause);
+    }
+  }
+
+  public static final class NewGamePlusUnavailableException extends RuntimeException {
+    public NewGamePlusUnavailableException(String message) {
+      super(message);
     }
   }
 }

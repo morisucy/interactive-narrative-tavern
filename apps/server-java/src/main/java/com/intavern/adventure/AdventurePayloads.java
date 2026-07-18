@@ -64,6 +64,18 @@ public final class AdventurePayloads {
   ) {
   }
 
+  public record AdventureLegacyPayload(
+    int cycleNo,
+    boolean newGamePlusAvailable,
+    String predecessorAdventureId,
+    String predecessorWorldName,
+    String successorAdventureId,
+    String successorWorldName,
+    Map<String, Integer> inheritedAttributeBonuses,
+    List<String> inheritedTalentUnlocks
+  ) {
+  }
+
   public record AdventurePayload(
     String adventureId,
     String status,
@@ -75,6 +87,7 @@ public final class AdventurePayloads {
     CharacterPayload character,
     AdventureSnapshotPayload snapshot,
     List<TurnPayload> turns,
+    AdventureLegacyPayload legacy,
     Instant createdAt,
     Instant updatedAt
   ) {

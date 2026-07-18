@@ -64,6 +64,20 @@
         }
       }
     },
+    "talents": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "description"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 1000 }
+        }
+      }
+    },
     "rules": {
       "type": "object",
       "additionalProperties": false,
@@ -85,13 +99,10 @@
         },
         "initialAttributes": {
           "type": "object",
-          "additionalProperties": false,
-          "required": ["resolve", "insight", "vitality"],
-          "properties": {
-            "resolve": { "type": "integer", "minimum": 0, "maximum": 10 },
-            "insight": { "type": "integer", "minimum": 0, "maximum": 10 },
-            "vitality": { "type": "integer", "minimum": 0, "maximum": 10 }
-          }
+          "minProperties": 1,
+          "maxProperties": 100,
+          "propertyNames": { "minLength": 1, "maxLength": 80 },
+          "additionalProperties": { "type": "integer", "minimum": -1000, "maximum": 1000 }
         },
         "maxTurns": {
           "type": "integer",
@@ -170,7 +181,7 @@
             "properties": {
               "type": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
               "priority": { "type": "integer", "minimum": 0, "maximum": 1000000 },
-              "attribute": { "enum": ["resolve", "insight", "vitality"] },
+              "attribute": { "type": "string", "minLength": 1, "maxLength": 80 },
               "comparison": { "enum": ["LTE", "GTE"] },
               "threshold": { "type": "integer", "minimum": -1000, "maximum": 1000 },
               "atMaxTurns": { "type": "boolean" }
@@ -186,6 +197,66 @@
               }
             ]
           }
+        },
+        "newGamePlus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "qualifyingAttributeThreshold",
+            "attributeBonusIncrement",
+            "maximumAttributeBonus"
+          ],
+          "properties": {
+            "qualifyingAttributeThreshold": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000
+            },
+            "attributeBonusIncrement": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "maximumAttributeBonus": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "attributeSources": {
+              "type": "object",
+              "propertyNames": {
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "unlockedTalentIds": {
+              "type": "array",
+              "maxItems": 100,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            },
+            "talentSources": {
+              "type": "object",
+              "propertyNames": {
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            }
+          }
         }
       }
     }
@@ -193,12 +264,8 @@
   "$defs": {
     "attributeChanges": {
       "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "resolve": { "type": "integer", "minimum": -1000, "maximum": 1000 },
-        "insight": { "type": "integer", "minimum": -1000, "maximum": 1000 },
-        "vitality": { "type": "integer", "minimum": -1000, "maximum": 1000 }
-      }
+      "propertyNames": { "minLength": 1, "maxLength": 80 },
+      "additionalProperties": { "type": "integer", "minimum": -1000, "maximum": 1000 }
     }
   }
 }

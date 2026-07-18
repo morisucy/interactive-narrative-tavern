@@ -17,10 +17,9 @@ import type {
   LLMResponsePayload,
   ModelConfig,
   ModelProvider,
-  NgPlusState,
   WorldType
 } from '../types';
-import { DEFAULT_MODEL_CONFIGS, DEFAULT_PROVIDER, NG_PLUS } from '../config';
+import { DEFAULT_MODEL_CONFIGS, DEFAULT_PROVIDER } from '../config';
 import { getWorldConfig } from '../worldConfigs';
 
 interface GameState {
@@ -43,7 +42,6 @@ interface GameState {
   pendingEvent: string;
   persistedSessionId: string | null;
   syncStatus: 'synced' | 'syncing' | 'error' | 'offline';
-  ngPlus: NgPlusState;
   activeEvent: GameEvent | null;
   eventHistory: Array<{ event: GameEvent; round: number }>;
   activeGeneration: ActiveGenerationCommand | null;
@@ -69,7 +67,6 @@ interface GameState {
   setModelConfig: (config: Partial<ModelConfig>) => void;
   setShowModelPanel: (show: boolean) => void;
   resetGame: () => void;
-  startNewCycle: () => void;
   applyServerAdventure: (adventure: PlayerAdventure) => void;
   resetForLogout: () => void;
   getDefaultModelConfig: (provider: ModelProvider) => ModelConfig;
@@ -105,7 +102,6 @@ export const useGameStore = create<GameState>()(
       pendingEvent: '',
       persistedSessionId: null,
       syncStatus: 'synced',
-      ngPlus: { cycleCount: 0, inheritedBonuses: {}, unlockedTalentIds: [] },
       activeEvent: null,
       eventHistory: [],
       activeGeneration: null,
@@ -133,10 +129,8 @@ export const useGameStore = create<GameState>()(
       initAttributesForWorld: (worldType) => {
         const state = get();
         const config = getWorldConfig(worldType, state.customWorldConfig);
-        const bonuses = state.ngPlus.inheritedBonuses;
         const initialAttrs: DynamicAttribute[] = config.attributes.map((attr) => {
-          const bonus = bonuses[attr.id] || 0;
-          const value = Math.min(3 + bonus, attr.max);
+          const value = Math.min(3, attr.max);
           return { id: attr.id, value, isBreakthrough: false };
         });
         set({ attributes: initialAttrs });
@@ -258,52 +252,9 @@ export const useGameStore = create<GameState>()(
           pendingEvent: '',
           persistedSessionId: null,
           syncStatus: 'synced',
-          ngPlus: { cycleCount: 0, inheritedBonuses: {}, unlockedTalentIds: [] },
           activeEvent: null,
           eventHistory: [],
           activeGeneration: null,
-        }),
-
-      startNewCycle: () =>
-        set((state) => {
-          const newCycleCount = state.ngPlus.cycleCount + 1;
-          const newBonuses = calculateInheritedBonuses(
-            state.attributes,
-            state.ngPlus.inheritedBonuses,
-            NG_PLUS.MAX_BONUS
-          );
-          return {
-            phase: 'setup',
-            setup: {
-              playerName: '',
-              backstory: '',
-              worldType: 'fantasy',
-            },
-            characterInfo: null,
-            attributes: [],
-            talents: [],
-            history: [],
-            roundCount: 0,
-            isLoading: false,
-            finalTitle: '',
-            finalComment: '',
-            endingRoute: null,
-            showModelPanel: false,
-            customWorldConfig: null,
-            sessionId: Date.now(),
-            pendingOptions: [],
-            pendingEvent: '',
-            persistedSessionId: null,
-            syncStatus: 'synced',
-            ngPlus: {
-              cycleCount: newCycleCount,
-              inheritedBonuses: newBonuses,
-              unlockedTalentIds: state.ngPlus.unlockedTalentIds,
-            },
-            activeEvent: null,
-            eventHistory: [],
-            activeGeneration: null,
-          };
         }),
 
       resetForLogout: () => {
@@ -362,7 +313,6 @@ export const useGameStore = create<GameState>()(
           thinkEnabled: state.modelConfig.thinkEnabled,
           narrativeLength: state.modelConfig.narrativeLength,
         },
-        ngPlus: state.ngPlus,
         activeGeneration: state.activeGeneration,
       }),
       migrate: (persistedState: unknown) => {
@@ -377,7 +327,7 @@ export const useGameStore = create<GameState>()(
           'talents', 'roundCount', 'finalTitle', 'finalComment',
           'showModelPanel', 'customWorldConfig', 'sessionId',
           'pendingOptions', 'pendingEvent', 'adventureHistory',
-          'activeEvent', 'eventHistory',
+          'activeEvent', 'eventHistory', 'ngPlus',
         ];
         for (const key of staleKeys) {
           delete (old as Record<string, unknown>)[key];
@@ -393,17 +343,3 @@ export const useGameStore = create<GameState>()(
     }
   )
 );
-
-function calculateInheritedBonuses(
-  attrs: DynamicAttribute[],
-  prevBonuses: Record<string, number>,
-  maxBonus: number
-): Record<string, number> {
-  const bonuses: Record<string, number> = {};
-  for (const attr of attrs) {
-    const prev = prevBonuses[attr.id] || 0;
-    const newBonus = attr.value >= 7 ? Math.min(prev + 1, maxBonus) : prev;
-    bonuses[attr.id] = newBonus;
-  }
-  return bonuses;
-}

@@ -5,6 +5,7 @@ import com.intavern.adventure.AdventurePayloads.AdventurePayload;
 import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
 import com.intavern.adventure.AdventurePayloads.GenerationAttemptPayload;
 import com.intavern.adventure.dto.CreateAdventureRequest;
+import com.intavern.adventure.dto.CreateLegacySuccessorRequest;
 import com.intavern.adventure.dto.ChangeModelProfileRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
 import com.intavern.adventure.dto.SubmitIntentRequest;
@@ -77,6 +78,28 @@ public class AdventureController {
   ) {
     return responses.ok(
       adventureService.createDraft(CurrentUserContext.require(), body),
+      traceId(request)
+    );
+  }
+
+  @PostMapping("/{predecessorAdventureId}/legacy-successor")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_PLAY)
+  @ApiResponses({
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Legacy successor created or replayed"),
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "409",
+      description = "Predecessor lifecycle, command fingerprint, or existing successor conflict"
+    )
+  })
+  public ApiResponse<AdventurePayload> createLegacySuccessor(
+    @PathVariable String predecessorAdventureId,
+    @Valid @RequestBody CreateLegacySuccessorRequest body,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adventureService.createLegacySuccessor(
+        CurrentUserContext.require(), predecessorAdventureId, body
+      ),
       traceId(request)
     );
   }

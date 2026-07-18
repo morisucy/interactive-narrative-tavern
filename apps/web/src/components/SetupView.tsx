@@ -8,10 +8,11 @@ import { playerAdventureOptionsQueryOptions, playerAdventuresQueryOptions } from
 
 interface SetupViewProps {
   onLoadHistory?: (record: AdventureRecord) => void;
+  legacyCycleNo?: number;
 }
 
-export function SetupView({ onLoadHistory }: SetupViewProps) {
-  const { setup, setSetup, setWorldType, modelConfig, setModelConfig, getDefaultModelConfig, customWorldConfig, ngPlus } = useGameStore();
+export function SetupView({ onLoadHistory, legacyCycleNo }: SetupViewProps) {
+  const { setup, setSetup, setWorldType, modelConfig, setModelConfig, getDefaultModelConfig, customWorldConfig } = useGameStore();
   const config = getWorldConfig(setup.worldType, customWorldConfig);
   const [name, setName] = useState(setup.playerName);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -237,7 +238,7 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
   }, [setup.worldType]);
 
   return (
-      <div className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
+      <div className="min-h-screen w-full flex items-center justify-center px-4 pb-24 pt-4 sm:p-6">
         <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -308,9 +309,9 @@ export function SetupView({ onLoadHistory }: SetupViewProps) {
                 : 'Interactive Narrative Tavern'}
           </p>
 
-          {ngPlus.cycleCount > 0 && (
+          {legacyCycleNo && legacyCycleNo > 1 && (
             <div className="text-center text-amber-400 text-sm mb-3 font-medium">
-              ✨ 新游+ 第{ngPlus.cycleCount}周目 | 属性加成 +{Object.values(ngPlus.inheritedBonuses).reduce((s, v) => s + v, 0)}
+              传承准备 · 第 {legacyCycleNo} 周目
             </div>
           )}
 

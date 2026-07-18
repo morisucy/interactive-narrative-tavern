@@ -35,6 +35,7 @@ class FlywaySchemaTest {
     "WorldRevisionSafetyAssessment",
     "WorldPublicationReview",
     "WorldSafetyBlockEvent",
+    "AdventureLegacy",
     "ModelProfile",
     "ModelProfileRevision",
     "GenerationPolicy",
@@ -59,7 +60,8 @@ class FlywaySchemaTest {
       migrationSql("db/migration/V8__versioned_reference_data_and_test_console.sql"),
       migrationSql("db/migration/V16__private_custom_world_revisions.sql"),
       migrationSql("db/migration/V17__custom_world_generation_attempts.sql"),
-      migrationSql("db/migration/V19__world_publication_review_and_safety_blocks.sql")
+      migrationSql("db/migration/V19__world_publication_review_and_safety_blocks.sql"),
+      migrationSql("db/migration/V20__adventure_legacy.sql")
     );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");
@@ -224,7 +226,7 @@ class FlywaySchemaTest {
           GROUP BY r."code"
           ORDER BY r."code"
           """))
-          .containsExactly("ADMIN:16", "TESTER:5", "USER:4");
+          .containsExactly("ADMIN:17", "TESTER:6", "USER:5");
         assertThat(queryStrings(connection, """
           SELECT application."code" || ':' || menu."code"
           FROM "RoleTemplateMenuGrant" grant_row

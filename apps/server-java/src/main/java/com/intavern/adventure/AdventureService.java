@@ -6,6 +6,7 @@ import com.intavern.adventure.AdventurePayloads.GenerationAttemptPayload;
 import com.intavern.adventure.AdventureTransactionService.OpeningStart;
 import com.intavern.adventure.AdventureTransactionService.IntentStart;
 import com.intavern.adventure.dto.CreateAdventureRequest;
+import com.intavern.adventure.dto.CreateLegacySuccessorRequest;
 import com.intavern.adventure.dto.ChangeModelProfileRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
 import com.intavern.adventure.dto.SubmitIntentRequest;
@@ -36,6 +37,14 @@ public class AdventureService {
 
   public AdventurePayload createDraft(AuthenticatedPrincipal principal, CreateAdventureRequest request) {
     return transactions.createDraft(principal, request);
+  }
+
+  public AdventurePayload createLegacySuccessor(
+    AuthenticatedPrincipal principal,
+    String predecessorAdventureId,
+    CreateLegacySuccessorRequest request
+  ) {
+    return transactions.createLegacySuccessor(principal, predecessorAdventureId, request);
   }
 
   public AdventurePayload detail(AuthenticatedPrincipal principal, String adventureId) {

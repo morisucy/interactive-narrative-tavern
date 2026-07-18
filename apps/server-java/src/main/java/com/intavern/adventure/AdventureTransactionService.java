@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.intavern.adventure.AdventurePayloads.AdventurePayload;
 import com.intavern.adventure.AdventurePayloads.AdventureOptionPayload;
+import com.intavern.adventure.AdventurePayloads.AdventureLegacyPayload;
 import com.intavern.adventure.AdventurePayloads.AdventureSnapshotPayload;
 import com.intavern.adventure.AdventurePayloads.CharacterPayload;
 import com.intavern.adventure.AdventurePayloads.ChoicePayload;
@@ -14,10 +15,14 @@ import com.intavern.adventure.AdventurePayloads.ModelProfileOptionPayload;
 import com.intavern.adventure.AdventurePayloads.TurnPayload;
 import com.intavern.adventure.dto.CreateAdventureRequest;
 import com.intavern.adventure.dto.CreateCharacterRequest;
+import com.intavern.adventure.dto.CreateLegacyCharacterRequest;
+import com.intavern.adventure.dto.CreateLegacySuccessorRequest;
 import com.intavern.adventure.dto.ChangeModelProfileRequest;
 import com.intavern.adventure.dto.StartOpeningRequest;
 import com.intavern.adventure.dto.SubmitIntentRequest;
 import com.intavern.adventure.persistence.AdventureInsert;
+import com.intavern.adventure.persistence.AdventureLegacyContextRecord;
+import com.intavern.adventure.persistence.AdventureLegacyRecord;
 import com.intavern.adventure.persistence.AdventureMapper;
 import com.intavern.adventure.persistence.AdventureOptionRecord;
 import com.intavern.adventure.persistence.AdventureReferenceSelectionRecord;
@@ -34,10 +39,14 @@ import com.intavern.common.error.ErrorCode;
 import com.intavern.security.AuthenticatedPrincipal;
 import java.time.Clock;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -126,6 +135,103 @@ public class AdventureTransactionService {
     return mapper.findOwnedAdventure(principal.accountId(), adventureId)
       .map(this::payload)
       .orElseThrow(() -> new IllegalStateException("Created Draft Adventure could not be reloaded"));
+  }
+
+  @Transactional
+  public AdventurePayload createLegacySuccessor(
+    AuthenticatedPrincipal principal,
+    String predecessorAdventureId,
+    CreateLegacySuccessorRequest request
+  ) {
+    assertCanPlay(principal);
+    String accountId = principal.accountId();
+    AdventureRow predecessor = mapper.findOwnedAdventureForUpdate(accountId, predecessorAdventureId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    String commandId = request.commandId().trim();
+    String requestHash = legacyRequestHash(request);
+    AdventureLegacyRecord existing = mapper.findLegacyByPredecessor(accountId, predecessorAdventureId).orElse(null);
+    if (existing != null) {
+      if (existing.commandId().equals(commandId) && existing.requestHash().equals(requestHash)) {
+        return mapper.findOwnedAdventure(accountId, existing.successorAdventureId())
+          .map(this::payload)
+          .orElseThrow(() -> new IllegalStateException("Legacy successor could not be reloaded"));
+      }
+      throw new BusinessException(ErrorCode.CONFLICT, Map.of(
+        "reason", "A successor already exists for this completed Adventure",
+        "successorAdventureId", existing.successorAdventureId()
+      ));
+    }
+    if (!"FINISHED".equals(predecessor.status())) {
+      throw new BusinessException(ErrorCode.CONFLICT, Map.of(
+        "reason", "New Game Plus requires a Completed predecessor Adventure"
+      ));
+    }
+
+    lockWorldRevisions(predecessor.worldRevisionId(), request.worldRevisionId());
+    assertWorldNotBlocked(predecessor.worldRevisionId());
+    assertWorldNotBlocked(request.worldRevisionId());
+    Instant now = clock.instant();
+    AdventureReferenceSelectionRecord target = mapper.findEligibleSelection(
+      accountId, request.worldRevisionId(), request.modelProfileCode().trim(), now
+    ).orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
+
+    AdventureRules.RulesConfig sourceRules = adventureRules.parseConfig(predecessor.worldManifestJson());
+    AdventureRules.RulesConfig targetRules = adventureRules.parseConfig(target.worldManifestJson());
+    AdventureLegacyRecord incoming = mapper.findLegacyBySuccessor(accountId, predecessorAdventureId).orElse(null);
+    Map<String, Integer> previousBonuses = incoming == null
+      ? Map.of()
+      : legacyAttributeBonuses(incoming.derivedFactsJson());
+    AdventureRules.LegacyBenefits benefits;
+    try {
+      benefits = adventureRules.deriveLegacyBenefits(
+        sourceRules,
+        targetRules,
+        read(predecessor.currentAttributesJson(), ATTRIBUTE_MAP),
+        previousBonuses
+      );
+    } catch (AdventureRules.NewGamePlusUnavailableException exception) {
+      throw new BusinessException(ErrorCode.CAPABILITY_UNAVAILABLE, Map.of(
+        "capability", "new-game-plus", "reason", "PINNED_RULES_INELIGIBLE", "retryable", false
+      ));
+    } catch (AdventureRules.InvalidRuleInputException exception) {
+      throw new BusinessException(ErrorCode.CONFLICT, Map.of("reason", exception.getMessage()));
+    }
+
+    int cycleNo = incoming == null ? 2 : incoming.cycleNo() + 1;
+    String characterId = UUID.randomUUID().toString();
+    String successorAdventureId = UUID.randomUUID().toString();
+    String attributesJson = json(benefits.successorInitialAttributes());
+    CreateLegacyCharacterRequest character = request.character();
+    mapper.insertCharacter(new CharacterInsert(
+      characterId, accountId, target.worldRevisionId(), character.name().trim(),
+      character.className().trim(), normalized(character.bio()), normalized(character.age()), normalized(character.gender()),
+      normalized(character.personality()), normalized(character.origin()), attributesJson,
+      json(benefits.unlockedTalentIds()), now
+    ));
+    mapper.insertAdventure(new AdventureInsert(
+      successorAdventureId, accountId, characterId, target.worldRevisionId(), target.modelProfileId(),
+      attributesJson, json(Map.of("attributes", benefits.successorInitialAttributes(), "choices", List.of())), now
+    ));
+
+    Map<String, Object> facts = new LinkedHashMap<>();
+    facts.put("sourceRuleVersion", predecessor.worldRevisionId());
+    facts.put("sourceRuleSet", sourceRules.ruleSet());
+    facts.put("targetRuleVersion", target.worldRevisionId());
+    facts.put("targetRuleSet", targetRules.ruleSet());
+    facts.put("predecessorFinalAttributes", read(predecessor.currentAttributesJson(), ATTRIBUTE_MAP));
+    facts.put("previousAttributeBonuses", previousBonuses);
+    facts.put("cumulativeAttributeBonuses", benefits.cumulativeAttributeBonuses());
+    facts.put("appliedAttributeBonuses", benefits.appliedAttributeBonuses());
+    facts.put("successorInitialAttributes", benefits.successorInitialAttributes());
+    facts.put("unlockedTalentIds", benefits.unlockedTalentIds());
+    mapper.insertAdventureLegacy(
+      UUID.randomUUID().toString(), accountId, predecessorAdventureId, successorAdventureId,
+      commandId, requestHash, cycleNo, predecessor.worldRevisionId(), target.worldRevisionId(),
+      sourceRules.ruleSet(), targetRules.ruleSet(), json(facts), now
+    );
+    return mapper.findOwnedAdventure(accountId, successorAdventureId)
+      .map(this::payload)
+      .orElseThrow(() -> new IllegalStateException("Created Legacy successor could not be reloaded"));
   }
 
   @Transactional(readOnly = true)
@@ -511,6 +617,11 @@ public class AdventureTransactionService {
     Map<String, Integer> currentAttributes = read(row.currentAttributesJson(), ATTRIBUTE_MAP);
     AdventureSnapshotPayload snapshot = snapshot(row.snapshotJson(), currentAttributes);
     List<TurnPayload> turns = mapper.listTurns(row.adventureId()).stream().map(this::turnPayload).toList();
+    AdventureLegacyPayload legacy = mapper.findLegacyContext(row.adventureId())
+      .map(context -> legacyPayload(context, row))
+      .orElse(new AdventureLegacyPayload(
+        1, legacyAvailable(row, null), null, null, null, null, Map.of(), List.of()
+      ));
     return new AdventurePayload(
       row.adventureId(),
       apiStatus(row.status()),
@@ -533,9 +644,31 @@ public class AdventureTransactionService {
       ),
       snapshot,
       turns,
+      legacy,
       row.createdAt(),
       row.updatedAt()
     );
+  }
+
+  private AdventureLegacyPayload legacyPayload(AdventureLegacyContextRecord context, AdventureRow adventure) {
+    Map<String, Integer> bonuses = context.inheritedFactsJson() == null
+      ? Map.of()
+      : legacyAppliedBonuses(context.inheritedFactsJson());
+    List<String> unlocks = context.inheritedFactsJson() == null
+      ? List.of()
+      : legacyTalentUnlocks(context.inheritedFactsJson());
+    return new AdventureLegacyPayload(
+      context.cycleNo(), legacyAvailable(adventure, context.successorAdventureId()),
+      context.predecessorAdventureId(), context.predecessorWorldName(),
+      context.successorAdventureId(), context.successorWorldName(), bonuses, unlocks
+    );
+  }
+
+  private boolean legacyAvailable(AdventureRow adventure, String successorAdventureId) {
+    return "FINISHED".equals(adventure.status())
+      && successorAdventureId == null
+      && adventureRules.parseConfig(adventure.worldManifestJson()).newGamePlus() != null
+      && !mapper.isWorldSafetyBlocked(adventure.worldRevisionId());
   }
 
   private GenerationAttemptPayload attemptPayload(String accountId, GenerationAttemptRow attempt) {
@@ -692,6 +825,67 @@ public class AdventureTransactionService {
 
   private void assertWorldNotBlocked(String worldRevisionId) {
     if (mapper.isWorldSafetyBlocked(worldRevisionId)) throw worldBlocked();
+  }
+
+  private void lockWorldRevisions(String first, String second) {
+    TreeSet<String> revisionIds = new TreeSet<>();
+    revisionIds.add(first);
+    revisionIds.add(second);
+    for (String revisionId : revisionIds) {
+      lockWorldRevision(revisionId);
+    }
+  }
+
+  private Map<String, Integer> legacyAttributeBonuses(String factsJson) {
+    return objectMapper.convertValue(
+      tree(factsJson).path("cumulativeAttributeBonuses"),
+      ATTRIBUTE_MAP
+    );
+  }
+
+  private Map<String, Integer> legacyAppliedBonuses(String factsJson) {
+    return objectMapper.convertValue(
+      tree(factsJson).path("appliedAttributeBonuses"),
+      ATTRIBUTE_MAP
+    );
+  }
+
+  private List<String> legacyTalentUnlocks(String factsJson) {
+    JsonNode node = tree(factsJson).path("unlockedTalentIds");
+    if (!node.isArray()) return List.of();
+    List<String> unlocks = new java.util.ArrayList<>();
+    node.forEach(value -> {
+      if (value.isTextual()) unlocks.add(value.textValue());
+    });
+    return List.copyOf(unlocks);
+  }
+
+  private String legacyRequestHash(CreateLegacySuccessorRequest request) {
+    Map<String, Object> character = new LinkedHashMap<>();
+    character.put("name", request.character().name().trim());
+    character.put("className", request.character().className().trim());
+    character.put("bio", normalized(request.character().bio()));
+    character.put("age", normalized(request.character().age()));
+    character.put("gender", normalized(request.character().gender()));
+    character.put("personality", normalized(request.character().personality()));
+    character.put("origin", normalized(request.character().origin()));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("worldRevisionId", request.worldRevisionId().trim());
+    body.put("modelProfileCode", request.modelProfileCode().trim());
+    body.put("character", character);
+    try {
+      byte[] digest = MessageDigest.getInstance("SHA-256")
+        .digest(json(body).getBytes(StandardCharsets.UTF_8));
+      return HexFormat.of().formatHex(digest);
+    } catch (Exception exception) {
+      throw new IllegalStateException("Unable to fingerprint Legacy request", exception);
+    }
+  }
+
+  private String normalized(String value) {
+    if (value == null) return null;
+    String normalized = value.trim();
+    return normalized.isEmpty() ? null : normalized;
   }
 
   private String json(Object value) {

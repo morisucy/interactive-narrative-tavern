@@ -340,6 +340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/world-governance/reviews/{reviewId}/{decision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/world-governance/revisions": {
         parameters: {
             query?: never;
@@ -347,7 +363,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listWorldGovernance"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -363,25 +379,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["worldGovernanceDetail"];
+        get: operations["detail_1"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/world-governance/reviews/{reviewId}/{decision}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["decideWorldPublicationReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -397,103 +397,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["changeWorldSafetyBlock"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/worlds/private/revisions/{revisionId}/publication-reviews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["submitWorldPublicationReview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/worlds/private/publication-reviews/{reviewId}/withdraw": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["withdrawWorldPublicationReview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/worlds/private": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listPrivateWorlds"];
-        put?: never;
-        post: operations["createStructured"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/worlds/private/generate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["generateCustomWorld"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/worlds/private/upload": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["uploadCustomWorld"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/worlds/private/uploads/{uploadId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["privateWorldUploadStatus"];
-        put?: never;
-        post?: never;
+        post: operations["safety"];
         delete?: never;
         options?: never;
         head?: never;
@@ -507,7 +411,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
         post: operations["create"];
         delete?: never;
@@ -660,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/adventures/{predecessorAdventureId}/legacy-successor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createLegacySuccessor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -750,6 +670,102 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["createStructured"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["generate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/publication-reviews/{reviewId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/revisions/{revisionId}/publication-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worlds/private/uploads/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["uploadStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -890,6 +906,19 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        AdventureLegacyPayload: {
+            /** Format: int32 */
+            cycleNo?: number;
+            inheritedAttributeBonuses?: {
+                [key: string]: number;
+            };
+            inheritedTalentUnlocks?: string[];
+            newGamePlusAvailable?: boolean;
+            predecessorAdventureId?: string;
+            predecessorWorldName?: string;
+            successorAdventureId?: string;
+            successorWorldName?: string;
+        };
         AdventureOptionPayload: {
             modelProfiles?: components["schemas"]["ModelProfileOptionPayload"][];
             worldCode?: string;
@@ -901,6 +930,7 @@ export interface components {
             character?: components["schemas"]["CharacterPayload"];
             /** Format: date-time */
             createdAt?: string;
+            legacy?: components["schemas"]["AdventureLegacyPayload"];
             preferredModelProfileCode?: string;
             snapshot?: components["schemas"]["AdventureSnapshotPayload"];
             status?: string;
@@ -976,6 +1006,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseCustomWorldUploadPayload: {
+            code?: string;
+            data?: components["schemas"]["CustomWorldUploadPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseEphemeralModelProfile: {
             code?: string;
             data?: components["schemas"]["EphemeralModelProfile"];
@@ -1008,6 +1046,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseGovernanceRevisionPayload: {
+            code?: string;
+            data?: components["schemas"]["GovernanceRevisionPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseListAdventureOptionPayload: {
             code?: string;
             data?: components["schemas"]["AdventureOptionPayload"][];
@@ -1027,6 +1073,22 @@ export interface components {
         ApiResponseListConfigurationRevisionRecord: {
             code?: string;
             data?: components["schemas"]["ConfigurationRevisionRecord"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseListGovernanceRevisionPayload: {
+            code?: string;
+            data?: components["schemas"]["GovernanceRevisionPayload"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseListPrivateWorldRevisionPayload: {
+            code?: string;
+            data?: components["schemas"]["PrivateWorldRevisionPayload"][];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -1084,6 +1146,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponsePrivateWorldRevisionPayload: {
+            code?: string;
+            data?: components["schemas"]["PrivateWorldRevisionPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseQuotaAdjustmentRecord: {
             code?: string;
             data?: components["schemas"]["QuotaAdjustmentRecord"];
@@ -1131,46 +1201,6 @@ export interface components {
             /** Format: int64 */
             timestamp?: number;
             traceId?: string;
-        };
-        ApiResponseCustomWorldUploadPayload: {
-            code?: string;
-            data?: components["schemas"]["CustomWorldUploadPayload"];
-            message?: string;
-            traceId?: string;
-            /** Format: int64 */
-            timestamp?: number;
-        };
-        ApiResponseListPrivateWorldRevisionPayload: {
-            code?: string;
-            data?: components["schemas"]["PrivateWorldRevisionPayload"][];
-            message?: string;
-            traceId?: string;
-            /** Format: int64 */
-            timestamp?: number;
-        };
-        ApiResponsePrivateWorldRevisionPayload: {
-            code?: string;
-            data?: components["schemas"]["PrivateWorldRevisionPayload"];
-            message?: string;
-            traceId?: string;
-            /** Format: int64 */
-            timestamp?: number;
-        };
-        ApiResponseGovernanceRevisionPayload: {
-            code?: string;
-            data?: components["schemas"]["GovernanceRevisionPayload"];
-            message?: string;
-            traceId?: string;
-            /** Format: int64 */
-            timestamp?: number;
-        };
-        ApiResponseListGovernanceRevisionPayload: {
-            code?: string;
-            data?: components["schemas"]["GovernanceRevisionPayload"][];
-            message?: string;
-            traceId?: string;
-            /** Format: int64 */
-            timestamp?: number;
         };
         AuthResponse: {
             accessToken?: string;
@@ -1254,6 +1284,44 @@ export interface components {
             personality?: string;
             talentIds: string[];
         };
+        CreateCustomWorldRequest: {
+            commandId: string;
+            modelProfileCode: string;
+            sourceText: string;
+            worldId?: string;
+        };
+        CreateLegacyCharacterRequest: {
+            age?: string;
+            bio?: string;
+            className: string;
+            gender?: string;
+            name: string;
+            origin?: string;
+            personality?: string;
+        };
+        CreateLegacySuccessorRequest: {
+            character: components["schemas"]["CreateLegacyCharacterRequest"];
+            commandId: string;
+            modelProfileCode: string;
+            worldRevisionId: string;
+        };
+        CreateStructuredWorldRequest: {
+            commandId: string;
+            manifest: components["schemas"]["JsonNode"];
+            worldId?: string;
+        };
+        CustomWorldUploadPayload: {
+            /** Format: date-time */
+            createdAt?: string;
+            failureCode?: string;
+            status?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            uploadId?: string;
+            validationErrors?: string[];
+            worldId?: string;
+            worldRevisionId?: string;
+        };
         EphemeralModelProfile: {
             /** Format: date-time */
             activatedAt?: string;
@@ -1298,7 +1366,42 @@ export interface components {
             kind?: string;
             status?: string;
         };
-        JsonNode: Record<string, never>;
+        GovernanceRevisionPayload: {
+            /** Format: date-time */
+            createdAt?: string;
+            decisionReason?: string;
+            lifecycle?: string;
+            manifest?: components["schemas"]["JsonNode"];
+            ownerAccountId?: string;
+            previousManifest?: components["schemas"]["JsonNode"];
+            previousRevisionId?: string;
+            /** Format: int32 */
+            reviewAttemptNo?: number;
+            reviewEvidence?: string[];
+            reviewId?: string;
+            reviewStatus?: string;
+            /** Format: int32 */
+            reviewVersion?: number;
+            /** Format: int32 */
+            revisionNo?: number;
+            safetyAction?: string;
+            safetyAssessmentStatus?: string;
+            /** Format: int32 */
+            safetyEventNo?: number;
+            safetyEvidence?: string[];
+            safetyReason?: string;
+            safetyReasonCode?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            visibility?: string;
+            worldCode?: string;
+            worldId?: string;
+            worldName?: string;
+            worldRevisionId?: string;
+        };
+        JsonNode: {
+            [key: string]: unknown;
+        };
         LoginRequest: {
             email: string;
             password: string;
@@ -1345,6 +1448,20 @@ export interface components {
             page?: number;
             /** Format: int64 */
             total?: number;
+        };
+        PrivateWorldRevisionPayload: {
+            /** Format: date-time */
+            createdAt?: string;
+            lifecycle?: string;
+            manifest?: components["schemas"]["JsonNode"];
+            /** Format: int32 */
+            revisionNo?: number;
+            safetyReasonCodes?: string[];
+            safetyStatus?: string;
+            worldCode?: string;
+            worldId?: string;
+            worldName?: string;
+            worldRevisionId?: string;
         };
         ProfilePayload: {
             displayName?: string;
@@ -1460,105 +1577,6 @@ export interface components {
             /** Format: int64 */
             timeout?: number;
         };
-        CreateCustomWorldRequest: {
-            commandId: string;
-            modelProfileCode: string;
-            sourceText: string;
-            worldId?: string;
-        };
-        GovernanceRevisionPayload: {
-            blocked?: boolean;
-            /** Format: date-time */
-            createdAt?: string;
-            decisionReason?: string;
-            lifecycle?: string;
-            manifest?: {
-                [key: string]: unknown;
-            };
-            ownerAccountId?: string;
-            previousManifest?: {
-                [key: string]: unknown;
-            };
-            previousRevisionId?: string;
-            /** Format: int32 */
-            reviewAttemptNo?: number;
-            reviewEvidence?: string[];
-            reviewId?: string;
-            reviewStatus?: string;
-            /** Format: int32 */
-            reviewVersion?: number;
-            /** Format: int32 */
-            revisionNo?: number;
-            safetyAction?: string;
-            safetyAssessmentStatus?: string;
-            /** Format: int32 */
-            safetyEventNo?: number;
-            safetyEvidence?: string[];
-            safetyReason?: string;
-            safetyReasonCode?: string;
-            /** Format: date-time */
-            updatedAt?: string;
-            visibility?: string;
-            worldCode?: string;
-            worldId?: string;
-            worldName?: string;
-            worldRevisionId?: string;
-        };
-        SubmitWorldReviewRequest: {
-            evidence?: string[];
-        };
-        WithdrawWorldReviewRequest: {
-            /** Format: int32 */
-            expectedVersion: number;
-        };
-        WorldReviewDecisionRequest: {
-            evidence?: string[];
-            /** Format: int32 */
-            expectedVersion: number;
-            reason: string;
-        };
-        WorldSafetyActionRequest: {
-            evidence?: string[];
-            /** Format: int32 */
-            expectedEventNo: number;
-            reason: string;
-            reasonCode: string;
-        };
-        CreateStructuredWorldRequest: {
-            commandId: string;
-            manifest: {
-                [key: string]: unknown;
-            };
-            worldId?: string;
-        };
-        CustomWorldUploadPayload: {
-            /** Format: date-time */
-            createdAt?: string;
-            failureCode?: string;
-            status?: string;
-            uploadId?: string;
-            /** Format: date-time */
-            updatedAt?: string;
-            validationErrors?: string[];
-            worldId?: string;
-            worldRevisionId?: string;
-        };
-        PrivateWorldRevisionPayload: {
-            /** Format: date-time */
-            createdAt?: string;
-            lifecycle?: string;
-            manifest?: {
-                [key: string]: unknown;
-            };
-            /** Format: int32 */
-            revisionNo?: number;
-            safetyReasonCodes?: string[];
-            safetyStatus?: string;
-            worldCode?: string;
-            worldId?: string;
-            worldName?: string;
-            worldRevisionId?: string;
-        };
         StartOpeningRequest: {
             commandId: string;
             /** Format: int32 */
@@ -1570,6 +1588,9 @@ export interface components {
             /** Format: int32 */
             expectedVersion?: number;
             freeText?: string;
+        };
+        SubmitWorldReviewRequest: {
+            evidence?: string[];
         };
         TestConsoleStatus: {
             activeScenarios?: components["schemas"]["TestScenarioActivation"][];
@@ -1632,6 +1653,23 @@ export interface components {
         };
         VerifyEmailRequest: {
             token: string;
+        };
+        WithdrawWorldReviewRequest: {
+            /** Format: int32 */
+            expectedVersion?: number;
+        };
+        WorldReviewDecisionRequest: {
+            evidence?: string[];
+            /** Format: int32 */
+            expectedVersion?: number;
+            reason: string;
+        };
+        WorldSafetyActionRequest: {
+            evidence?: string[];
+            /** Format: int32 */
+            expectedEventNo?: number;
+            reason: string;
+            reasonCode: string;
         };
     };
     responses: never;
@@ -2202,52 +2240,7 @@ export interface operations {
             };
         };
     };
-    listWorldGovernance: {
-        parameters: {
-            query?: {
-                reviewStatus?: string;
-                blocked?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseListGovernanceRevisionPayload"];
-                };
-            };
-        };
-    };
-    worldGovernanceDetail: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                revisionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
-                };
-            };
-        };
-    };
-    decideWorldPublicationReview: {
+    decide: {
         parameters: {
             query?: never;
             header?: never;
@@ -2274,7 +2267,52 @@ export interface operations {
             };
         };
     };
-    changeWorldSafetyBlock: {
+    list_2: {
+        parameters: {
+            query?: {
+                reviewStatus?: string;
+                blocked?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListGovernanceRevisionPayload"];
+                };
+            };
+        };
+    };
+    detail_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
+                };
+            };
+        };
+    };
+    safety: {
         parameters: {
             query?: never;
             header?: never;
@@ -2301,180 +2339,7 @@ export interface operations {
             };
         };
     };
-    submitWorldPublicationReview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                revisionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitWorldReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
-                };
-            };
-        };
-    };
-    withdrawWorldPublicationReview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reviewId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WithdrawWorldReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
-                };
-            };
-        };
-    };
-    listPrivateWorlds: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseListPrivateWorldRevisionPayload"];
-                };
-            };
-        };
-    };
-    createStructured: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateStructuredWorldRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponsePrivateWorldRevisionPayload"];
-                };
-            };
-        };
-    };
-    generateCustomWorld: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateCustomWorldRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponsePrivateWorldRevisionPayload"];
-                };
-            };
-        };
-    };
-    uploadCustomWorld: {
-        parameters: {
-            query: {
-                commandId: string;
-                modelProfileCode: string;
-                worldId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponsePrivateWorldRevisionPayload"];
-                };
-            };
-        };
-    };
-    privateWorldUploadStatus: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                uploadId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseCustomWorldUploadPayload"];
-                };
-            };
-        };
-    };
-    list: {
+    list_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -2642,13 +2507,40 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Persisted Generation Attempt event stream */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "text/event-stream": string;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["SseEmitter"];
+                };
+            };
+            /** @description Adventure play permission required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["SseEmitter"];
+                };
+            };
+            /** @description Generation Attempt not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["SseEmitter"];
                 };
             };
         };
@@ -2736,6 +2628,41 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseGenerationAttemptPayload"];
+                };
+            };
+        };
+    };
+    createLegacySuccessor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                predecessorAdventureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLegacySuccessorRequest"];
+            };
+        };
+        responses: {
+            /** @description Legacy successor created or replayed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdventurePayload"];
+                };
+            };
+            /** @description Predecessor lifecycle, command fingerprint, or existing successor conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdventurePayload"];
                 };
             };
         };
@@ -2872,6 +2799,179 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseAuthResponse"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListPrivateWorldRevisionPayload"];
+                };
+            };
+        };
+    };
+    createStructured: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStructuredWorldRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePrivateWorldRevisionPayload"];
+                };
+            };
+        };
+    };
+    generate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomWorldRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePrivateWorldRevisionPayload"];
+                };
+            };
+        };
+    };
+    withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawWorldReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
+                };
+            };
+        };
+    };
+    submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitWorldReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGovernanceRevisionPayload"];
+                };
+            };
+        };
+    };
+    upload: {
+        parameters: {
+            query: {
+                commandId: string;
+                modelProfileCode: string;
+                worldId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePrivateWorldRevisionPayload"];
+                };
+            };
+        };
+    };
+    uploadStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCustomWorldUploadPayload"];
                 };
             };
         };

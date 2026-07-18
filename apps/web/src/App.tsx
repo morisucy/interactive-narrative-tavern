@@ -22,6 +22,7 @@ import {
 } from './services/playerQueries';
 import {
   createDraftAdventure,
+  createLegacySuccessor,
   mapAdventureToRecord,
   startOpeningAttempt,
   type GenerationAttempt,
@@ -32,6 +33,12 @@ import {
   runGenerationAttempt,
   stopGenerationAttempt,
 } from './services/generationAttemptFlow';
+import {
+  beginLegacySetup,
+  clearLegacySetup,
+  readLegacySetupForAccount,
+  type LegacySetupState,
+} from './services/legacySetup';
 import type { AdventureRecord, WorldType, DynamicAttribute, GameSetup, LLMResponsePayload } from './types';
 
 export type SetupPhase = 'setup' | 'creation' | 'opening' | 'playing' | 'endgame' | 'custom';
@@ -85,6 +92,7 @@ function App() {
   const [openingInitialOptions, setOpeningInitialOptions] = useState<LLMResponsePayload['next_options']>([]);
   const [activePath, setActivePath] = useState(() => window.location.pathname || '/');
   const [openingDraft, setOpeningDraft] = useState<PlayerAdventure | null>(null);
+  const [legacySetup, setLegacySetup] = useState<LegacySetupState | null>(null);
   const [openingError, setOpeningError] = useState<string | null>(null);
   const [isCancellingGeneration, setIsCancellingGeneration] = useState(false);
   const initialGenerationRecovery = useRef(activeGeneration);
@@ -97,6 +105,22 @@ function App() {
   const authUser = currentUser;
   const canPlay = currentUser?.status === 'ACTIVE' && capabilities?.featureFlags?.['gameplay.core'] === true;
   const canUseCustomWorld = Boolean(capabilities?.featureFlags?.['gameplay.custom-world']);
+
+  useEffect(() => {
+    if (!isAuthReady) return;
+    const accountId = currentUser?.userId;
+    if (!accountId) {
+      clearLegacySetup();
+      setLegacySetup(null);
+      return;
+    }
+    const stored = readLegacySetupForAccount(accountId);
+    if (stored) {
+      setLegacySetup(stored);
+      return;
+    }
+    setLegacySetup(null);
+  }, [currentUser?.userId, isAuthReady]);
 
   useEffect(() => {
     const command = initialGenerationRecovery.current;
@@ -145,6 +169,7 @@ function App() {
       .then((adventure) => {
         if (disposed) return;
         cachePlayerAdventure(queryClient, adventure);
+        setOpeningDraft(adventure);
         applyServerAdventure(adventure);
         const record = mapAdventureToRecord(adventure);
         setSetupData(record.setup);
@@ -398,8 +423,10 @@ function App() {
 
   const handleConfirmCreation = async (attrs: { id: string; value: number }[], talentIds: string[]) => {
     const dynamicAttrs: DynamicAttribute[] = attrs.map(a => ({ id: a.id, value: a.value }));
-    setAttributes(dynamicAttrs);
-    setTalents(talentIds);
+    if (!legacySetup) {
+      setAttributes(dynamicAttrs);
+      setTalents(talentIds);
+    }
 
     // 先清理旧数据，防止题材串扰
     useGameStore.getState().clearHistory();
@@ -419,24 +446,38 @@ function App() {
       const bio = [currentSetup.backstory, currentCharacter?.appearance]
         .filter(Boolean)
         .join('\n');
-      const draft = await createDraftAdventure({
-        worldRevisionId: currentSetup.worldRevisionId,
-        modelProfileCode: currentSetup.modelProfileCode,
-        character: {
-          name: currentSetup.playerName,
-          className: currentCharacter?.playerClass.trim() || 'Adventurer',
-          bio,
-          gender: currentCharacter?.gender || undefined,
-          attributes: currentSetup.worldType === 'custom_world'
-            ? {
-                resolve: attrs.find((attribute) => attribute.id === 'core')?.value ?? 3,
-                insight: attrs.find((attribute) => attribute.id === 'social')?.value ?? 3,
-                vitality: attrs.find((attribute) => attribute.id === 'survival')?.value ?? 3,
-              }
-            : Object.fromEntries(attrs.map((attribute) => [attribute.id, attribute.value])),
-          talentIds,
-        },
-      });
+      const character = {
+        name: currentSetup.playerName,
+        className: currentCharacter?.playerClass.trim() || 'Adventurer',
+        bio,
+        gender: currentCharacter?.gender || undefined,
+      };
+      const draft = legacySetup
+        ? await createLegacySuccessor(legacySetup.predecessorAdventureId, {
+            commandId: legacySetup.commandId,
+            worldRevisionId: currentSetup.worldRevisionId,
+            modelProfileCode: currentSetup.modelProfileCode,
+            character,
+          })
+        : await createDraftAdventure({
+            worldRevisionId: currentSetup.worldRevisionId,
+            modelProfileCode: currentSetup.modelProfileCode,
+            character: {
+              ...character,
+              attributes: currentSetup.worldType === 'custom_world'
+                ? {
+                    resolve: attrs.find((attribute) => attribute.id === 'core')?.value ?? 3,
+                    insight: attrs.find((attribute) => attribute.id === 'social')?.value ?? 3,
+                    vitality: attrs.find((attribute) => attribute.id === 'survival')?.value ?? 3,
+                  }
+                : Object.fromEntries(attrs.map((attribute) => [attribute.id, attribute.value])),
+              talentIds,
+            },
+          });
+      if (legacySetup) {
+        clearLegacySetup();
+        setLegacySetup(null);
+      }
       cachePlayerAdventure(queryClient, draft);
       setOpeningDraft(draft);
       applyServerAdventure(draft);
@@ -458,7 +499,8 @@ function App() {
     setOpeningError(null);
   };
 
-  const handleEndGame = () => {
+  const handleEndGame = (completedAdventure: PlayerAdventure) => {
+    setOpeningDraft(completedAdventure);
     // 先由 store 判定结局路线并进入终局状态
     endGame();
     // Bug 3 修复：只用 setupPhase 控制视图，不再设置 store phase
@@ -475,11 +517,35 @@ function App() {
     setCustomWorldConfig(null);
     setOpeningDraft(null);
     setOpeningError(null);
+    clearLegacySetup();
+    setLegacySetup(null);
+  };
+
+  const handleNewGamePlus = () => {
+    if (!openingDraft?.legacy.newGamePlusAvailable) {
+      setOpeningError('当前已完成的冒险不具备新周目资格。');
+      return;
+    }
+    if (!currentUser?.userId) {
+      setOpeningError('登录状态已失效，请重新登录。');
+      return;
+    }
+    const next = beginLegacySetup(openingDraft, currentUser.userId);
+    setLegacySetup(next);
+    useGameStore.getState().resetGame();
+    setMode('preset');
+    setSetupPhase('setup');
+    setOpeningInitialOptions([]);
+    setSetupData({ playerName: '', worldType: 'fantasy', backstory: '' });
+    setCustomWorldConfig(null);
+    setOpeningDraft(null);
+    setOpeningError(null);
   };
 
   const handleLoadHistory = async (record: AdventureRecord) => {
     const adventure = await queryClient.fetchQuery(playerAdventureQueryOptions(record.id));
     cachePlayerAdventure(queryClient, adventure);
+    setOpeningDraft(adventure);
     applyServerAdventure(adventure);
     const nextRecord = mapAdventureToRecord(adventure);
     setOpeningInitialOptions(nextRecord.pendingOptions || []);
@@ -640,6 +706,7 @@ function App() {
                         <SetupView
                             key={`setup-${setupData.playerName}-${setupData.worldType}-${setupData.backstory}`}
                             onLoadHistory={handleLoadHistory}
+                            legacyCycleNo={legacySetup?.nextCycleNo}
                         />
                       </motion.div>
                   )}
@@ -658,6 +725,7 @@ function App() {
                     characterInfo={characterInfo}
                     onConfirm={handleConfirmCreation}
                     onBack={handleBackToSetup}
+                    legacyMode={Boolean(legacySetup)}
                 />
               </motion.div>
           )}
@@ -757,7 +825,13 @@ function App() {
 
           {setupPhase === 'endgame' && (
               <motion.div key="endgame" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                <EndgameView onRestart={handleRestart} />
+                <EndgameView
+                  onRestart={handleRestart}
+                  onNewGamePlus={handleNewGamePlus}
+                  cycleNo={openingDraft?.legacy.cycleNo}
+                  newGamePlusAvailable={openingDraft?.legacy.newGamePlusAvailable}
+                  successorAdventureId={openingDraft?.legacy.successorAdventureId}
+                />
               </motion.div>
           )}
                 </>

@@ -22,6 +22,7 @@ type OpenApiResult<T> = {
 };
 
 export type CreateAdventureInput = components['schemas']['CreateAdventureRequest'];
+export type CreateLegacySuccessorInput = components['schemas']['CreateLegacySuccessorRequest'];
 
 export interface AdventureModelProfileOption {
   code: string;
@@ -75,6 +76,16 @@ export interface PlayerAdventure {
     endingType: string;
     createdAt: string;
   }>;
+  legacy: {
+    cycleNo: number;
+    newGamePlusAvailable: boolean;
+    predecessorAdventureId: string;
+    predecessorWorldName: string;
+    successorAdventureId: string;
+    successorWorldName: string;
+    inheritedAttributeBonuses: Record<string, number>;
+    inheritedTalentUnlocks: string[];
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -134,6 +145,19 @@ export async function getAdventure(adventureId: string): Promise<PlayerAdventure
 
 export async function createDraftAdventure(body: CreateAdventureInput): Promise<PlayerAdventure> {
   return adventure(await requestWithRefresh(() => javaApi.POST('/api/v1/adventures', { body })));
+}
+
+export async function createLegacySuccessor(
+  predecessorAdventureId: string,
+  body: CreateLegacySuccessorInput,
+): Promise<PlayerAdventure> {
+  return adventure(await requestWithRefresh(() => javaApi.POST(
+    '/api/v1/adventures/{predecessorAdventureId}/legacy-successor',
+    {
+      params: { path: { predecessorAdventureId } },
+      body,
+    },
+  )));
 }
 
 export async function changeAdventureModelProfile(
@@ -262,6 +286,7 @@ export function mapAdventureToRecord(payload: PlayerAdventure): AdventureRecord 
     finalComment: payload.status === 'COMPLETED' ? latestTurn?.storyText : undefined,
     endingRoute: payload.status === 'COMPLETED' ? ending.route : undefined,
     isFinished: payload.status === 'COMPLETED',
+    legacy: payload.legacy,
     customWorldConfig: null,
     pendingOptions: payload.snapshot.choices.map((choice) => ({
       choiceId: choice.choiceId,
@@ -339,6 +364,16 @@ function adventure(payload: components['schemas']['AdventurePayload']): PlayerAd
       endingType: turn.endingType ?? '',
       createdAt: required(turn.createdAt, 'Turn creation time'),
     })),
+    legacy: {
+      cycleNo: payload.legacy?.cycleNo ?? 1,
+      newGamePlusAvailable: payload.legacy?.newGamePlusAvailable ?? false,
+      predecessorAdventureId: payload.legacy?.predecessorAdventureId ?? '',
+      predecessorWorldName: payload.legacy?.predecessorWorldName ?? '',
+      successorAdventureId: payload.legacy?.successorAdventureId ?? '',
+      successorWorldName: payload.legacy?.successorWorldName ?? '',
+      inheritedAttributeBonuses: payload.legacy?.inheritedAttributeBonuses ?? {},
+      inheritedTalentUnlocks: payload.legacy?.inheritedTalentUnlocks ?? [],
+    },
     createdAt: required(payload.createdAt, 'Adventure creation time'),
     updatedAt: required(payload.updatedAt, 'Adventure update time'),
   };

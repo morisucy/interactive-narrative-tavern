@@ -1,0 +1,82 @@
+{
+  "worldCode": "EMBERFALL",
+  "worldName": "余烬边境",
+  "revisionNo": 2,
+  "schemaVersion": "intavern.world.v1",
+  "title": "余烬边境",
+  "theme": "边境奇幻",
+  "premise": "旧王国的余烬仍在北境燃烧，旅人必须在失落要塞与新生聚落之间作出选择。",
+  "opening": {
+    "location": "灰灯驿站",
+    "situation": "暴雪封住山口，一封没有署名的求援信被送到炉火旁。"
+  },
+  "talents": [
+    {
+      "id": "legacy-wayfinder",
+      "name": "传承寻路者",
+      "description": "从前一段完整旅程中继承的路径感知。"
+    }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": {
+      "resolve": 3,
+      "insight": 3,
+      "vitality": 3
+    },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 12,
+    "choices": {
+      "minimumCount": 1,
+      "maximumCount": 6,
+      "maximumTextLength": 300
+    },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "resolve": 1 },
+      "FREE_TEXT": { "insight": 1 }
+    },
+    "events": [
+      {
+        "code": "EMBER_WIND",
+        "description": "余烬风暴掠过边境，体力受到冲击。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 2,
+        "effects": { "vitality": -1 }
+      },
+      {
+        "code": "GUIDING_EMBER",
+        "description": "一簇引路余烬照亮了隐藏的线索。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 1,
+        "effects": { "insight": 1 }
+      }
+    ],
+    "endings": [
+      { "type": "FALLEN", "priority": 100, "attribute": "vitality", "comparison": "LTE", "threshold": 0 },
+      { "type": "WARDEN", "priority": 80, "attribute": "resolve", "comparison": "GTE", "threshold": 10 },
+      { "type": "SEER", "priority": 70, "attribute": "insight", "comparison": "GTE", "threshold": 10 },
+      { "type": "WANDERER", "priority": 1, "atMaxTurns": true }
+    ],
+    "newGamePlus": {
+      "qualifyingAttributeThreshold": 7,
+      "attributeBonusIncrement": 1,
+      "maximumAttributeBonus": 3,
+      "attributeSources": {
+        "resolve": "resolve",
+        "insight": "insight",
+        "vitality": "vitality"
+      },
+      "unlockedTalentIds": ["legacy-wayfinder"],
+      "talentSources": {
+        "legacy-wayfinder": "legacy-wayfinder"
+      }
+    }
+  }
+}

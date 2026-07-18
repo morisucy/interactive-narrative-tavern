@@ -69,12 +69,6 @@ export interface LLMResponsePayload {
   }>;
 }
 
-export interface NgPlusState {
-  cycleCount: number;           // 当前周目数（0=首周目）
-  inheritedBonuses: Record<string, number>;  // 属性ID → 继承加成值
-  unlockedTalentIds: string[];  // 解锁的高级天赋
-}
-
 export type EventTrigger = 'round_start' | 'low_attr' | 'high_attr' | 'random';
 export type EventSeverity = 'minor' | 'moderate' | 'major' | 'catastrophic';
 
@@ -154,6 +148,16 @@ export interface AdventureRecord {
   endingRoute?: EndingRoute;
   roundCount: number;
   isFinished: boolean;
+  legacy?: {
+    cycleNo: number;
+    newGamePlusAvailable: boolean;
+    predecessorAdventureId: string;
+    predecessorWorldName: string;
+    successorAdventureId: string;
+    successorWorldName: string;
+    inheritedAttributeBonuses: Record<string, number>;
+    inheritedTalentUnlocks: string[];
+  };
   customWorldConfig?: CustomWorldConfig | null;
   pendingOptions?: LLMResponsePayload['next_options'];
   pendingEvent?: string;

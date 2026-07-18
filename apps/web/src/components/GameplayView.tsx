@@ -24,7 +24,7 @@ import { getWorldConfig, hexToRgbStr } from '../worldConfigs';
 import type { LLMResponsePayload } from '../types';
 
 interface GameplayViewProps {
-  onEndGame: () => void;
+  onEndGame: (adventure: PlayerAdventure) => void;
   onExitToSetup: () => void;
   initialOptions?: LLMResponsePayload['next_options'];
 }
@@ -209,7 +209,7 @@ export function GameplayView({ onEndGame, onExitToSetup, initialOptions }: Gamep
       impact: {},
     }))));
     if (adventure.status === 'COMPLETED') {
-      setTimeout(() => onEndGame(), 0);
+      setTimeout(() => onEndGame(adventure), 0);
     }
   };
 

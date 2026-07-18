@@ -14,8 +14,10 @@ class OfficialWorldManifestValidatorTest {
 
   @Test
   void acceptsTheVersionedOfficialManifest() throws Exception {
-    try (var input = new ClassPathResource("reference/worlds/emberfall-v1.json").getInputStream()) {
-      assertThatCode(() -> validator.validate(objectMapper.readTree(input))).doesNotThrowAnyException();
+    for (String file : java.util.List.of("emberfall-v1.json", "emberfall-v2.json")) {
+      try (var input = new ClassPathResource("reference/worlds/" + file).getInputStream()) {
+        assertThatCode(() -> validator.validate(objectMapper.readTree(input))).doesNotThrowAnyException();
+      }
     }
   }
 

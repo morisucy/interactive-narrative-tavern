@@ -155,6 +155,76 @@
     )
   </insert>
 
+  <sql id="legacyColumns">
+    legacy."id" AS "legacyId",
+    legacy."accountId",
+    legacy."predecessorAdventureId",
+    legacy."successorAdventureId",
+    legacy."commandId",
+    legacy."requestHash",
+    legacy."cycleNo",
+    legacy."sourceWorldRevisionId",
+    legacy."targetWorldRevisionId",
+    legacy."sourceRuleSet",
+    legacy."targetRuleSet",
+    legacy."derivedFactsJson"::text AS "derivedFactsJson",
+    legacy."createdAt"
+  </sql>
+
+  <select id="findLegacyByPredecessor" resultType="com.intavern.adventure.persistence.AdventureLegacyRecord">
+    SELECT <include refid="legacyColumns"/>
+    FROM "AdventureLegacy" legacy
+    WHERE legacy."accountId" = #{accountId}
+      AND legacy."predecessorAdventureId" = #{predecessorAdventureId}
+  </select>
+
+  <select id="findLegacyBySuccessor" resultType="com.intavern.adventure.persistence.AdventureLegacyRecord">
+    SELECT <include refid="legacyColumns"/>
+    FROM "AdventureLegacy" legacy
+    WHERE legacy."accountId" = #{accountId}
+      AND legacy."successorAdventureId" = #{successorAdventureId}
+  </select>
+
+  <select id="findLegacyContext" resultType="com.intavern.adventure.persistence.AdventureLegacyContextRecord">
+    SELECT
+      COALESCE(incoming."cycleNo", outgoing."cycleNo" - 1, 1) AS "cycleNo",
+      incoming."predecessorAdventureId",
+      predecessor_world."name" AS "predecessorWorldName",
+      outgoing."successorAdventureId",
+      successor_world."name" AS "successorWorldName",
+      incoming."derivedFactsJson"::text AS "inheritedFactsJson"
+    FROM "GameSession" current_adventure
+    LEFT JOIN "AdventureLegacy" incoming
+      ON incoming."successorAdventureId" = current_adventure."id"
+    LEFT JOIN "GameSession" predecessor
+      ON predecessor."id" = incoming."predecessorAdventureId"
+    LEFT JOIN "WorldRevision" predecessor_revision
+      ON predecessor_revision."id" = predecessor."worldRevisionId"
+    LEFT JOIN "World" predecessor_world
+      ON predecessor_world."id" = predecessor_revision."worldId"
+    LEFT JOIN "AdventureLegacy" outgoing
+      ON outgoing."predecessorAdventureId" = current_adventure."id"
+    LEFT JOIN "GameSession" successor
+      ON successor."id" = outgoing."successorAdventureId"
+    LEFT JOIN "WorldRevision" successor_revision
+      ON successor_revision."id" = successor."worldRevisionId"
+    LEFT JOIN "World" successor_world
+      ON successor_world."id" = successor_revision."worldId"
+    WHERE current_adventure."id" = #{adventureId}
+  </select>
+
+  <insert id="insertAdventureLegacy">
+    INSERT INTO "AdventureLegacy" (
+      "id", "accountId", "predecessorAdventureId", "successorAdventureId", "commandId",
+      "requestHash", "cycleNo", "sourceWorldRevisionId", "targetWorldRevisionId",
+      "sourceRuleSet", "targetRuleSet", "derivedFactsJson", "createdAt"
+    ) VALUES (
+      #{legacyId}, #{accountId}, #{predecessorAdventureId}, #{successorAdventureId}, #{commandId},
+      #{requestHash}, #{cycleNo}, #{sourceWorldRevisionId}, #{targetWorldRevisionId},
+      #{sourceRuleSet}, #{targetRuleSet}, CAST(#{derivedFactsJson} AS JSONB), #{now}
+    )
+  </insert>
+
   <select id="findOwnedAdventure" resultMap="adventureRow">
     SELECT <include refid="adventureColumns"/>
     <include refid="adventureJoins"/>

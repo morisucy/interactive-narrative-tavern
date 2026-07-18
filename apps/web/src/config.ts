@@ -73,15 +73,6 @@ export const DEFAULT_MODEL_CONFIGS: Record<ModelProvider, ModelConfig> = {
 export const DEFAULT_PROVIDER: ModelProvider = 'lmstudio';
 
 // ============================================================
-// 新游+（NG+）配置
-// ============================================================
-export const NG_PLUS = {
-  ATTR_BONUS_PER_CYCLE: 1,     // 每周目属性初始值 +1
-  MAX_BONUS: 3,                // 最大继承加成
-  TALENT_UNLOCK_CYCLE: 2,      // 第2周目解锁 epic/legendary 天赋
-};
-
-// ============================================================
 // 回合引导配置
 // ============================================================
 /** 建议最大回合数，超过后向 LLM 注入收束引导 */
