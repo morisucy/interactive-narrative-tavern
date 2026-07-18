@@ -1,7 +1,7 @@
 import {
   createJavaApiClient,
   type components,
-} from '../../packages/api-client/src';
+} from '../../../../packages/api-client/src';
 import { ApiError, accessTokenStore } from './apiClient';
 import { attemptTokenRefresh } from './authClient';
 import type { AdventureRecord, EndingRoute, WorldType } from '../types';

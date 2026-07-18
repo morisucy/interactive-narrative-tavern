@@ -1,12 +1,12 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
-import type { AuthMeResponse, UserCapabilities } from '../../../../src/types'
+import type { AuthMeResponse, UserCapabilities } from '../types'
 import {
   clearPlayerAuthentication,
   playerAuthQueryKey,
   projectPlayerMenus,
   setPlayerAuthentication,
-} from '../../../../src/services/playerQueries'
+} from './playerQueries'
 
 const authentication: AuthMeResponse = {
   authenticated: true,

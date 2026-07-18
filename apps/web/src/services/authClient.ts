@@ -1,7 +1,7 @@
 import {
   createJavaApiClient,
   type components,
-} from '../../packages/api-client/src';
+} from '../../../../packages/api-client/src';
 import type {
   AuthMeResponse,
   AuthResponse,

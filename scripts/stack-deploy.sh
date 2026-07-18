@@ -120,7 +120,7 @@ nohup bash -lc "cd \"$ROOT_DIR/apps/server-java\" && set -a && source .env && se
 echo $! > "$API_PID_FILE"
 disown || true
 
-nohup bash -lc "cd \"$ROOT_DIR\" && exec ./node_modules/.bin/vite --host \"$WEB_HOST\" --port \"$WEB_PORT\"" >"$WEB_LOG" 2>&1 < /dev/null &
+nohup bash -lc "cd \"$ROOT_DIR/apps/web\" && exec ../../node_modules/.bin/vite --host \"$WEB_HOST\" --port \"$WEB_PORT\"" >"$WEB_LOG" 2>&1 < /dev/null &
 echo $! > "$WEB_PID_FILE"
 disown || true
 

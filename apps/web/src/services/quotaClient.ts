@@ -1,4 +1,4 @@
-import { createJavaApiClient, type components } from '../../packages/api-client/src';
+import { createJavaApiClient, type components } from '../../../../packages/api-client/src';
 import { ApiError, accessTokenStore } from './apiClient';
 
 export type PlayerQuotaSummary = components['schemas']['QuotaSummary'];

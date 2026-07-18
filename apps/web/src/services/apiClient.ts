@@ -1,4 +1,4 @@
-import { createMemoryAccessTokenStore } from '../../packages/api-client/src';
+import { createMemoryAccessTokenStore } from '../../../../packages/api-client/src';
 
 export const accessTokenStore = createMemoryAccessTokenStore();
 

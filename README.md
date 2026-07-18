@@ -4,7 +4,7 @@
 
 当前仓库已经具备：
 
-- React + Vite 前端
+- React + Vite Player Web（`apps/web`）
 - 本地 Docker 基础设施
 - Prisma 数据模型
 - NestJS 风格 API 骨架
@@ -15,7 +15,7 @@
 
 本地开发环境分为这几层：
 
-- `src/`: 现有前端应用
+- `apps/web`: Player Web 唯一实现和构建入口
 - `apps/api`: 本地后端骨架
 - `prisma/schema.prisma`: 数据库模型定义
 - `infra/docker-compose.yml`: 本地基础设施编排
