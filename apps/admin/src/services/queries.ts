@@ -13,6 +13,8 @@ import {
   revokeAccountRole,
   disableAccount,
   restoreAccount,
+  getAccountSessions,
+  revokeAccountSession,
   activateTestScenario,
   configureEphemeralProvider,
   deactivateTestScenario,
@@ -287,5 +289,24 @@ export function useRestoreAccountMutation() {
     mutationFn: ({ accountId, reason }: { accountId: string; reason: string }) =>
       restoreAccount(accountId, reason),
     onSuccess: () => invalidateAccountQueries(queryClient),
+  })
+}
+
+export function useAccountSessionsQuery(accountId: string) {
+  return useQuery({
+    queryKey: [...adminQueryKeys.accounts, 'sessions', accountId],
+    queryFn: () => getAccountSessions(accountId),
+    enabled: Boolean(accountId),
+  })
+}
+
+export function useRevokeSessionMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ accountId, sessionId, reason }: { accountId: string; sessionId: string; reason: string }) =>
+      revokeAccountSession(accountId, sessionId, reason),
+    onSuccess: (_result, variables) => queryClient.invalidateQueries({
+      queryKey: [...adminQueryKeys.accounts, 'sessions', variables.accountId],
+    }),
   })
 }

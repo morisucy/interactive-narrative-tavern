@@ -7,10 +7,69 @@ import {
   useRevokeAccountRoleMutation,
   useDisableAccountMutation,
   useRestoreAccountMutation,
+  useAccountSessionsQuery,
+  useRevokeSessionMutation,
 } from '../services/queries'
 
 function formatDate(value?: string): string {
   return value ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' }).format(new Date(value)) : '-'
+}
+
+function formatDateTime(value?: string): string {
+  return value ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '-'
+}
+
+function AccountSessionsPanel({ accountId, label }: { accountId: string; label: string }) {
+  const query = useAccountSessionsQuery(accountId)
+  const revokeMutation = useRevokeSessionMutation()
+  const sessions = query.data ?? []
+
+  const onRevoke = (sessionId: string) => {
+    const reason = window.prompt('请输入撤销该会话的原因（将记录到审计日志）')?.trim()
+    if (!reason) return
+    revokeMutation.mutate({ accountId, sessionId, reason })
+  }
+
+  return (
+    <div className="mt-4 rounded-md border border-neutral-200 bg-white">
+      <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
+        <h2 className="text-sm font-semibold text-neutral-800">会话 · {label}</h2>
+        <span className="text-xs text-neutral-400">仅展示会话元数据，不含令牌</span>
+      </div>
+      <div className="p-4">
+        {query.isError && <p role="alert" className="text-sm text-red-700">会话加载失败</p>}
+        {query.isPending && <p className="text-sm text-neutral-500">正在加载会话...</p>}
+        {revokeMutation.isError && <p role="alert" className="mb-2 text-sm text-red-700">撤销会话失败</p>}
+        {query.isSuccess && sessions.length === 0 && <p className="text-sm text-neutral-400">该账号暂无会话</p>}
+        {query.isSuccess && sessions.length > 0 && (
+          <ul className="space-y-2">
+            {sessions.map(session => (
+              <li key={session.sessionId} className="flex flex-col gap-2 rounded border border-neutral-200 p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className={`rounded px-2 py-0.5 font-medium ${session.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-100 text-neutral-500'}`}>{session.status}</span>
+                    <span className="truncate font-mono text-neutral-400">{session.sessionId}</span>
+                  </div>
+                  <div className="text-neutral-500">{session.ipAddress ?? '-'} · {session.userAgent ?? '未知设备'}</div>
+                  <div className="text-neutral-400">活跃 {formatDateTime(session.lastActiveAt)} · 过期 {formatDateTime(session.expiresAt)}</div>
+                </div>
+                {session.status === 'ACTIVE' && (
+                  <button
+                    type="button"
+                    disabled={revokeMutation.isPending && revokeMutation.variables?.sessionId === session.sessionId}
+                    onClick={() => onRevoke(session.sessionId ?? '')}
+                    className="shrink-0 rounded border border-red-300 px-3 py-1.5 text-red-700 hover:bg-red-50 disabled:opacity-40"
+                  >
+                    撤销
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  )
 }
 
 export default function Accounts() {
@@ -23,6 +82,7 @@ export default function Accounts() {
   const revokeRoleMutation = useRevokeAccountRoleMutation()
   const disableAccountMutation = useDisableAccountMutation()
   const restoreAccountMutation = useRestoreAccountMutation()
+  const [sessionsAccountId, setSessionsAccountId] = useState('')
   const accounts = accountsQuery.data?.items ?? []
   const activeMutation = assignRoleMutation.isPending ? assignRoleMutation : revokeRoleMutation
   const busy = activeMutation.isPending
@@ -74,18 +134,27 @@ export default function Accounts() {
     const accountId = account.accountId ?? ''
     const isDisabled = account.status === 'DISABLED'
     return (
-      <button
-        type="button"
-        disabled={supportBusy === accountId}
-        onClick={() => (isDisabled ? onRestore(accountId) : onDisable(accountId))}
-        className={`rounded px-3 py-1.5 text-sm disabled:opacity-40 ${
-          isDisabled
-            ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-            : 'border border-red-300 text-red-700 hover:bg-red-50'
-        }`}
-      >
-        {isDisabled ? '恢复账号' : '禁用账号'}
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={supportBusy === accountId}
+          onClick={() => (isDisabled ? onRestore(accountId) : onDisable(accountId))}
+          className={`rounded px-3 py-1.5 text-sm disabled:opacity-40 ${
+            isDisabled
+              ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+              : 'border border-red-300 text-red-700 hover:bg-red-50'
+          }`}
+        >
+          {isDisabled ? '恢复账号' : '禁用账号'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSessionsAccountId(current => (current === accountId ? '' : accountId))}
+          className="rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50"
+        >
+          {sessionsAccountId === accountId ? '收起会话' : '会话'}
+        </button>
+      </div>
     )
   }
 
@@ -198,6 +267,13 @@ export default function Accounts() {
           </div>
 
           {accounts.length === 0 && <p className="py-10 text-center text-sm text-neutral-400">暂无账号</p>}
+
+          {canManageSupport && sessionsAccountId && (
+            <AccountSessionsPanel
+              accountId={sessionsAccountId}
+              label={accounts.find(account => account.accountId === sessionsAccountId)?.email ?? sessionsAccountId}
+            />
+          )}
         </>
       )}
     </section>

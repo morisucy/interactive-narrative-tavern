@@ -4,6 +4,7 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.intavern.admin.AdminService.AdminAccountPayload;
 import com.intavern.admin.AdminService.AdminAttemptDiagnosticsPayload;
 import com.intavern.admin.AdminService.AdminAuditLogPayload;
+import com.intavern.admin.AdminService.AdminSessionPayload;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
@@ -122,6 +123,29 @@ public class AdminController {
     HttpServletRequest request
   ) {
     return responses.ok(adminService.listAdventureAttempts(principal(), adventureId), traceId(request));
+  }
+
+  @GetMapping("/accounts/{accountId}/sessions")
+  @SaCheckPermission(PermissionCatalog.ACCOUNT_SUPPORT_MANAGE)
+  public ApiResponse<List<AdminSessionPayload>> accountSessions(
+    @PathVariable String accountId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(adminService.listAccountSessions(principal(), accountId), traceId(request));
+  }
+
+  @PostMapping("/accounts/{accountId}/sessions/{sessionId}/revoke")
+  @SaCheckPermission(PermissionCatalog.ACCOUNT_SUPPORT_MANAGE)
+  public ApiResponse<AdminSessionPayload> revokeAccountSession(
+    @PathVariable String accountId,
+    @PathVariable String sessionId,
+    @Valid @RequestBody AccountSupportRequest body,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adminService.revokeSession(principal(), accountId, sessionId, body.reason(), traceId(request)),
+      traceId(request)
+    );
   }
 
   @GetMapping("/audit-logs")

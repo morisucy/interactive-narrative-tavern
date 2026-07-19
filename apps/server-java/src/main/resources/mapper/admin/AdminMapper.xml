@@ -127,6 +127,31 @@
     WHERE "userId" = #{accountId} AND "status" = 'ACTIVE'
   </update>
 
+  <select id="listAccountSessions" resultType="com.intavern.admin.persistence.AdminSessionRow">
+    SELECT
+      "id",
+      "status"::text AS "status",
+      "ipAddress",
+      "userAgent",
+      "deviceInfo"::text AS "deviceInfo",
+      "createdAt",
+      "lastActiveAt",
+      "expiresAt"
+    FROM "AuthSession"
+    WHERE "userId" = #{accountId}
+    ORDER BY "lastActiveAt" DESC, "id" DESC
+  </select>
+
+  <select id="findSessionOwner" resultType="string">
+    SELECT "userId" FROM "AuthSession" WHERE "id" = #{sessionId}
+  </select>
+
+  <update id="revokeSession">
+    UPDATE "AuthSession"
+    SET "status" = 'REVOKED', "updatedAt" = #{revokedAt}
+    WHERE "id" = #{sessionId} AND "userId" = #{accountId} AND "status" = 'ACTIVE'
+  </update>
+
   <insert id="insertAccountSupportAudit">
     INSERT INTO "AuditLog" (
       "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"

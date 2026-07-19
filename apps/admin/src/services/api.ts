@@ -23,6 +23,7 @@ export type AdminAccountPage = components['schemas']['PageResponseAdminAccountPa
 export type AdminAdventure = components['schemas']['AdminAdventureRecord']
 export type AdminAdventurePage = components['schemas']['PageResponseAdminAdventureRecord']
 export type AdminAttemptDiagnostics = components['schemas']['AdminAttemptDiagnosticsPayload']
+export type AdminSession = components['schemas']['AdminSessionPayload']
 export type ConfigurationRevision = components['schemas']['ConfigurationRevisionRecord']
 export type ConfigurationRevisionDetail = components['schemas']['ConfigurationRevisionDetail']
 export type TestConsoleStatus = components['schemas']['TestConsoleStatus']
@@ -164,6 +165,19 @@ export function disableAccount(accountId: string, reason: string): Promise<Admin
 export function restoreAccount(accountId: string, reason: string): Promise<AdminAccount> {
   return requestWithRefresh(() => javaApi.POST('/api/v1/admin/accounts/{accountId}/restore', {
     params: { path: { accountId } },
+    body: { reason },
+  }))
+}
+
+export function getAccountSessions(accountId: string): Promise<AdminSession[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/accounts/{accountId}/sessions', {
+    params: { path: { accountId } },
+  }))
+}
+
+export function revokeAccountSession(accountId: string, sessionId: string, reason: string): Promise<AdminSession> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/accounts/{accountId}/sessions/{sessionId}/revoke', {
+    params: { path: { accountId, sessionId } },
     body: { reason },
   }))
 }

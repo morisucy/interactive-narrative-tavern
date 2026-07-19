@@ -180,6 +180,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{accountId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accountSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{accountId}/sessions/{sessionId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeAccountSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/adventures": {
         parameters: {
             query?: never;
@@ -1001,6 +1033,19 @@ export interface components {
             targetType?: string;
             traceId?: string;
         };
+        AdminSessionPayload: {
+            /** Format: date-time */
+            createdAt?: string;
+            deviceInfo?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            ipAddress?: string;
+            /** Format: date-time */
+            lastActiveAt?: string;
+            sessionId?: string;
+            status?: string;
+            userAgent?: string;
+        };
         AdventureAttributeOptionPayload: {
             id?: string;
             /** Format: int32 */
@@ -1100,6 +1145,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseAdminSessionPayload: {
+            code?: string;
+            data?: components["schemas"]["AdminSessionPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseAdventurePayload: {
             code?: string;
             data?: components["schemas"]["AdventurePayload"];
@@ -1183,6 +1236,14 @@ export interface components {
         ApiResponseListAdminAttemptDiagnosticsPayload: {
             code?: string;
             data?: components["schemas"]["AdminAttemptDiagnosticsPayload"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseListAdminSessionPayload: {
+            code?: string;
+            data?: components["schemas"]["AdminSessionPayload"][];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -2121,6 +2182,55 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseAdminAccountPayload"];
+                };
+            };
+        };
+    };
+    accountSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAdminSessionPayload"];
+                };
+            };
+        };
+    };
+    revokeAccountSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountSupportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminSessionPayload"];
                 };
             };
         };

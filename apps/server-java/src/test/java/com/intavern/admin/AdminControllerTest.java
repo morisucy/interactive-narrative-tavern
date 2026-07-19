@@ -9,6 +9,7 @@ import com.intavern.admin.persistence.AdminMapper;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.admin.persistence.AdminAttemptDiagnosticsRow;
 import com.intavern.admin.persistence.AdminAuditLogRow;
+import com.intavern.admin.persistence.AdminSessionRow;
 import com.intavern.admin.persistence.AdminAccountRow;
 import com.intavern.auth.model.AuthPayloads.CapabilitiesPayload;
 import com.intavern.auth.model.AuthPayloads.ProfilePayload;
@@ -145,6 +146,21 @@ class AdminControllerTest {
 
     @Override
     public int revokeActiveSessionsForAccount(String accountId, Instant revokedAt) {
+      return 0;
+    }
+
+    @Override
+    public List<AdminSessionRow> listAccountSessions(String accountId) {
+      return List.of();
+    }
+
+    @Override
+    public String findSessionOwner(String sessionId) {
+      return null;
+    }
+
+    @Override
+    public int revokeSession(String accountId, String sessionId, Instant revokedAt) {
       return 0;
     }
 

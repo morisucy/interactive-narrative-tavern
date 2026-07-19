@@ -5,6 +5,7 @@ import com.intavern.admin.persistence.AdminAccountRow;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.admin.persistence.AdminAttemptDiagnosticsRow;
 import com.intavern.admin.persistence.AdminAuditLogRow;
+import com.intavern.admin.persistence.AdminSessionRow;
 import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
@@ -245,6 +246,48 @@ public class AdminService {
     );
   }
 
+  public List<AdminSessionPayload> listAccountSessions(AuthenticatedPrincipal principal, String accountId) {
+    if (adminMapper.findAccountById(accountId) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return adminMapper.listAccountSessions(accountId).stream().map(this::toSession).toList();
+  }
+
+  @Transactional
+  public AdminSessionPayload revokeSession(
+    AuthenticatedPrincipal principal,
+    String accountId,
+    String sessionId,
+    String reason,
+    String requestId
+  ) {
+    if (adminMapper.findAccountById(accountId) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    String owner = adminMapper.findSessionOwner(sessionId);
+    if (owner == null || !owner.equals(accountId)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    Instant revokedAt = clock.instant();
+    int revoked = adminMapper.revokeSession(accountId, sessionId, revokedAt);
+    auditSupport(
+      principal.accountId(), accountId, "ACCOUNT_SESSION_REVOKED", reason,
+      (revoked == 0 ? "ALREADY_INACTIVE" : "REVOKED") + ";sessionId=" + sessionId, requestId, revokedAt
+    );
+    return adminMapper.listAccountSessions(accountId).stream()
+      .filter(session -> session.id().equals(sessionId))
+      .findFirst()
+      .map(this::toSession)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+  }
+
+  private AdminSessionPayload toSession(AdminSessionRow row) {
+    return new AdminSessionPayload(
+      row.id(), row.status(), row.ipAddress(), row.userAgent(),
+      row.deviceInfo(), row.createdAt(), row.lastActiveAt(), row.expiresAt()
+    );
+  }
+
   private Pagination normalize(int page, int limit) {
     int normalizedPage = Math.max(1, page);
     int normalizedLimit = Math.max(1, Math.min(limit, 100));
@@ -313,6 +356,18 @@ public class AdminService {
     String traceId,
     String detail,
     Instant createdAt
+  ) {
+  }
+
+  public record AdminSessionPayload(
+    String sessionId,
+    String status,
+    String ipAddress,
+    String userAgent,
+    String deviceInfo,
+    Instant createdAt,
+    Instant lastActiveAt,
+    Instant expiresAt
   ) {
   }
 }

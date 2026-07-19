@@ -38,6 +38,16 @@ public interface AdminMapper {
     @Param("revokedAt") Instant revokedAt
   );
 
+  java.util.List<AdminSessionRow> listAccountSessions(@Param("accountId") String accountId);
+
+  String findSessionOwner(@Param("sessionId") String sessionId);
+
+  int revokeSession(
+    @Param("accountId") String accountId,
+    @Param("sessionId") String sessionId,
+    @Param("revokedAt") Instant revokedAt
+  );
+
   void insertAccountSupportAudit(
     @Param("id") String id,
     @Param("actorAccountId") String actorAccountId,
