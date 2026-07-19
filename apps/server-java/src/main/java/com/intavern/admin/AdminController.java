@@ -11,11 +11,15 @@ import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.security.CurrentUserContext;
 import com.intavern.security.PermissionCatalog;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -78,6 +82,32 @@ public class AdminController {
     );
   }
 
+  @PostMapping("/accounts/{accountId}/disable")
+  @SaCheckPermission(PermissionCatalog.ACCOUNT_SUPPORT_MANAGE)
+  public ApiResponse<AdminAccountPayload> disableAccount(
+    @PathVariable String accountId,
+    @Valid @RequestBody AccountSupportRequest body,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adminService.disableAccount(principal(), accountId, body.reason(), traceId(request)),
+      traceId(request)
+    );
+  }
+
+  @PostMapping("/accounts/{accountId}/restore")
+  @SaCheckPermission(PermissionCatalog.ACCOUNT_SUPPORT_MANAGE)
+  public ApiResponse<AdminAccountPayload> restoreAccount(
+    @PathVariable String accountId,
+    @Valid @RequestBody AccountSupportRequest body,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adminService.restoreAccount(principal(), accountId, body.reason(), traceId(request)),
+      traceId(request)
+    );
+  }
+
   private AuthenticatedPrincipal principal() {
     return CurrentUserContext.require();
   }
@@ -85,5 +115,8 @@ public class AdminController {
   private String traceId(HttpServletRequest request) {
     Object traceId = request.getAttribute(TraceIdFilter.MDC_KEY);
     return traceId instanceof String value ? value : "unknown";
+  }
+
+  public record AccountSupportRequest(@NotBlank String reason) {
   }
 }

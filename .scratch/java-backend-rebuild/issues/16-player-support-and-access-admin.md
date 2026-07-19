@@ -12,6 +12,19 @@ User stories: US-08, US-09, US-10, US-41, US-42, US-43, US-44, US-55
 
 Replace the generic Users/Sessions Admin pages with Player Support and Access and Features workspaces. Support staff can inspect and invoke bounded Account, Authentication Session, Adventure, Role, Feature, and menu commands; access administrators can create Roles from templates and configure Permissions and per-client navigation without frontend-only authorization.
 
+## Implementation Notes
+
+- Added a permission-gated Player Support account lifecycle command pair: `POST /api/v1/admin/accounts/{accountId}/disable` and `.../restore`, guarded by a new `account.support.manage` Permission (catalog + `V23` seed granted to the ADMIN role and ADMINISTRATOR Role Template; every catalog Permission stays enforced by an endpoint).
+- Disable sets the Account to `DISABLED` (an existing `UserStatus` value the auth login guard already rejects) and revokes its active Authentication Sessions, so both new logins and in-flight sessions are refused; restore returns it to `ACTIVE`. The command cannot set passwords, mint tokens, impersonate, or edit Adventure state, and refuses to disable the acting operator's own Account.
+- Both commands require a bounded non-blank reason and append an `AuditLog` record with actor, action, target, requestId/traceId, reason, and outcome.
+- The OpenAPI contract and generated TypeScript client were regenerated for the two endpoints; the Flyway RolePermission drift assertion was updated (ADMIN 17 -> 18).
+
+## Verification Notes
+
+- `AccountSupportAdminIntegrationTest` (PostgreSQL Testcontainers) passes 4/4: disable revokes the target's active session (subsequent `/account/me` is 401) and blocks re-login (403) with an `ACCOUNT_DISABLED` audit row and zero active sessions; restore re-activates and re-login succeeds with an `ACCOUNT_RESTORED` audit row; an account without `account.support.manage` is denied (403); disabling the acting operator's own account is refused (403); a blank reason is rejected (400).
+- `FlywaySchemaTest` (4/4), `AdminControllerTest` (2/2), and `OpenApiContractTest` (catalog/enforcement + committed contract) pass with the new Permission and endpoints.
+- Scope note: this slice delivers the Player Support account-lifecycle backend command with its authorization and audit. The remaining Issue 16 scope - the Player Support and Access/Features Admin web workspaces (Account/Session/Adventure/Attempt/Character routes; Adventure/Attempt diagnostics and active-Attempt cancel; Role/Permission/Role-Template/Client-Menu editors; Feature management; drawer/card responsive UI) - is not yet implemented and remains open. No acceptance box is ticked because each is a compound backend+UI requirement not yet fully met.
+
 ## Acceptance criteria
 
 - [ ] Player Support distinguishes Account, Authentication Session, Adventure, Generation Attempt, and Character in routes and labels.

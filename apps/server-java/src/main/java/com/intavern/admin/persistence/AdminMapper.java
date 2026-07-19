@@ -27,6 +27,28 @@ public interface AdminMapper {
 
   int revokeRole(@Param("accountId") String accountId, @Param("roleCode") String roleCode);
 
+  int updateAccountStatus(
+    @Param("accountId") String accountId,
+    @Param("status") String status,
+    @Param("updatedAt") Instant updatedAt
+  );
+
+  int revokeActiveSessionsForAccount(
+    @Param("accountId") String accountId,
+    @Param("revokedAt") Instant revokedAt
+  );
+
+  void insertAccountSupportAudit(
+    @Param("id") String id,
+    @Param("actorAccountId") String actorAccountId,
+    @Param("action") String action,
+    @Param("targetAccountId") String targetAccountId,
+    @Param("requestId") String requestId,
+    @Param("reason") String reason,
+    @Param("outcome") String outcome,
+    @Param("createdAt") Instant createdAt
+  );
+
   void insertRoleAssignmentAudit(
     @Param("id") String id,
     @Param("actorAccountId") String actorAccountId,

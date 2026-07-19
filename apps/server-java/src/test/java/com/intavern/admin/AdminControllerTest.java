@@ -137,6 +137,29 @@ class AdminControllerTest {
     }
 
     @Override
+    public int updateAccountStatus(String accountId, String status, Instant updatedAt) {
+      return 1;
+    }
+
+    @Override
+    public int revokeActiveSessionsForAccount(String accountId, Instant revokedAt) {
+      return 0;
+    }
+
+    @Override
+    public void insertAccountSupportAudit(
+      String id,
+      String actorAccountId,
+      String action,
+      String targetAccountId,
+      String requestId,
+      String reason,
+      String outcome,
+      Instant createdAt
+    ) {
+    }
+
+    @Override
     public long countAdventures() {
       return 1;
     }

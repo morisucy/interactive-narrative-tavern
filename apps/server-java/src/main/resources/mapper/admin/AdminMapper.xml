@@ -115,6 +115,27 @@
     )
   </insert>
 
+  <update id="updateAccountStatus">
+    UPDATE "User"
+    SET "status" = #{status}::"UserStatus", "updatedAt" = #{updatedAt}
+    WHERE "id" = #{accountId}
+  </update>
+
+  <update id="revokeActiveSessionsForAccount">
+    UPDATE "AuthSession"
+    SET "status" = 'REVOKED', "updatedAt" = #{revokedAt}
+    WHERE "userId" = #{accountId} AND "status" = 'ACTIVE'
+  </update>
+
+  <insert id="insertAccountSupportAudit">
+    INSERT INTO "AuditLog" (
+      "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
+    ) VALUES (
+      #{id}, #{actorAccountId}, #{action}, 'ACCOUNT', #{targetAccountId}, #{requestId},
+      jsonb_build_object('reason', #{reason}, 'outcome', #{outcome}), #{createdAt}
+    )
+  </insert>
+
   <select id="countAdventures" resultType="long">
     SELECT COUNT(*) FROM "GameSession"
   </select>

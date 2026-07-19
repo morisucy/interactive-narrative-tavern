@@ -125,6 +125,66 @@ public class AdminService {
     );
   }
 
+  @Transactional
+  public AdminAccountPayload disableAccount(
+    AuthenticatedPrincipal principal,
+    String accountId,
+    String reason,
+    String requestId
+  ) {
+    AdminAccountRow existing = adminMapper.findAccountById(accountId);
+    if (existing == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    if (accountId.equals(principal.accountId())) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    if (existing.roleCodes().contains("ADMIN") && adminMapper.countRoleAssignments("ADMIN") <= 1) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    Instant changedAt = clock.instant();
+    int revokedSessions = adminMapper.revokeActiveSessionsForAccount(accountId, changedAt);
+    adminMapper.updateAccountStatus(accountId, "DISABLED", changedAt);
+    auditSupport(
+      principal.accountId(), accountId, "ACCOUNT_DISABLED", reason,
+      "DISABLED;revokedSessions=" + revokedSessions, requestId, changedAt
+    );
+    return toPayload(adminMapper.findAccountById(accountId));
+  }
+
+  @Transactional
+  public AdminAccountPayload restoreAccount(
+    AuthenticatedPrincipal principal,
+    String accountId,
+    String reason,
+    String requestId
+  ) {
+    AdminAccountRow existing = adminMapper.findAccountById(accountId);
+    if (existing == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    Instant changedAt = clock.instant();
+    adminMapper.updateAccountStatus(accountId, "ACTIVE", changedAt);
+    auditSupport(
+      principal.accountId(), accountId, "ACCOUNT_RESTORED", reason, "ACTIVE", requestId, changedAt
+    );
+    return toPayload(adminMapper.findAccountById(accountId));
+  }
+
+  private void auditSupport(
+    String actorAccountId,
+    String targetAccountId,
+    String action,
+    String reason,
+    String outcome,
+    String requestId,
+    Instant createdAt
+  ) {
+    adminMapper.insertAccountSupportAudit(
+      UUID.randomUUID().toString(), actorAccountId, action, targetAccountId, requestId, reason, outcome, createdAt
+    );
+  }
+
   private Pagination normalize(int page, int limit) {
     int normalizedPage = Math.max(1, page);
     int normalizedLimit = Math.max(1, Math.min(limit, 100));

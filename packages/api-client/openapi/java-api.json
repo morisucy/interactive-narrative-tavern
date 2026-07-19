@@ -41,6 +41,15 @@
         },
         "type" : "object"
       },
+      "AccountSupportRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "ActivateScenarioRequest" : {
         "properties" : {
           "parameters" : {
@@ -2702,6 +2711,42 @@
         "tags" : [ "admin-controller" ]
       }
     },
+    "/api/v1/admin/accounts/{accountId}/disable" : {
+      "post" : {
+        "operationId" : "disableAccount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountSupportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdminAccountPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
     "/api/v1/admin/accounts/{accountId}/quota" : {
       "get" : {
         "operationId" : "account",
@@ -2762,6 +2807,42 @@
           }
         },
         "tags" : [ "quota-controller" ]
+      }
+    },
+    "/api/v1/admin/accounts/{accountId}/restore" : {
+      "post" : {
+        "operationId" : "restoreAccount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountSupportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdminAccountPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
       }
     },
     "/api/v1/admin/accounts/{accountId}/roles/{roleCode}" : {

@@ -8,6 +8,7 @@ public final class PermissionCatalog {
 
   public static final String ACCOUNT_PROFILE_UPDATE = "account.profile.update";
   public static final String ACCOUNT_READ = "account.read";
+  public static final String ACCOUNT_SUPPORT_MANAGE = "account.support.manage";
   public static final String ACCESS_ROLE_ASSIGN = "access.role.assign";
   public static final String AUTH_ME_READ = "auth.me.read";
   public static final String ADVENTURE_PLAY = "adventure.play";
@@ -27,6 +28,7 @@ public final class PermissionCatalog {
   private static final SortedSet<String> CODES = Collections.unmodifiableSortedSet(new TreeSet<>(java.util.Set.of(
     ACCOUNT_PROFILE_UPDATE,
     ACCOUNT_READ,
+    ACCOUNT_SUPPORT_MANAGE,
     ACCESS_ROLE_ASSIGN,
     AUTH_ME_READ,
     ADVENTURE_PLAY,
