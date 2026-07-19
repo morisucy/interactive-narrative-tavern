@@ -140,6 +140,26 @@
     SELECT COUNT(*) FROM "GameSession"
   </select>
 
+  <select id="adventureExists" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM "GameSession" WHERE "id" = #{adventureId})
+  </select>
+
+  <select id="listAttemptDiagnostics" resultType="com.intavern.admin.persistence.AdminAttemptDiagnosticsRow">
+    SELECT
+      attempt."id" AS "attemptId", attempt."kind", attempt."status",
+      attempt."commandId", attempt."expectedVersion",
+      attempt."modelProfileRevisionId", attempt."generationPolicyReleaseId",
+      attempt."providerModel", attempt."promptTokens", attempt."completionTokens",
+      attempt."failureCode", attempt."providerRequestCount",
+      reservation."status" AS "reservationStatus", reservation."reservedTokens",
+      attempt."cancellationRequestedAt", attempt."cancelledAt", attempt."requestTraceId",
+      attempt."createdAt", attempt."completedAt"
+    FROM "GenerationAttempt" attempt
+    JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+    WHERE attempt."adventureId" = #{adventureId}
+    ORDER BY attempt."createdAt", attempt."id"
+  </select>
+
   <select id="listAdventures" resultMap="AdminAdventureRecordMap">
     SELECT
       gs."id",

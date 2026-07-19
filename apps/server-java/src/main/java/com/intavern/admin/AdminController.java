@@ -2,6 +2,7 @@ package com.intavern.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.intavern.admin.AdminService.AdminAccountPayload;
+import com.intavern.admin.AdminService.AdminAttemptDiagnosticsPayload;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
@@ -13,6 +14,7 @@ import com.intavern.security.PermissionCatalog;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -106,6 +108,15 @@ public class AdminController {
       adminService.restoreAccount(principal(), accountId, body.reason(), traceId(request)),
       traceId(request)
     );
+  }
+
+  @GetMapping("/adventures/{adventureId}/attempts")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_READ)
+  public ApiResponse<List<AdminAttemptDiagnosticsPayload>> adventureAttempts(
+    @PathVariable String adventureId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(adminService.listAdventureAttempts(principal(), adventureId), traceId(request));
   }
 
   private AuthenticatedPrincipal principal() {

@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/adventures/{adventureId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["adventureAttempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reference-data/active": {
         parameters: {
             query?: never;
@@ -926,6 +942,38 @@ export interface components {
             worldName?: string;
             worldType?: string;
         };
+        AdminAttemptDiagnosticsPayload: {
+            attemptId?: string;
+            /** Format: date-time */
+            cancellationRequestedAt?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+            commandId?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: int32 */
+            completionTokens?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: int32 */
+            expectedVersion?: number;
+            failureCode?: string;
+            generationPolicyReleaseId?: string;
+            kind?: string;
+            modelProfileRevisionId?: string;
+            /** Format: int32 */
+            promptTokens?: number;
+            providerModel?: string;
+            /** Format: int32 */
+            providerRequestCount?: number;
+            requestTraceId?: string;
+            reservationStatus?: string;
+            /** Format: int32 */
+            reservedTokens?: number;
+            status?: string;
+        };
         AdventureAttributeOptionPayload: {
             id?: string;
             /** Format: int32 */
@@ -1100,6 +1148,14 @@ export interface components {
         ApiResponseGovernanceRevisionPayload: {
             code?: string;
             data?: components["schemas"]["GovernanceRevisionPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseListAdminAttemptDiagnosticsPayload: {
+            code?: string;
+            data?: components["schemas"]["AdminAttemptDiagnosticsPayload"][];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -2044,6 +2100,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResponseAdminAdventureRecord"];
+                };
+            };
+        };
+    };
+    adventureAttempts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAdminAttemptDiagnosticsPayload"];
                 };
             };
         };

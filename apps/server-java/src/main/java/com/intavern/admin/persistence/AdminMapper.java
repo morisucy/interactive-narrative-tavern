@@ -62,5 +62,9 @@ public interface AdminMapper {
 
   long countAdventures();
 
+  boolean adventureExists(@Param("adventureId") String adventureId);
+
+  List<AdminAttemptDiagnosticsRow> listAttemptDiagnostics(@Param("adventureId") String adventureId);
+
   List<AdminAdventureRecord> listAdventures(@Param("limit") int limit, @Param("offset") int offset);
 }

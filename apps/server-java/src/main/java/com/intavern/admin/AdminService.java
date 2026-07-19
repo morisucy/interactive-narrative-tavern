@@ -3,11 +3,13 @@ package com.intavern.admin;
 import com.intavern.admin.persistence.AdminMapper;
 import com.intavern.admin.persistence.AdminAccountRow;
 import com.intavern.admin.persistence.AdminAdventureRecord;
+import com.intavern.admin.persistence.AdminAttemptDiagnosticsRow;
 import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.security.AuthenticatedPrincipal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -185,6 +187,29 @@ public class AdminService {
     );
   }
 
+  public List<AdminAttemptDiagnosticsPayload> listAdventureAttempts(
+    AuthenticatedPrincipal principal,
+    String adventureId
+  ) {
+    if (!adminMapper.adventureExists(adventureId)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return adminMapper.listAttemptDiagnostics(adventureId).stream().map(this::toDiagnostics).toList();
+  }
+
+  private AdminAttemptDiagnosticsPayload toDiagnostics(AdminAttemptDiagnosticsRow row) {
+    Long durationMs = row.completedAt() == null
+      ? null
+      : Math.max(0L, Duration.between(row.createdAt(), row.completedAt()).toMillis());
+    return new AdminAttemptDiagnosticsPayload(
+      row.attemptId(), row.kind(), row.status(), row.commandId(), row.expectedVersion(),
+      row.modelProfileRevisionId(), row.generationPolicyReleaseId(), row.providerModel(),
+      row.promptTokens(), row.completionTokens(), row.failureCode(), row.providerRequestCount(),
+      row.reservationStatus(), row.reservedTokens(), row.cancellationRequestedAt(), row.cancelledAt(),
+      row.requestTraceId(), row.createdAt(), row.completedAt(), durationMs
+    );
+  }
+
   private Pagination normalize(int page, int limit) {
     int normalizedPage = Math.max(1, page);
     int normalizedLimit = Math.max(1, Math.min(limit, 100));
@@ -217,6 +242,30 @@ public class AdminService {
     List<String> roles,
     Instant createdAt,
     Instant lastLoginAt
+  ) {
+  }
+
+  public record AdminAttemptDiagnosticsPayload(
+    String attemptId,
+    String kind,
+    String status,
+    String commandId,
+    int expectedVersion,
+    String modelProfileRevisionId,
+    String generationPolicyReleaseId,
+    String providerModel,
+    Integer promptTokens,
+    Integer completionTokens,
+    String failureCode,
+    int providerRequestCount,
+    String reservationStatus,
+    int reservedTokens,
+    Instant cancellationRequestedAt,
+    Instant cancelledAt,
+    String requestTraceId,
+    Instant createdAt,
+    Instant completedAt,
+    Long durationMs
   ) {
   }
 }

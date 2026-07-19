@@ -317,6 +317,81 @@
         },
         "type" : "object"
       },
+      "AdminAttemptDiagnosticsPayload" : {
+        "properties" : {
+          "attemptId" : {
+            "type" : "string"
+          },
+          "cancellationRequestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "cancelledAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "commandId" : {
+            "type" : "string"
+          },
+          "completedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "completionTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "durationMs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expectedVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "failureCode" : {
+            "type" : "string"
+          },
+          "generationPolicyReleaseId" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "modelProfileRevisionId" : {
+            "type" : "string"
+          },
+          "promptTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "providerModel" : {
+            "type" : "string"
+          },
+          "providerRequestCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requestTraceId" : {
+            "type" : "string"
+          },
+          "reservationStatus" : {
+            "type" : "string"
+          },
+          "reservedTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AdventureAttributeOptionPayload" : {
         "properties" : {
           "id" : {
@@ -789,6 +864,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/GovernanceRevisionPayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseListAdminAttemptDiagnosticsPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminAttemptDiagnosticsPayload"
+            },
+            "type" : "array"
           },
           "message" : {
             "type" : "string"
@@ -2937,6 +3036,32 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponsePageResponseAdminAdventureRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/adventures/{adventureId}/attempts" : {
+      "get" : {
+        "operationId" : "adventureAttempts",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAdminAttemptDiagnosticsPayload"
                 }
               }
             },
