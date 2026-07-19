@@ -10,6 +10,8 @@ import {
   getAccounts,
   getAdventures,
   revokeAccountRole,
+  disableAccount,
+  restoreAccount,
   activateTestScenario,
   configureEphemeralProvider,
   deactivateTestScenario,
@@ -257,6 +259,24 @@ export function useRevokeAccountRoleMutation() {
   return useMutation({
     mutationFn: ({ accountId, roleCode }: { accountId: string; roleCode: string }) =>
       revokeAccountRole(accountId, roleCode),
+    onSuccess: () => invalidateAccountQueries(queryClient),
+  })
+}
+
+export function useDisableAccountMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ accountId, reason }: { accountId: string; reason: string }) =>
+      disableAccount(accountId, reason),
+    onSuccess: () => invalidateAccountQueries(queryClient),
+  })
+}
+
+export function useRestoreAccountMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ accountId, reason }: { accountId: string; reason: string }) =>
+      restoreAccount(accountId, reason),
     onSuccess: () => invalidateAccountQueries(queryClient),
   })
 }

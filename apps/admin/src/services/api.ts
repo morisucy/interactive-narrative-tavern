@@ -153,6 +153,20 @@ export function revokeAccountRole(accountId: string, roleCode: string): Promise<
   }))
 }
 
+export function disableAccount(accountId: string, reason: string): Promise<AdminAccount> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/accounts/{accountId}/disable', {
+    params: { path: { accountId } },
+    body: { reason },
+  }))
+}
+
+export function restoreAccount(accountId: string, reason: string): Promise<AdminAccount> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/accounts/{accountId}/restore', {
+    params: { path: { accountId } },
+    body: { reason },
+  }))
+}
+
 export function getAdventures(page = 1, limit = 20): Promise<AdminAdventurePage> {
   return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures', {
     params: { query: { page, limit } },

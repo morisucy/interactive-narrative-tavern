@@ -5,6 +5,8 @@ import {
   useAccountsQuery,
   useAssignAccountRoleMutation,
   useRevokeAccountRoleMutation,
+  useDisableAccountMutation,
+  useRestoreAccountMutation,
 } from '../services/queries'
 
 function formatDate(value?: string): string {
@@ -14,22 +16,31 @@ function formatDate(value?: string): string {
 export default function Accounts() {
   const { hasPermission } = useAdminAuth()
   const canAssignRoles = hasPermission('access.role.assign')
+  const canManageSupport = hasPermission('account.support.manage')
   const [roleDrafts, setRoleDrafts] = useState<Record<string, string>>({})
   const accountsQuery = useAccountsQuery()
   const assignRoleMutation = useAssignAccountRoleMutation()
   const revokeRoleMutation = useRevokeAccountRoleMutation()
+  const disableAccountMutation = useDisableAccountMutation()
+  const restoreAccountMutation = useRestoreAccountMutation()
   const accounts = accountsQuery.data?.items ?? []
   const activeMutation = assignRoleMutation.isPending ? assignRoleMutation : revokeRoleMutation
   const busy = activeMutation.isPending
     ? `${activeMutation.variables?.accountId}:${activeMutation.variables?.roleCode}`
     : ''
+  const supportMutation = disableAccountMutation.isPending ? disableAccountMutation : restoreAccountMutation
+  const supportBusy = supportMutation.isPending ? supportMutation.variables?.accountId ?? '' : ''
   const error = accountsQuery.isError
     ? '账号列表加载失败'
     : assignRoleMutation.isError
       ? `无法为账号分配角色 ${assignRoleMutation.variables?.roleCode ?? ''}`
       : revokeRoleMutation.isError
         ? `无法撤销角色 ${revokeRoleMutation.variables?.roleCode ?? ''}`
-        : ''
+        : disableAccountMutation.isError
+          ? '禁用账号失败（不能禁用自己或最后一名管理员）'
+          : restoreAccountMutation.isError
+            ? '恢复账号失败'
+            : ''
 
   const assignRole = (accountId: string) => {
     const roleCode = roleDrafts[accountId]?.trim().toUpperCase()
@@ -43,6 +54,39 @@ export default function Accounts() {
   const revokeRole = (accountId: string, roleCode: string) => {
     assignRoleMutation.reset()
     revokeRoleMutation.mutate({ accountId, roleCode })
+  }
+
+  const onDisable = (accountId: string) => {
+    const reason = window.prompt('请输入禁用原因（将记录到审计日志）')?.trim()
+    if (!reason) return
+    restoreAccountMutation.reset()
+    disableAccountMutation.mutate({ accountId, reason })
+  }
+
+  const onRestore = (accountId: string) => {
+    const reason = window.prompt('请输入恢复原因（将记录到审计日志）')?.trim()
+    if (!reason) return
+    disableAccountMutation.reset()
+    restoreAccountMutation.mutate({ accountId, reason })
+  }
+
+  const supportButton = (account: AdminAccount) => {
+    const accountId = account.accountId ?? ''
+    const isDisabled = account.status === 'DISABLED'
+    return (
+      <button
+        type="button"
+        disabled={supportBusy === accountId}
+        onClick={() => (isDisabled ? onRestore(accountId) : onDisable(accountId))}
+        className={`rounded px-3 py-1.5 text-sm disabled:opacity-40 ${
+          isDisabled
+            ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+            : 'border border-red-300 text-red-700 hover:bg-red-50'
+        }`}
+      >
+        {isDisabled ? '恢复账号' : '禁用账号'}
+      </button>
+    )
   }
 
   const roleEditor = (account: AdminAccount) => {
@@ -116,6 +160,7 @@ export default function Accounts() {
                   <th className="px-4 py-3">状态</th>
                   <th className="px-4 py-3">角色</th>
                   <th className="px-4 py-3">注册时间</th>
+                  {canManageSupport && <th className="px-4 py-3">支持操作</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
@@ -128,6 +173,7 @@ export default function Accounts() {
                     <td className="px-4 py-4 text-neutral-700">{account.status ?? '-'}</td>
                     <td className="px-4 py-4">{roleEditor(account)}</td>
                     <td className="px-4 py-4 text-neutral-500">{formatDate(account.createdAt)}</td>
+                    {canManageSupport && <td className="px-4 py-4">{supportButton(account)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -146,6 +192,7 @@ export default function Accounts() {
                 </div>
                 <div className="mt-4">{roleEditor(account)}</div>
                 <p className="mt-3 text-xs text-neutral-400">注册于 {formatDate(account.createdAt)}</p>
+                {canManageSupport && <div className="mt-3">{supportButton(account)}</div>}
               </article>
             ))}
           </div>
