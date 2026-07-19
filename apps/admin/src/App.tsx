@@ -9,6 +9,7 @@ import TestConsole from './pages/TestConsole'
 import Quota from './pages/Quota'
 import ContentGovernance from './pages/ContentGovernance'
 import AuditLogs from './pages/AuditLogs'
+import AccessControl from './pages/AccessControl'
 
 export default function App() {
   return (
@@ -44,6 +45,10 @@ export default function App() {
             <Route
               path="audit-logs"
               element={<RequirePermission permission="audit.read"><AuditLogs /></RequirePermission>}
+            />
+            <Route
+              path="access-control"
+              element={<RequirePermission permission="access.role.assign"><AccessControl /></RequirePermission>}
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

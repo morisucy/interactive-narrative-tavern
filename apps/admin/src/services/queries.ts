@@ -15,6 +15,7 @@ import {
   restoreAccount,
   getAccountSessions,
   revokeAccountSession,
+  getAccessCatalog,
   activateTestScenario,
   configureEphemeralProvider,
   deactivateTestScenario,
@@ -152,6 +153,13 @@ export function useAccountsQuery(page = 1, limit = 20) {
 
 export function useAdventuresQuery(page = 1, limit = 20) {
   return useQuery(adventuresQueryOptions(page, limit))
+}
+
+export function useAccessCatalogQuery() {
+  return useQuery({
+    queryKey: ['admin', 'access-catalog'] as const,
+    queryFn: getAccessCatalog,
+  })
 }
 
 export function useAdventureAttemptsQuery(adventureId: string) {

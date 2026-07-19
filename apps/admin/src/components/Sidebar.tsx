@@ -9,6 +9,7 @@ const items = [
   { to: '/reference-data', label: '版本化配置', menuCodes: ['reference-data'] },
   { to: '/content-governance', label: '内容治理', menuCodes: ['content-governance', 'content-governance-safety'] },
   { to: '/audit-logs', label: '审计日志', menuCodes: ['audit-logs'] },
+  { to: '/access-control', label: '访问控制', menuCodes: ['access-control'] },
   { to: '/test-console', label: '测试控制台', menuCodes: ['test-console'] },
 ]
 

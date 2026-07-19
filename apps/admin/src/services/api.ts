@@ -24,6 +24,9 @@ export type AdminAdventure = components['schemas']['AdminAdventureRecord']
 export type AdminAdventurePage = components['schemas']['PageResponseAdminAdventureRecord']
 export type AdminAttemptDiagnostics = components['schemas']['AdminAttemptDiagnosticsPayload']
 export type AdminSession = components['schemas']['AdminSessionPayload']
+export type AccessCatalog = components['schemas']['AccessCatalogPayload']
+export type AdminRole = components['schemas']['AdminRolePayload']
+export type AdminPermission = components['schemas']['AdminPermissionPayload']
 export type ConfigurationRevision = components['schemas']['ConfigurationRevisionRecord']
 export type ConfigurationRevisionDetail = components['schemas']['ConfigurationRevisionDetail']
 export type TestConsoleStatus = components['schemas']['TestConsoleStatus']
@@ -186,6 +189,10 @@ export function getAdventures(page = 1, limit = 20): Promise<AdminAdventurePage>
   return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures', {
     params: { query: { page, limit } },
   }))
+}
+
+export function getAccessCatalog(): Promise<AccessCatalog> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/access/catalog'))
 }
 
 export function getAdventureAttempts(adventureId: string): Promise<AdminAttemptDiagnostics[]> {
