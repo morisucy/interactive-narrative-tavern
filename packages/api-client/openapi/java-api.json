@@ -1,6 +1,23 @@
 {
   "components" : {
     "schemas" : {
+      "AccessCatalogPayload" : {
+        "properties" : {
+          "permissions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminPermissionPayload"
+            },
+            "type" : "array"
+          },
+          "roles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminRolePayload"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "AccountPayload" : {
         "properties" : {
           "accountId" : {
@@ -422,6 +439,47 @@
         },
         "type" : "object"
       },
+      "AdminPermissionPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "module" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdminRolePayload" : {
+        "properties" : {
+          "assignmentCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "isSystem" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "permissionCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "AdminSessionPayload" : {
         "properties" : {
           "createdAt" : {
@@ -662,6 +720,27 @@
             "type" : "string"
           },
           "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseAccessCatalogPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AccessCatalogPayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
             "type" : "string"
           }
         },
@@ -2922,6 +3001,24 @@
           }
         },
         "tags" : [ "account-controller" ]
+      }
+    },
+    "/api/v1/admin/access/catalog" : {
+      "get" : {
+        "operationId" : "accessCatalog",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAccessCatalogPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
       }
     },
     "/api/v1/admin/accounts" : {

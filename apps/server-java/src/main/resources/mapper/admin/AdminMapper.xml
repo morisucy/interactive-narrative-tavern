@@ -82,6 +82,29 @@
     SELECT EXISTS(SELECT 1 FROM "RoleDefinition" WHERE "code" = #{roleCode})
   </select>
 
+  <select id="listRoleAccess" resultType="com.intavern.admin.persistence.AdminRoleRow">
+    SELECT
+      role_def."code",
+      role_def."name",
+      role_def."description",
+      role_def."isSystem",
+      (SELECT COUNT(*) FROM "UserRoleAssignment" ura WHERE ura."roleId" = role_def."id") AS "assignmentCount",
+      COALESCE((
+        SELECT STRING_AGG(permission."code", ',' ORDER BY permission."code")
+        FROM "RolePermission" role_permission
+        JOIN "Permission" permission ON permission."id" = role_permission."permissionId"
+        WHERE role_permission."roleId" = role_def."id"
+      ), '') AS "permissionCodes"
+    FROM "RoleDefinition" role_def
+    ORDER BY role_def."code"
+  </select>
+
+  <select id="listPermissionCatalog" resultType="com.intavern.admin.persistence.AdminPermissionRow">
+    SELECT "code", "name", "module"::text AS "module"
+    FROM "Permission"
+    ORDER BY "code"
+  </select>
+
   <insert id="assignRole">
     INSERT INTO "UserRoleAssignment" (
       "id", "userId", "roleId", "assignedById", "assignmentSource", "assignedAt"

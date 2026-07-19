@@ -4,6 +4,7 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.intavern.admin.AdminService.AdminAccountPayload;
 import com.intavern.admin.AdminService.AdminAttemptDiagnosticsPayload;
 import com.intavern.admin.AdminService.AdminAuditLogPayload;
+import com.intavern.admin.AdminService.AccessCatalogPayload;
 import com.intavern.admin.AdminService.AdminSessionPayload;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.common.api.ApiResponse;
@@ -146,6 +147,12 @@ public class AdminController {
       adminService.revokeSession(principal(), accountId, sessionId, body.reason(), traceId(request)),
       traceId(request)
     );
+  }
+
+  @GetMapping("/access/catalog")
+  @SaCheckPermission(PermissionCatalog.ACCESS_ROLE_ASSIGN)
+  public ApiResponse<AccessCatalogPayload> accessCatalog(HttpServletRequest request) {
+    return responses.ok(adminService.accessCatalog(principal()), traceId(request));
   }
 
   @GetMapping("/audit-logs")

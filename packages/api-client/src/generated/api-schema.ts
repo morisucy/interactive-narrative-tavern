@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/access/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accessCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounts": {
         parameters: {
             query?: never;
@@ -872,6 +888,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccessCatalogPayload: {
+            permissions?: components["schemas"]["AdminPermissionPayload"][];
+            roles?: components["schemas"]["AdminRolePayload"][];
+        };
         AccountPayload: {
             accountId?: string;
             email?: string;
@@ -1033,6 +1053,20 @@ export interface components {
             targetType?: string;
             traceId?: string;
         };
+        AdminPermissionPayload: {
+            code?: string;
+            module?: string;
+            name?: string;
+        };
+        AdminRolePayload: {
+            /** Format: int64 */
+            assignmentCount?: number;
+            code?: string;
+            description?: string;
+            isSystem?: boolean;
+            name?: string;
+            permissionCodes?: string[];
+        };
         AdminSessionPayload: {
             /** Format: date-time */
             createdAt?: string;
@@ -1120,6 +1154,14 @@ export interface components {
             description?: string;
             id?: string;
             name?: string;
+        };
+        ApiResponseAccessCatalogPayload: {
+            code?: string;
+            data?: components["schemas"]["AccessCatalogPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
         };
         ApiResponseAccountProfilePayload: {
             code?: string;
@@ -2013,6 +2055,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseUsagePayload"];
+                };
+            };
+        };
+    };
+    accessCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAccessCatalogPayload"];
                 };
             };
         };

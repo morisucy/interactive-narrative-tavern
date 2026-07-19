@@ -5,6 +5,8 @@ import com.intavern.admin.persistence.AdminAccountRow;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.admin.persistence.AdminAttemptDiagnosticsRow;
 import com.intavern.admin.persistence.AdminAuditLogRow;
+import com.intavern.admin.persistence.AdminRoleRow;
+import com.intavern.admin.persistence.AdminPermissionRow;
 import com.intavern.admin.persistence.AdminSessionRow;
 import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
@@ -288,6 +290,19 @@ public class AdminService {
     );
   }
 
+  public AccessCatalogPayload accessCatalog(AuthenticatedPrincipal principal) {
+    List<AdminRolePayload> roles = adminMapper.listRoleAccess().stream()
+      .map(row -> new AdminRolePayload(
+        row.code(), row.name(), row.description(), row.isSystem(), row.assignmentCount(),
+        row.permissionCodes().isBlank() ? List.of() : Arrays.stream(row.permissionCodes().split(",")).toList()
+      ))
+      .toList();
+    List<AdminPermissionPayload> permissions = adminMapper.listPermissionCatalog().stream()
+      .map(row -> new AdminPermissionPayload(row.code(), row.name(), row.module()))
+      .toList();
+    return new AccessCatalogPayload(roles, permissions);
+  }
+
   private Pagination normalize(int page, int limit) {
     int normalizedPage = Math.max(1, page);
     int normalizedLimit = Math.max(1, Math.min(limit, 100));
@@ -368,6 +383,29 @@ public class AdminService {
     Instant createdAt,
     Instant lastActiveAt,
     Instant expiresAt
+  ) {
+  }
+
+  public record AdminRolePayload(
+    String code,
+    String name,
+    String description,
+    boolean isSystem,
+    long assignmentCount,
+    List<String> permissionCodes
+  ) {
+  }
+
+  public record AdminPermissionPayload(
+    String code,
+    String name,
+    String module
+  ) {
+  }
+
+  public record AccessCatalogPayload(
+    List<AdminRolePayload> roles,
+    List<AdminPermissionPayload> permissions
   ) {
   }
 }

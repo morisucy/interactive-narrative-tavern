@@ -18,6 +18,10 @@ public interface AdminMapper {
 
   boolean roleExists(@Param("roleCode") String roleCode);
 
+  List<AdminRoleRow> listRoleAccess();
+
+  List<AdminPermissionRow> listPermissionCatalog();
+
   int assignRole(
     @Param("accountId") String accountId,
     @Param("roleCode") String roleCode,

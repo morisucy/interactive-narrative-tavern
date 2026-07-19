@@ -9,6 +9,8 @@ import com.intavern.admin.persistence.AdminMapper;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.admin.persistence.AdminAttemptDiagnosticsRow;
 import com.intavern.admin.persistence.AdminAuditLogRow;
+import com.intavern.admin.persistence.AdminRoleRow;
+import com.intavern.admin.persistence.AdminPermissionRow;
 import com.intavern.admin.persistence.AdminSessionRow;
 import com.intavern.admin.persistence.AdminAccountRow;
 import com.intavern.auth.model.AuthPayloads.CapabilitiesPayload;
@@ -114,6 +116,16 @@ class AdminControllerTest {
     @Override
     public boolean roleExists(String roleCode) {
       return !"ROOT".equals(roleCode);
+    }
+
+    @Override
+    public List<AdminRoleRow> listRoleAccess() {
+      return List.of();
+    }
+
+    @Override
+    public List<AdminPermissionRow> listPermissionCatalog() {
+      return List.of();
     }
 
     @Override
