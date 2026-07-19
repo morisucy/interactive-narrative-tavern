@@ -31,7 +31,8 @@ Deliver the Admin workspaces for World/Revision review, Publication Review, Safe
 ## Implementation notes (partial — backend Audit query slice)
 
 This increment lands the read side of the Audit surface only; the governance
-queues, review/safety decision workflows, and Admin UI are still outstanding.
+queues, review/safety decision workflows, and their Admin UI are still
+outstanding. The Audit query now has both a backend API and an Admin page.
 
 - Added the `audit.read` Permission (`PermissionCatalog.AUDIT_READ`) seeded by
   Flyway `V24__audit_read_permission.sql` and granted to `role-admin` and the
@@ -46,6 +47,20 @@ queues, review/safety decision workflows, and Admin UI are still outstanding.
   prompt/response content is never stored in `AuditLog`, so it cannot leak here.
 - OpenAPI contract + generated TS client regenerated; the contract test's
   bidirectional catalog check confirms `audit.read` is both seeded and enforced.
+
+### Admin UI (Audit workspace)
+
+- New `apps/admin` page `AuditLogs.tsx` at route `/audit-logs`, guarded by
+  `RequirePermission audit.read`; wired via `api.getAuditLogs` +
+  `useAuditLogsQuery` (TanStack Query) to the endpoint above.
+- Filters (operator / target / action / from / to) with `datetime-local`
+  normalised to ISO instants, plus newest-first paging (prev/next + total).
+- Responsive: desktop table and phone card list, matching the Accounts page
+  pattern; detail shows action metadata only.
+- Nav is display-only: Flyway `V25__audit_admin_menu.sql` seeds the
+  `audit-logs` `ClientMenu` (requiredPermissionCode `audit.read`) and grants it
+  to `role-admin` (`RoleMenuGrant`) and the administrator template
+  (`RoleTemplateMenuGrant`). Security stays with the Permission + route guard.
 
 Still outstanding for this Issue (not delivered here): the Content Governance
 queues (validation / Publication Review / Safety Block / upload-failure /
@@ -66,4 +81,9 @@ boxes remain unchecked because each spans more than this backend slice.
 - `FlywaySchemaTest` updated and green: `RolePermission` count `ADMIN:19`,
   `Permission` code set stays equal to `PermissionCatalog.codes()`.
 - `OpenApiContractTest` 2/2 with contract regenerated.
+- Admin UI: `npm run build` (tsc + vite) green, `vitest` 6/6 green; the audit
+  page typechecks against the generated client. FlywaySchemaTest 4/4 after V25
+  (ClientMenu→Permission referential-integrity check passes for `audit.read`).
+  Browser E2E across the four viewports is an honest follow-up (no Playwright
+  suite exists for `apps/admin` yet).
 - Command: `TMPDIR="$PWD/.runtime-cutover/tmp" mvn -f apps/server-java/pom.xml -Dtest=AdminAuditLogQueryIntegrationTest,AdminControllerTest,FlywaySchemaTest test`.

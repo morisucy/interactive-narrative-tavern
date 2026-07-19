@@ -8,6 +8,7 @@ import ReferenceData from './pages/ReferenceData'
 import TestConsole from './pages/TestConsole'
 import Quota from './pages/Quota'
 import ContentGovernance from './pages/ContentGovernance'
+import AuditLogs from './pages/AuditLogs'
 
 export default function App() {
   return (
@@ -39,6 +40,10 @@ export default function App() {
             <Route
               path="adventures"
               element={<RequirePermission permission="adventure.read"><Adventures /></RequirePermission>}
+            />
+            <Route
+              path="audit-logs"
+              element={<RequirePermission permission="audit.read"><AuditLogs /></RequirePermission>}
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

@@ -38,6 +38,18 @@ export type QuotaAdjustmentRequest = components['schemas']['AdjustmentRequest']
 export type GovernanceRevision = components['schemas']['GovernanceRevisionPayload']
 export type WorldReviewDecisionRequest = components['schemas']['WorldReviewDecisionRequest']
 export type WorldSafetyActionRequest = components['schemas']['WorldSafetyActionRequest']
+export type AdminAuditLog = components['schemas']['AdminAuditLogPayload']
+export type AdminAuditLogPage = components['schemas']['PageResponseAdminAuditLogPayload']
+
+export type AuditLogFilters = {
+  actor?: string
+  action?: string
+  target?: string
+  from?: string
+  to?: string
+  page?: number
+  limit?: number
+}
 
 export const AUTH_EXPIRED_EVENT = 'intavern:admin-auth-expired'
 
@@ -144,6 +156,23 @@ export function revokeAccountRole(accountId: string, roleCode: string): Promise<
 export function getAdventures(page = 1, limit = 20): Promise<AdminAdventurePage> {
   return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures', {
     params: { query: { page, limit } },
+  }))
+}
+
+export function getAuditLogs(filters: AuditLogFilters = {}): Promise<AdminAuditLogPage> {
+  const { actor, action, target, from, to, page = 1, limit = 20 } = filters
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/audit-logs', {
+    params: {
+      query: {
+        actor: actor || undefined,
+        action: action || undefined,
+        target: target || undefined,
+        from: from || undefined,
+        to: to || undefined,
+        page,
+        limit,
+      },
+    },
   }))
 }
 

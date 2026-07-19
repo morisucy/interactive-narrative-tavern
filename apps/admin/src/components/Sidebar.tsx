@@ -8,6 +8,7 @@ const items = [
   { to: '/quota', label: '配额与用量', menuCodes: ['quota'] },
   { to: '/reference-data', label: '版本化配置', menuCodes: ['reference-data'] },
   { to: '/content-governance', label: '内容治理', menuCodes: ['content-governance', 'content-governance-safety'] },
+  { to: '/audit-logs', label: '审计日志', menuCodes: ['audit-logs'] },
   { to: '/test-console', label: '测试控制台', menuCodes: ['test-console'] },
 ]
 

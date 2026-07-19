@@ -31,6 +31,8 @@ import {
   changeWorldSafetyBlock,
   type WorldReviewDecisionRequest,
   type WorldSafetyActionRequest,
+  getAuditLogs,
+  type AuditLogFilters,
 } from './api'
 
 export const adminQueryKeys = {
@@ -40,6 +42,23 @@ export const adminQueryKeys = {
   testConsole: ['admin', 'test-console'] as const,
   quota: ['admin', 'quota'] as const,
   worldGovernance: ['admin', 'world-governance'] as const,
+  auditLogs: ['admin', 'audit-logs'] as const,
+}
+
+export function useAuditLogsQuery(filters: AuditLogFilters) {
+  return useQuery({
+    queryKey: [
+      ...adminQueryKeys.auditLogs,
+      filters.actor ?? '',
+      filters.action ?? '',
+      filters.target ?? '',
+      filters.from ?? '',
+      filters.to ?? '',
+      filters.page ?? 1,
+      filters.limit ?? 20,
+    ],
+    queryFn: () => getAuditLogs(filters),
+  })
 }
 
 export function useWorldGovernanceQuery(reviewStatus?: string, blocked?: boolean) {
