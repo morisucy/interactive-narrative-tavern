@@ -10,7 +10,7 @@ SELECT json_build_object(
     'audit_logs', (SELECT COUNT(*) FROM "AuditLog"),
     'usage_rows', (SELECT COUNT(*) FROM "QuotaUsage"),
     'quarantine', (SELECT COUNT(*) FROM "MigrationQuarantine"),
-    'flyway_version', (SELECT COALESCE(MAX("version"), 'none') FROM "flyway_schema_history" WHERE "success" = TRUE)
+    'flyway_version', (SELECT COALESCE((SELECT "version" FROM "flyway_schema_history" WHERE "success" = TRUE ORDER BY "installed_rank" DESC LIMIT 1), 'none'))
   ),
   'checks', json_build_object(
     'active_auth_sessions', (SELECT COUNT(*) FROM "AuthSession" WHERE "status" = 'ACTIVE'),
