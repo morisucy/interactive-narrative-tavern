@@ -9,6 +9,7 @@ import {
   assignAccountRole,
   getAccounts,
   getAdventures,
+  getAdventureAttempts,
   revokeAccountRole,
   disableAccount,
   restoreAccount,
@@ -149,6 +150,14 @@ export function useAccountsQuery(page = 1, limit = 20) {
 
 export function useAdventuresQuery(page = 1, limit = 20) {
   return useQuery(adventuresQueryOptions(page, limit))
+}
+
+export function useAdventureAttemptsQuery(adventureId: string) {
+  return useQuery({
+    queryKey: [...adminQueryKeys.adventures, 'attempts', adventureId],
+    queryFn: () => getAdventureAttempts(adventureId),
+    enabled: Boolean(adventureId),
+  })
 }
 
 export function useAccountQuotaQuery(accountId: string) {

@@ -22,6 +22,7 @@ export type AdminAccount = components['schemas']['AdminAccountPayload']
 export type AdminAccountPage = components['schemas']['PageResponseAdminAccountPayload']
 export type AdminAdventure = components['schemas']['AdminAdventureRecord']
 export type AdminAdventurePage = components['schemas']['PageResponseAdminAdventureRecord']
+export type AdminAttemptDiagnostics = components['schemas']['AdminAttemptDiagnosticsPayload']
 export type ConfigurationRevision = components['schemas']['ConfigurationRevisionRecord']
 export type ConfigurationRevisionDetail = components['schemas']['ConfigurationRevisionDetail']
 export type TestConsoleStatus = components['schemas']['TestConsoleStatus']
@@ -170,6 +171,12 @@ export function restoreAccount(accountId: string, reason: string): Promise<Admin
 export function getAdventures(page = 1, limit = 20): Promise<AdminAdventurePage> {
   return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures', {
     params: { query: { page, limit } },
+  }))
+}
+
+export function getAdventureAttempts(adventureId: string): Promise<AdminAttemptDiagnostics[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures/{adventureId}/attempts', {
+    params: { path: { adventureId } },
   }))
 }
 
