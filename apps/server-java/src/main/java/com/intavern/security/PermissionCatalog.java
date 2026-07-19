@@ -13,6 +13,7 @@ public final class PermissionCatalog {
   public static final String AUTH_ME_READ = "auth.me.read";
   public static final String ADVENTURE_PLAY = "adventure.play";
   public static final String ADVENTURE_READ = "adventure.read";
+  public static final String AUDIT_READ = "audit.read";
   public static final String QUOTA_USAGE_READ = "quota.usage.read";
   public static final String QUOTA_ADJUSTMENT_CREATE = "quota.adjustment.create";
   public static final String REFERENCE_CONFIG_READ = "reference.config.read";
@@ -33,6 +34,7 @@ public final class PermissionCatalog {
     AUTH_ME_READ,
     ADVENTURE_PLAY,
     ADVENTURE_READ,
+    AUDIT_READ,
     QUOTA_USAGE_READ,
     QUOTA_ADJUSTMENT_CREATE,
     REFERENCE_CONFIG_READ,

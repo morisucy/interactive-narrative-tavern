@@ -177,4 +177,46 @@
     OFFSET #{offset}
   </select>
 
+  <sql id="auditLogFilters">
+    <where>
+      <if test="actorAccountId != null and actorAccountId != ''">
+        AND "operatorUserId" = #{actorAccountId}
+      </if>
+      <if test="action != null and action != ''">
+        AND "action" = #{action}
+      </if>
+      <if test="targetId != null and targetId != ''">
+        AND "targetId" = #{targetId}
+      </if>
+      <if test="from != null">
+        AND "createdAt" &gt;= #{from}
+      </if>
+      <if test="to != null">
+        AND "createdAt" &lt; #{to}
+      </if>
+    </where>
+  </sql>
+
+  <select id="countAuditLogs" resultType="long">
+    SELECT COUNT(*) FROM "AuditLog"
+    <include refid="auditLogFilters"/>
+  </select>
+
+  <select id="listAuditLogs" resultType="com.intavern.admin.persistence.AdminAuditLogRow">
+    SELECT
+      "id",
+      "operatorUserId" AS "actorAccountId",
+      "action",
+      "targetType",
+      "targetId",
+      "requestId" AS "traceId",
+      "detailJson"::text AS "detail",
+      "createdAt"
+    FROM "AuditLog"
+    <include refid="auditLogFilters"/>
+    ORDER BY "createdAt" DESC, "id" DESC
+    LIMIT #{limit}
+    OFFSET #{offset}
+  </select>
+
 </mapper>

@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["auditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reference-data/active": {
         parameters: {
             query?: never;
@@ -974,6 +990,17 @@ export interface components {
             reservedTokens?: number;
             status?: string;
         };
+        AdminAuditLogPayload: {
+            action?: string;
+            actorAccountId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            detail?: string;
+            id?: string;
+            targetId?: string;
+            targetType?: string;
+            traceId?: string;
+        };
         AdventureAttributeOptionPayload: {
             id?: string;
             /** Format: int32 */
@@ -1248,6 +1275,14 @@ export interface components {
         ApiResponsePageResponseAdminAdventureRecord: {
             code?: string;
             data?: components["schemas"]["PageResponseAdminAdventureRecord"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponsePageResponseAdminAuditLogPayload: {
+            code?: string;
+            data?: components["schemas"]["PageResponseAdminAuditLogPayload"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -1550,6 +1585,15 @@ export interface components {
         };
         PageResponseAdminAdventureRecord: {
             items?: components["schemas"]["AdminAdventureRecord"][];
+            /** Format: int32 */
+            limit?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResponseAdminAuditLogPayload: {
+            items?: components["schemas"]["AdminAuditLogPayload"][];
             /** Format: int32 */
             limit?: number;
             /** Format: int32 */
@@ -2122,6 +2166,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListAdminAttemptDiagnosticsPayload"];
+                };
+            };
+        };
+    };
+    auditLogs: {
+        parameters: {
+            query?: {
+                actor?: string;
+                action?: string;
+                target?: string;
+                from?: string;
+                to?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePageResponseAdminAuditLogPayload"];
                 };
             };
         };

@@ -3,10 +3,13 @@ package com.intavern.admin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.intavern.admin.AdminService.AdminAccountPayload;
 import com.intavern.admin.AdminService.AdminAttemptDiagnosticsPayload;
+import com.intavern.admin.AdminService.AdminAuditLogPayload;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.api.PageResponse;
+import com.intavern.common.error.BusinessException;
+import com.intavern.common.error.ErrorCode;
 import com.intavern.common.web.TraceIdFilter;
 import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.security.CurrentUserContext;
@@ -14,6 +17,8 @@ import com.intavern.security.PermissionCatalog;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -117,6 +122,37 @@ public class AdminController {
     HttpServletRequest request
   ) {
     return responses.ok(adminService.listAdventureAttempts(principal(), adventureId), traceId(request));
+  }
+
+  @GetMapping("/audit-logs")
+  @SaCheckPermission(PermissionCatalog.AUDIT_READ)
+  public ApiResponse<PageResponse<AdminAuditLogPayload>> auditLogs(
+    @RequestParam(required = false) String actor,
+    @RequestParam(required = false) String action,
+    @RequestParam(required = false) String target,
+    @RequestParam(required = false) String from,
+    @RequestParam(required = false) String to,
+    @RequestParam(defaultValue = "1") int page,
+    @RequestParam(defaultValue = "20") int limit,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adminService.listAuditLogs(
+        principal(), actor, action, target, parseInstant(from), parseInstant(to), page, limit
+      ),
+      traceId(request)
+    );
+  }
+
+  private Instant parseInstant(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    try {
+      return Instant.parse(value);
+    } catch (DateTimeParseException ex) {
+      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+    }
   }
 
   private AuthenticatedPrincipal principal() {

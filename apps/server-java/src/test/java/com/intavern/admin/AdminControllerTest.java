@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.intavern.admin.persistence.AdminMapper;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.admin.persistence.AdminAttemptDiagnosticsRow;
+import com.intavern.admin.persistence.AdminAuditLogRow;
 import com.intavern.admin.persistence.AdminAccountRow;
 import com.intavern.auth.model.AuthPayloads.CapabilitiesPayload;
 import com.intavern.auth.model.AuthPayloads.ProfilePayload;
@@ -172,6 +173,20 @@ class AdminControllerTest {
 
     @Override
     public List<AdminAttemptDiagnosticsRow> listAttemptDiagnostics(String adventureId) {
+      return List.of();
+    }
+
+    @Override
+    public long countAuditLogs(
+      String actorAccountId, String action, String targetId, Instant from, Instant to
+    ) {
+      return 0;
+    }
+
+    @Override
+    public List<AdminAuditLogRow> listAuditLogs(
+      String actorAccountId, String action, String targetId, Instant from, Instant to, int limit, int offset
+    ) {
       return List.of();
     }
 

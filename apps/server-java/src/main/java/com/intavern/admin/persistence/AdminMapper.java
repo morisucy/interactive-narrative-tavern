@@ -67,4 +67,22 @@ public interface AdminMapper {
   List<AdminAttemptDiagnosticsRow> listAttemptDiagnostics(@Param("adventureId") String adventureId);
 
   List<AdminAdventureRecord> listAdventures(@Param("limit") int limit, @Param("offset") int offset);
+
+  long countAuditLogs(
+    @Param("actorAccountId") String actorAccountId,
+    @Param("action") String action,
+    @Param("targetId") String targetId,
+    @Param("from") Instant from,
+    @Param("to") Instant to
+  );
+
+  List<AdminAuditLogRow> listAuditLogs(
+    @Param("actorAccountId") String actorAccountId,
+    @Param("action") String action,
+    @Param("targetId") String targetId,
+    @Param("from") Instant from,
+    @Param("to") Instant to,
+    @Param("limit") int limit,
+    @Param("offset") int offset
+  );
 }

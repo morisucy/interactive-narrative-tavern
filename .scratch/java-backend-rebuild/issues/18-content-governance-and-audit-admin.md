@@ -27,3 +27,43 @@ Deliver the Admin workspaces for World/Revision review, Publication Review, Safe
 
 - [Issue 14](14-world-review-publication-and-safety.md)
 - [Issue 16](16-player-support-and-access-admin.md)
+
+## Implementation notes (partial — backend Audit query slice)
+
+This increment lands the read side of the Audit surface only; the governance
+queues, review/safety decision workflows, and Admin UI are still outstanding.
+
+- Added the `audit.read` Permission (`PermissionCatalog.AUDIT_READ`) seeded by
+  Flyway `V24__audit_read_permission.sql` and granted to `role-admin` and the
+  `role-template-administrator` template.
+- Added `GET /api/v1/admin/audit-logs` (`@SaCheckPermission(audit.read)`): a
+  read-only, paginated query over the immutable `AuditLog` rows that sensitive
+  commands already append (role assign/revoke, account disable/restore).
+- Filters: `actor` (operator), `target` (target id), `action`, and a
+  `from`/`to` ISO-8601 instant range; results are newest-first with total count.
+  Malformed timestamps and inverted ranges return `400 VALIDATION_FAILED`.
+- The projection carries action metadata only (`detailJson` as text); LLM raw
+  prompt/response content is never stored in `AuditLog`, so it cannot leak here.
+- OpenAPI contract + generated TS client regenerated; the contract test's
+  bidirectional catalog check confirms `audit.read` is both seeded and enforced.
+
+Still outstanding for this Issue (not delivered here): the Content Governance
+queues (validation / Publication Review / Safety Block / upload-failure /
+pinned-Adventure impact), reviewer decision + safety actions, separately
+protected raw-LLM viewing (Issue 25), and the responsive Admin UI. Acceptance
+boxes remain unchecked because each spans more than this backend slice.
+
+## Verification notes (partial)
+
+- `AdminAuditLogQueryIntegrationTest` (PostgreSQL Testcontainers, real HTTP) 3/3:
+  - `exposesAuditTrailFilterableByActorTargetAndAction` — performs a role
+    assign+revoke, then asserts newest-first ordering, actor/target/action/
+    traceId/createdAt fields, action-metadata detail, and actor/action/target
+    filtering.
+  - `rejectsInvalidTimeRange` — bad `from` format and inverted `from`/`to` both
+    return 400.
+  - `deniesAuditQueryForAccountsWithoutAuditRead` — a player token gets 403.
+- `FlywaySchemaTest` updated and green: `RolePermission` count `ADMIN:19`,
+  `Permission` code set stays equal to `PermissionCatalog.codes()`.
+- `OpenApiContractTest` 2/2 with contract regenerated.
+- Command: `TMPDIR="$PWD/.runtime-cutover/tmp" mvn -f apps/server-java/pom.xml -Dtest=AdminAuditLogQueryIntegrationTest,AdminControllerTest,FlywaySchemaTest test`.

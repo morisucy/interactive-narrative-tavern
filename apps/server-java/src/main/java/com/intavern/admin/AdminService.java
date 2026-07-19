@@ -4,6 +4,7 @@ import com.intavern.admin.persistence.AdminMapper;
 import com.intavern.admin.persistence.AdminAccountRow;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.admin.persistence.AdminAttemptDiagnosticsRow;
+import com.intavern.admin.persistence.AdminAuditLogRow;
 import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
@@ -197,6 +198,40 @@ public class AdminService {
     return adminMapper.listAttemptDiagnostics(adventureId).stream().map(this::toDiagnostics).toList();
   }
 
+  public PageResponse<AdminAuditLogPayload> listAuditLogs(
+    AuthenticatedPrincipal principal,
+    String actorAccountId,
+    String action,
+    String targetId,
+    Instant from,
+    Instant to,
+    int page,
+    int limit
+  ) {
+    if (from != null && to != null && !from.isBefore(to)) {
+      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+    }
+    Pagination pagination = normalize(page, limit);
+    List<AdminAuditLogPayload> rows = adminMapper
+      .listAuditLogs(actorAccountId, action, targetId, from, to, pagination.limit(), pagination.offset())
+      .stream()
+      .map(this::toAuditLog)
+      .toList();
+    return new PageResponse<>(
+      rows,
+      adminMapper.countAuditLogs(actorAccountId, action, targetId, from, to),
+      pagination.page(),
+      pagination.limit()
+    );
+  }
+
+  private AdminAuditLogPayload toAuditLog(AdminAuditLogRow row) {
+    return new AdminAuditLogPayload(
+      row.id(), row.actorAccountId(), row.action(), row.targetType(),
+      row.targetId(), row.traceId(), row.detail(), row.createdAt()
+    );
+  }
+
   private AdminAttemptDiagnosticsPayload toDiagnostics(AdminAttemptDiagnosticsRow row) {
     Long durationMs = row.completedAt() == null
       ? null
@@ -266,6 +301,18 @@ public class AdminService {
     Instant createdAt,
     Instant completedAt,
     Long durationMs
+  ) {
+  }
+
+  public record AdminAuditLogPayload(
+    String id,
+    String actorAccountId,
+    String action,
+    String targetType,
+    String targetId,
+    String traceId,
+    String detail,
+    Instant createdAt
   ) {
   }
 }
