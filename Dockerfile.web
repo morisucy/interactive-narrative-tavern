@@ -15,6 +15,15 @@ RUN npm ci --prefix apps/web
 # Copy full source tree (respects .dockerignore)
 COPY . .
 
+# The shared generated client (packages/api-client) is compiled from source and
+# imports openapi-fetch, which it resolves from the workspace root rather than
+# the Player Web install. Expose the copy already installed for apps/web at the
+# root so the type build resolves it without a full root install (which would
+# pull Puppeteer/Prisma into the web image).
+RUN mkdir -p node_modules \
+  && ln -sfn ../apps/web/node_modules/openapi-fetch node_modules/openapi-fetch \
+  && ln -sfn ../apps/web/node_modules/openapi-typescript-helpers node_modules/openapi-typescript-helpers
+
 # Build production bundle → apps/web/dist/
 RUN npm run build --prefix apps/web
 
