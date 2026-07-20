@@ -295,10 +295,10 @@
     )
   </insert>
 
-  <update id="updateAccountStatus">
+  <update id="transitionAccountStatus">
     UPDATE "User"
     SET "status" = #{status}::"UserStatus", "updatedAt" = #{updatedAt}
-    WHERE "id" = #{accountId}
+    WHERE "id" = #{accountId} AND "status" = #{expectedStatus}::"UserStatus"
   </update>
 
   <update id="revokeActiveSessionsForAccount">

@@ -1,6 +1,7 @@
 package com.intavern.admin;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -46,6 +47,16 @@ class AdminControllerTest {
         .contentType("application/json").content("{\"reason\":\"test\"}"))
       .andExpect(status().isNotFound())
       .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+  }
+
+  @Test
+  void concurrentAccountStateChangeIsRejected() throws Exception {
+    MockMvc mockMvc = mockMvc("user-admin", "ADMIN");
+
+    mockMvc.perform(post("/api/v1/admin/accounts/concurrent-change/disable")
+        .contentType("application/json").content("{\"reason\":\"concurrent state test\"}"))
+      .andExpect(status().isConflict())
+      .andExpect(jsonPath("$.code").value("CONFLICT"));
   }
 
   @Test
@@ -242,8 +253,8 @@ class AdminControllerTest {
     }
 
     @Override
-    public int updateAccountStatus(String accountId, String status, Instant updatedAt) {
-      return 1;
+    public int transitionAccountStatus(String accountId, String expectedStatus, String status, Instant updatedAt) {
+      return "concurrent-change".equals(accountId) ? 0 : 1;
     }
 
     @Override

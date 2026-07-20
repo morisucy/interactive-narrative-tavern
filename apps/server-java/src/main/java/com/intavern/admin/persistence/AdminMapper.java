@@ -109,8 +109,9 @@ public interface AdminMapper {
 
   int revokeRole(@Param("accountId") String accountId, @Param("roleCode") String roleCode);
 
-  int updateAccountStatus(
+  int transitionAccountStatus(
     @Param("accountId") String accountId,
+    @Param("expectedStatus") String expectedStatus,
     @Param("status") String status,
     @Param("updatedAt") Instant updatedAt
   );

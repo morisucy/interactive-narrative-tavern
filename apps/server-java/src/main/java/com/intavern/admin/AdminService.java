@@ -173,7 +173,9 @@ public class AdminService {
     }
     Instant changedAt = clock.instant();
     int revokedSessions = adminMapper.revokeActiveSessionsForAccount(accountId, changedAt);
-    adminMapper.updateAccountStatus(accountId, "DISABLED", changedAt);
+    if (adminMapper.transitionAccountStatus(accountId, "ACTIVE", "DISABLED", changedAt) != 1) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
     auditSupport(
       principal.accountId(), accountId, "ACCOUNT_DISABLED", reason,
       "DISABLED;revokedSessions=" + revokedSessions, requestId, changedAt
@@ -196,7 +198,9 @@ public class AdminService {
       throw new BusinessException(ErrorCode.CONFLICT);
     }
     Instant changedAt = clock.instant();
-    adminMapper.updateAccountStatus(accountId, "ACTIVE", changedAt);
+    if (adminMapper.transitionAccountStatus(accountId, "DISABLED", "ACTIVE", changedAt) != 1) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
     auditSupport(
       principal.accountId(), accountId, "ACCOUNT_RESTORED", reason, "ACTIVE", requestId, changedAt
     );
