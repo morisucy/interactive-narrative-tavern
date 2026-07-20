@@ -23,8 +23,12 @@ export default function App() {
               element={<RequirePermission permission="account.read"><Accounts /></RequirePermission>}
             />
             <Route
-              path="player-support/accounts/:accountId/:accountDiagnostic"
-              element={<RequirePermission permission="account.read"><Accounts /></RequirePermission>}
+              path="player-support/accounts/:accountId/sessions"
+              element={<RequirePermission permission="account.support.manage"><Accounts diagnostic="sessions" /></RequirePermission>}
+            />
+            <Route
+              path="player-support/accounts/:accountId/features"
+              element={<RequirePermission permission="feature.manage"><Accounts diagnostic="features" /></RequirePermission>}
             />
             <Route
               path="reference-data"

@@ -118,10 +118,10 @@ function AccountSessionsPanel({ accountId, label }: { accountId: string; label: 
   )
 }
 
-export default function Accounts() {
+export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'features' }) {
   const { hasPermission } = useAdminAuth()
   const navigate = useNavigate()
-  const { accountId: selectedAccountId = '', accountDiagnostic = '' } = useParams()
+  const { accountId: selectedAccountId = '' } = useParams()
   const canAssignRoles = hasPermission('access.role.assign')
   const canManageSupport = hasPermission('account.support.manage')
   const canManageFeatures = hasPermission('feature.manage')
@@ -131,8 +131,8 @@ export default function Accounts() {
   const revokeRoleMutation = useRevokeAccountRoleMutation()
   const disableAccountMutation = useDisableAccountMutation()
   const restoreAccountMutation = useRestoreAccountMutation()
-  const sessionsAccountId = accountDiagnostic === 'sessions' ? selectedAccountId : ''
-  const featuresAccountId = accountDiagnostic === 'features' ? selectedAccountId : ''
+  const sessionsAccountId = diagnostic === 'sessions' ? selectedAccountId : ''
+  const featuresAccountId = diagnostic === 'features' ? selectedAccountId : ''
   const accounts = accountsQuery.data?.items ?? []
   const activeMutation = assignRoleMutation.isPending ? assignRoleMutation : revokeRoleMutation
   const busy = activeMutation.isPending

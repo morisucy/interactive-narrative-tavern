@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const envelope = (data: unknown) => ({ code: 'SUCCESS', message: 'ok', data, traceId: 'trace-admin-e2e' })
 
-async function installApi(page: Page) {
+async function installApi(page: Page, permissionCodes = ['account.read', 'account.support.manage', 'access.role.assign', 'adventure.read', 'feature.manage']) {
   await page.route('**/api/v1/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -13,7 +13,7 @@ async function installApi(page: Page) {
         account: { accountId: 'account-admin', email: 'admin@example.com', nickname: '管理员', status: 'ACTIVE' },
         capabilities: {
           roles: ['ADMIN'],
-          permissionCodes: ['account.read', 'account.support.manage', 'access.role.assign', 'adventure.read', 'feature.manage'],
+          permissionCodes,
           featureFlags: { 'admin.portal': true }, enabledFeatures: ['admin.portal'],
           menus: [
             { clientApplicationCode: 'ADMIN_CONSOLE', code: 'accounts', name: '玩家支持', path: '/player-support/accounts' },
@@ -109,10 +109,24 @@ test('Player Support, Access and Adventure diagnostics remain usable', async ({ 
   await expect(page).toHaveURL(/\/player-support\/adventures\/adventure-1\/turns$/)
   await expect(page.getByText('Turn 账本')).toBeVisible()
   await expectAnyVisible(page.getByText('prompt-r3'))
+  await expectAnyVisible(page.getByText('已发生'))
   await page.getByRole('tab', { name: 'Character' }).click()
   await expect(page).toHaveURL(/\/player-support\/adventures\/adventure-1\/character$/)
   await expectAnyVisible(page.getByText('character-1'))
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)
+})
+
+test('Account diagnostic deep links enforce their own workspace permissions', async ({ page }) => {
+  await page.unroute('**/api/v1/**')
+  await installApi(page, ['account.read'])
+
+  await page.goto('./player-support/accounts/account-player/sessions')
+  await expect(page.getByText('当前账号没有访问此工作区所需的权限。')).toBeVisible()
+  await expect(page.getByText('auth-session-1')).toHaveCount(0)
+
+  await page.goto('./player-support/accounts/account-player/features')
+  await expect(page.getByText('当前账号没有访问此工作区所需的权限。')).toBeVisible()
+  await expect(page.getByText('自定义世界')).toHaveCount(0)
 })

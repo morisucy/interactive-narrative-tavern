@@ -169,6 +169,7 @@ function TurnDiagnosticsPanel({ adventureId }: { adventureId: string }) {
                 <dl className="mt-2 space-y-1 text-neutral-600">
                   <div><dt className="text-neutral-400">Generation Attempt</dt><dd className="break-all font-mono">{turn.generationAttemptId ?? '-'}</dd></div>
                   <div className="grid grid-cols-2 gap-2"><div><dt className="text-neutral-400">Prompt 版本</dt><dd>{turn.promptVersion ?? '-'}</dd></div><div><dt className="text-neutral-400">规则版本</dt><dd>{turn.ruleVersion ?? '-'}</dd></div></div>
+                  <div><dt className="text-neutral-400">事件</dt><dd>{turn.eventOccurred ? '已发生' : '无'}</dd></div>
                   <div><dt className="text-neutral-400">提交时间</dt><dd>{formatDateTime(turn.createdAt)}</dd></div>
                 </dl>
               </article>
