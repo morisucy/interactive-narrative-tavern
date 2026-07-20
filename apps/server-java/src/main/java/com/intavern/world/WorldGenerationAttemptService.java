@@ -11,6 +11,7 @@ import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.config.AppProperties;
 import com.intavern.generation.GenerationCancellation;
+import com.intavern.generation.GenerationPolicyRules;
 import com.intavern.generation.NarrativeModelClient;
 import com.intavern.world.persistence.EligibleWorldModelRecord;
 import java.time.Clock;
@@ -79,7 +80,8 @@ public class WorldGenerationAttemptService {
       throw new BusinessException(ErrorCode.CAPABILITY_UNAVAILABLE, Map.of("capability", "custom-world.model-generation"));
     }
     try {
-      for (int requestNo = 1; requestNo <= 2; requestNo++) {
+      GenerationPolicyRules policyRules = generations.generationPolicyRules(attemptId);
+      for (int requestNo = 1; requestNo <= policyRules.maxProviderRequests(); requestNo++) {
         var planned = generations.recordProviderRequest(accountId, attemptId, leaseOwner);
         ProviderRequestRow request = generations.latestProviderRequest(attemptId);
         if (request == null || request.requestNo() != planned.requestNo()
@@ -99,7 +101,7 @@ public class WorldGenerationAttemptService {
               accountId, attemptId, request.requestNo(), ProviderRequestStatus.FAILED,
               "MODEL_TOKEN_LIMIT_EXCEEDED", leaseOwner
             );
-            if (requestNo == 2) throw new BusinessException(ErrorCode.QUOTA_EXCEEDED);
+            if (requestNo == policyRules.maxProviderRequests()) throw new BusinessException(ErrorCode.QUOTA_EXCEEDED);
             continue;
           }
           JsonNode manifest = parseManifest(response.rawOutput());
@@ -115,13 +117,13 @@ public class WorldGenerationAttemptService {
             timedOut ? ProviderRequestStatus.TIMED_OUT : ProviderRequestStatus.FAILED,
             timedOut ? "MODEL_TIMEOUT" : "MODEL_FAILURE", leaseOwner
           );
-          if (requestNo == 2) throw new BusinessException(ErrorCode.CAPABILITY_UNAVAILABLE);
+          if (requestNo == policyRules.maxProviderRequests()) throw new BusinessException(ErrorCode.CAPABILITY_UNAVAILABLE);
         } catch (IllegalArgumentException exception) {
           generations.recordProviderFailure(
             accountId, attemptId, request.requestNo(), ProviderRequestStatus.INVALID_OUTPUT,
             "WORLD_MANIFEST_INVALID", leaseOwner
           );
-          if (requestNo == 2) throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+          if (requestNo == policyRules.maxProviderRequests()) throw new BusinessException(ErrorCode.VALIDATION_FAILED);
         }
       }
       throw new BusinessException(ErrorCode.CAPABILITY_UNAVAILABLE);

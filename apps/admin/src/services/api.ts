@@ -51,6 +51,13 @@ export type QuotaAssignment = components['schemas']['QuotaAssignmentRow']
 export type CreateQuotaPlanRevisionRequest = components['schemas']['CreateRevisionRequest']
 export type CreateQuotaAssignmentRequest = components['schemas']['AssignmentRequest']
 export type ScheduleQuotaMigrationRequest = components['schemas']['MigrationRequest']
+export type GenerationGovernanceWorkspace = components['schemas']['Workspace']
+export type ModelProfileRevision = components['schemas']['ModelProfileRevisionView']
+export type GenerationPolicyRelease = components['schemas']['GenerationPolicyReleaseView']
+export type ProviderRouteHealth = components['schemas']['ProviderRouteHealth']
+export type GenerationAttemptDiagnostics = components['schemas']['GenerationAttemptDiagnostics']
+export type CreateModelProfileRequest = components['schemas']['CreateModelProfileRequest']
+export type CreateGenerationPolicyRequest = components['schemas']['CreateGenerationPolicyRequest']
 export type GovernanceRevision = components['schemas']['GovernanceRevisionPayload']
 export type WorldReviewDecisionRequest = components['schemas']['WorldReviewDecisionRequest']
 export type WorldSafetyActionRequest = components['schemas']['WorldSafetyActionRequest']
@@ -355,6 +362,60 @@ export function scheduleQuotaMigration(
     params: { path: { accountId } },
     body,
   }))
+}
+
+export function getGenerationGovernanceWorkspace(): Promise<GenerationGovernanceWorkspace> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/generation-governance/workspace'))
+}
+
+export function getGenerationAttemptDiagnostics(limit = 50): Promise<GenerationAttemptDiagnostics[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/generation-governance/attempts', {
+    params: { query: { limit } },
+  }))
+}
+
+export function createModelProfileRevision(
+  profileCode: string,
+  body: CreateModelProfileRequest,
+): Promise<ModelProfileRevision> {
+  return requestWithRefresh(() => javaApi.POST(
+    '/api/v1/admin/generation-governance/model-profiles/{profileCode}/revisions',
+    { params: { path: { profileCode } }, body },
+  ))
+}
+
+export function transitionModelProfileRevision(
+  revisionId: string,
+  action: 'validate' | 'activate' | 'retire' | 'reactivate',
+  reason: string,
+): Promise<ModelProfileRevision> {
+  const request = { params: { path: { revisionId } }, body: { reason } }
+  if (action === 'validate') return requestWithRefresh(() => javaApi.POST('/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/validate', request))
+  if (action === 'activate') return requestWithRefresh(() => javaApi.POST('/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/activate', request))
+  if (action === 'retire') return requestWithRefresh(() => javaApi.POST('/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/retire', request))
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/reactivate', request))
+}
+
+export function createGenerationPolicyRelease(
+  policyCode: string,
+  body: CreateGenerationPolicyRequest,
+): Promise<GenerationPolicyRelease> {
+  return requestWithRefresh(() => javaApi.POST(
+    '/api/v1/admin/generation-governance/generation-policies/{policyCode}/releases',
+    { params: { path: { policyCode } }, body },
+  ))
+}
+
+export function transitionGenerationPolicyRelease(
+  releaseId: string,
+  action: 'validate' | 'activate' | 'retire' | 'reactivate',
+  reason: string,
+): Promise<GenerationPolicyRelease> {
+  const request = { params: { path: { releaseId } }, body: { reason } }
+  if (action === 'validate') return requestWithRefresh(() => javaApi.POST('/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/validate', request))
+  if (action === 'activate') return requestWithRefresh(() => javaApi.POST('/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/activate', request))
+  if (action === 'retire') return requestWithRefresh(() => javaApi.POST('/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/retire', request))
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/reactivate', request))
 }
 
 export function getReferenceDataRevisions(): Promise<ConfigurationRevision[]> {

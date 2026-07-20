@@ -6,6 +6,7 @@ import com.intavern.config.LocalFixtureProperties;
 import com.intavern.config.EmailVerificationProperties;
 import com.intavern.config.ReferenceDataProperties;
 import com.intavern.config.GenerationRecoveryProperties;
+import com.intavern.config.GenerationGovernanceProperties;
 import com.intavern.config.TestConsoleProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -20,6 +21,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
   AdminBootstrapProperties.class,
   EmailVerificationProperties.class,
   ReferenceDataProperties.class,
+  GenerationGovernanceProperties.class,
   GenerationRecoveryProperties.class,
   TestConsoleProperties.class
 })

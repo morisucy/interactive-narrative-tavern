@@ -26,6 +26,19 @@ public final class PermissionCatalog {
   public static final String QUOTA_ASSIGNMENT_READ = "quota.assignment.read";
   public static final String QUOTA_ASSIGNMENT_CREATE = "quota.assignment.create";
   public static final String QUOTA_ASSIGNMENT_MIGRATE = "quota.assignment.migrate";
+  public static final String GENERATION_CONFIG_READ = "generation.config.read";
+  public static final String MODEL_PROFILE_CREATE = "model-profile.create";
+  public static final String MODEL_PROFILE_VALIDATE = "model-profile.validate";
+  public static final String MODEL_PROFILE_ACTIVATE = "model-profile.activate";
+  public static final String MODEL_PROFILE_RETIRE = "model-profile.retire";
+  public static final String MODEL_PROFILE_REACTIVATE = "model-profile.reactivate";
+  public static final String GENERATION_POLICY_CREATE = "generation-policy.create";
+  public static final String GENERATION_POLICY_VALIDATE = "generation-policy.validate";
+  public static final String GENERATION_POLICY_ACTIVATE = "generation-policy.activate";
+  public static final String GENERATION_POLICY_RETIRE = "generation-policy.retire";
+  public static final String GENERATION_POLICY_REACTIVATE = "generation-policy.reactivate";
+  public static final String PROVIDER_ROUTE_READ = "provider-route.read";
+  public static final String GENERATION_ATTEMPT_DIAGNOSTICS_READ = "generation.attempt.diagnostics.read";
   public static final String REFERENCE_CONFIG_READ = "reference.config.read";
   public static final String REFERENCE_CONFIG_VALIDATE = "reference.config.validate";
   public static final String REFERENCE_CONFIG_ACTIVATE = "reference.config.activate";
@@ -57,6 +70,19 @@ public final class PermissionCatalog {
     QUOTA_ASSIGNMENT_READ,
     QUOTA_ASSIGNMENT_CREATE,
     QUOTA_ASSIGNMENT_MIGRATE,
+    GENERATION_CONFIG_READ,
+    MODEL_PROFILE_CREATE,
+    MODEL_PROFILE_VALIDATE,
+    MODEL_PROFILE_ACTIVATE,
+    MODEL_PROFILE_RETIRE,
+    MODEL_PROFILE_REACTIVATE,
+    GENERATION_POLICY_CREATE,
+    GENERATION_POLICY_VALIDATE,
+    GENERATION_POLICY_ACTIVATE,
+    GENERATION_POLICY_RETIRE,
+    GENERATION_POLICY_REACTIVATE,
+    PROVIDER_ROUTE_READ,
+    GENERATION_ATTEMPT_DIAGNOSTICS_READ,
     REFERENCE_CONFIG_READ,
     REFERENCE_CONFIG_VALIDATE,
     REFERENCE_CONFIG_ACTIVATE,

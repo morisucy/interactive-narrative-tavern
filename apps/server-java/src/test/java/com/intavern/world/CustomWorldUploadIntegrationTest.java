@@ -250,6 +250,10 @@ class CustomWorldUploadIntegrationTest {
       publishQuotaRevision(adminToken, id, lifecycle);
       return;
     }
+    if ("MODEL_PROFILE_REVISION".equals(kind) || "GENERATION_POLICY_RELEASE".equals(kind)) {
+      publishGenerationRevision(adminToken, kind, id, lifecycle);
+      return;
+    }
     String pathKind = kind.toLowerCase().replace('_', '-');
     if ("DRAFT".equals(lifecycle)) {
       assertThat(post(
@@ -261,6 +265,21 @@ class CustomWorldUploadIntegrationTest {
       assertThat(post(
         "/api/v1/admin/reference-data/revisions/" + pathKind + "/" + id + "/activate", adminToken, null
       ).statusCode()).isEqualTo(200);
+    }
+  }
+
+  private void publishGenerationRevision(String token, String kind, String id, String lifecycle) throws Exception {
+    String resource = "MODEL_PROFILE_REVISION".equals(kind)
+      ? "model-profile-revisions" : "generation-policy-releases";
+    if ("DRAFT".equals(lifecycle)) {
+      assertThat(post("/api/v1/admin/generation-governance/" + resource + "/" + id + "/validate", token,
+        "{\"reason\":\"prepare custom world fixture\"}").statusCode()).isEqualTo(200);
+      lifecycle = "VALIDATED";
+    }
+    if ("VALIDATED".equals(lifecycle) || "RETIRED".equals(lifecycle)) {
+      String action = "RETIRED".equals(lifecycle) ? "reactivate" : "activate";
+      assertThat(post("/api/v1/admin/generation-governance/" + resource + "/" + id + "/" + action, token,
+        "{\"reason\":\"publish custom world fixture\"}").statusCode()).isEqualTo(200);
     }
   }
 

@@ -7,6 +7,11 @@ async function installApi(page: Page, permissionCodes = [
   'quota.plan.read', 'quota.plan.create', 'quota.plan.validate', 'quota.plan.activate',
   'quota.plan.retire', 'quota.plan.reactivate', 'quota.assignment.read',
   'quota.assignment.create', 'quota.assignment.migrate',
+  'generation.config.read', 'provider-route.read', 'generation.attempt.diagnostics.read',
+  'model-profile.create', 'model-profile.validate', 'model-profile.activate',
+  'model-profile.retire', 'model-profile.reactivate', 'generation-policy.create',
+  'generation-policy.validate', 'generation-policy.activate', 'generation-policy.retire',
+  'generation-policy.reactivate',
 ]) {
   await page.route('**/api/v1/**', async route => {
     const request = route.request()
@@ -25,6 +30,7 @@ async function installApi(page: Page, permissionCodes = [
             { clientApplicationCode: 'ADMIN_CONSOLE', code: 'adventures', name: '冒险诊断', path: '/player-support/adventures' },
             { clientApplicationCode: 'ADMIN_CONSOLE', code: 'access-control', name: '访问与功能', path: '/access-control' },
             { clientApplicationCode: 'ADMIN_CONSOLE', code: 'quota-governance', name: '配额方案治理', path: '/quota-governance' },
+            { clientApplicationCode: 'ADMIN_CONSOLE', code: 'generation-governance', name: '生成治理', path: '/generation-governance' },
           ],
         },
       }
@@ -49,6 +55,27 @@ async function installApi(page: Page, permissionCodes = [
       data = { id: 'adventure-1', accountId: 'account-player', status: 'ACTIVE', version: 3, turnCount: 3, worldRevisionId: 'world-r1', worldType: 'official', worldName: '余烬边境', characterId: 'character-1', characterName: '米拉', characterClass: '游侠', preferredModelProfileCode: 'STANDARD_LOCAL', updatedAt: '2026-07-20T01:00:00Z' }
     } else if (path === '/api/v1/admin/adventures/adventure-older') {
       data = { id: 'adventure-older', accountId: 'account-player', status: 'COMPLETED', version: 8, turnCount: 8, worldRevisionId: 'world-r2', worldType: 'official', worldName: '旧日边境', characterId: 'character-older', characterName: '旧旅者', characterClass: '法师', preferredModelProfileCode: 'STANDARD_LOCAL', updatedAt: '2026-07-19T01:00:00Z' }
+    } else if (path === '/api/v1/admin/generation-governance/workspace') {
+      data = {
+        modelProfileRevisions: [
+          { revisionId: 'model-balanced-r2', profileCode: 'BALANCED', profileName: '均衡档位', revisionNo: 2, lifecycle: 'DRAFT', profileKind: 'DEPLOYMENT_REGISTERED', capabilityTier: 'STANDARD', outputContract: 'narrative-json-v1', providerRouteCodes: ['local-primary', 'local-fallback'], maxTokensPerAttempt: 8192, contentHash: 'sha256:model-r2' },
+          { revisionId: 'model-balanced-r1', profileCode: 'BALANCED', profileName: '均衡档位', revisionNo: 1, lifecycle: 'ACTIVE', profileKind: 'DEPLOYMENT_REGISTERED', capabilityTier: 'STANDARD', outputContract: 'narrative-json-v1', providerRouteCodes: ['local-primary'], maxTokensPerAttempt: 4096, contentHash: 'sha256:model-r1' },
+        ],
+        generationPolicyReleases: [
+          { releaseId: 'policy-safety-r2', policyCode: 'SAFETY', policyName: '安全策略', releaseNo: 2, lifecycle: 'VALIDATED', worldSchemaVersion: 'intavern.world.v1', outputContract: 'narrative-json-v1', rules: { maxProviderRequests: 2, requiresStructuredOutput: true }, contentHash: 'sha256:policy-r2' },
+          { releaseId: 'policy-safety-r1', policyCode: 'SAFETY', policyName: '安全策略', releaseNo: 1, lifecycle: 'ACTIVE', worldSchemaVersion: 'intavern.world.v1', outputContract: 'narrative-json-v1', rules: { maxProviderRequests: 1, requiresStructuredOutput: true }, contentHash: 'sha256:policy-r1' },
+        ],
+        providerRoutes: [
+          { routeCode: 'local-primary', health: 'HEALTHY', recentRequestCount: 24, successCount: 23, failureCount: 1, lastStatus: 'ACCEPTED', lastProviderModel: 'local-model', lastUsedAt: '2026-07-20T01:00:00Z' },
+          { routeCode: 'local-fallback', health: 'UNKNOWN', recentRequestCount: 0, successCount: 0, failureCount: 0 },
+        ],
+      }
+    } else if (path === '/api/v1/admin/generation-governance/attempts') {
+      data = [{ attemptId: 'generation-attempt-1', adventureId: 'adventure-1', accountId: 'account-player', commandId: 'opening-command-1', kind: 'OPENING', status: 'SUCCEEDED', expectedVersion: 0, modelProfileRevisionId: 'model-balanced-r1', generationPolicyReleaseId: 'policy-safety-r1', providerModel: 'local-model', promptTokens: 12, completionTokens: 18, providerRequestCount: 1, requestTraceId: 'trace-generation-1', createdAt: '2026-07-20T01:00:00Z', completedAt: '2026-07-20T01:00:01Z', durationMs: 1000, job: { status: 'COMPLETED', deliveryCount: 1 }, quota: { reservationStatus: 'SETTLED', reservedTokens: 4096, settledTokens: 30, usageTurnUnits: 1 }, providerRequests: [{ requestNo: 1, modelProfileRevisionId: 'model-balanced-r1', providerRouteCode: 'local-primary', status: 'ACCEPTED', providerModel: 'local-model', promptTokens: 12, completionTokens: 18, durationMs: 880 }] }]
+    } else if (path.includes('/api/v1/admin/generation-governance/') && request.method() === 'POST') {
+      data = path.includes('generation-policy')
+        ? { releaseId: 'policy-safety-r2', policyCode: 'SAFETY', lifecycle: 'ACTIVE' }
+        : { revisionId: 'model-balanced-r2', profileCode: 'BALANCED', lifecycle: 'VALIDATED' }
     } else if (path.endsWith('/attempts') && request.method() === 'GET') {
       data = [{ attemptId: 'attempt-1', commandId: 'command-1', kind: 'CHOICE', status: 'STARTED', expectedVersion: 3, modelProfileRevisionId: 'model-r1', generationPolicyReleaseId: 'policy-r1', reservationStatus: 'RESERVED', reservedTokens: 1024, providerRequestCount: 1, createdAt: '2026-07-20T01:00:00Z' }]
     } else if (path.endsWith('/turns') && request.method() === 'GET') {
@@ -186,6 +213,39 @@ test('Quota Governance keeps comparison and publish operations visible', async (
   await expect(page.getByRole('heading', { name: '账号分配与迁移' })).toBeVisible()
   await expectAnyVisible(page.getByText('SYSTEM'))
   await expectAnyVisible(page.getByRole('button', { name: '安排迁移' }))
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+})
+
+test('Generation Governance keeps publish, comparison, route and diagnostic workflows visible', async ({ page }) => {
+  await page.goto('./')
+  await navigate(page, '生成治理')
+
+  await expect(page.getByRole('heading', { name: '生成治理' })).toBeVisible()
+  await clickVisible(page.getByLabel('对比 model-balanced-r2'))
+  await clickVisible(page.getByLabel('对比 model-balanced-r1'))
+  await expect(page.getByRole('heading', { name: '档位版本对比' })).toBeVisible()
+  await expectAnyVisible(page.getByText('sha256:model-r2'))
+  await fillVisible(page.getByLabel('model-balanced-r2 操作原因'), 'E2E model validation')
+  await clickVisible(page.getByRole('button', { name: '校验' }))
+
+  await page.getByRole('tab', { name: '生成策略' }).click()
+  await clickVisible(page.getByLabel('对比 policy-safety-r2'))
+  await clickVisible(page.getByLabel('对比 policy-safety-r1'))
+  await expect(page.getByRole('heading', { name: '策略版本对比' })).toBeVisible()
+  await fillVisible(page.getByLabel('policy-safety-r2 操作原因'), 'E2E policy activation')
+  await clickVisible(page.getByRole('button', { name: '激活' }))
+
+  await page.getByRole('tab', { name: '路由健康' }).click()
+  await expectAnyVisible(page.getByText('local-primary'))
+  await expectAnyVisible(page.getByText('HEALTHY'))
+
+  await page.getByRole('tab', { name: '尝试诊断' }).click()
+  await expectAnyVisible(page.getByText('opening-command-1'))
+  await clickVisible(page.getByText('opening-command-1'))
+  await expectAnyVisible(page.getByText('trace-generation-1'))
+  await expectAnyVisible(page.getByText('ACCEPTED'))
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)

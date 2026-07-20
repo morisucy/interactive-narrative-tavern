@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.adventure.AdventureRules;
+import com.intavern.generation.GenerationPolicyRules;
 import com.intavern.reference.persistence.ActiveGenerationPolicyReleaseRecord;
 import com.intavern.reference.persistence.ActiveModelProfileRevisionRecord;
 import com.intavern.reference.persistence.ActiveQuotaPlanRevisionRecord;
@@ -224,7 +225,7 @@ public class ReferenceDataService {
         policy.releaseNo(),
         policy.worldSchemaVersion(),
         policy.outputContract(),
-        parseMap(policy.rulesJson()),
+        parsePolicyRules(policy.rulesJson()),
         policy.contentHash()
       ),
       new ActiveQuotaPlan(
@@ -290,9 +291,14 @@ public class ReferenceDataService {
     String outputContract = requiredText(details, "outputContract");
     JsonNode rules = details.path("rules");
     if (!rules.isObject()
+      || rules.size() != 2
+      || !rules.has("maxProviderRequests")
+      || !rules.has("requiresStructuredOutput")
+      || !rules.path("maxProviderRequests").isIntegralNumber()
       || rules.path("maxProviderRequests").asInt(0) < 1
       || rules.path("maxProviderRequests").asInt(0) > 2
-      || !rules.path("requiresStructuredOutput").asBoolean(false)
+      || !rules.path("requiresStructuredOutput").isBoolean()
+      || !rules.path("requiresStructuredOutput").asBoolean()
       || mapper.countWorldRevisionsBySchemaVersion(schemaVersion) == 0
       || mapper.countModelProfileRevisionsByOutputContract(outputContract) == 0) {
       throw new IllegalStateException("Generation Policy is invalid or incompatible");
@@ -449,11 +455,11 @@ public class ReferenceDataService {
     }
   }
 
-  private Map<String, Object> parseMap(String value) {
+  private GenerationPolicyRules parsePolicyRules(String value) {
     try {
-      return objectMapper.readValue(value, new TypeReference<>() { });
+      return objectMapper.readValue(value, GenerationPolicyRules.class);
     } catch (JsonProcessingException exception) {
-      throw new IllegalStateException("Invalid Reference Data object", exception);
+      throw new IllegalStateException("Invalid Generation Policy rules", exception);
     }
   }
 
@@ -511,7 +517,7 @@ public class ReferenceDataService {
     int releaseNo,
     String worldSchemaVersion,
     String outputContract,
-    Map<String, Object> rules,
+    GenerationPolicyRules rules,
     String contentHash
   ) {
   }

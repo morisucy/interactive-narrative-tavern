@@ -11,6 +11,7 @@ import ContentGovernance from './pages/ContentGovernance'
 import AuditLogs from './pages/AuditLogs'
 import AccessControl from './pages/AccessControl'
 import QuotaGovernance from './pages/QuotaGovernance'
+import GenerationGovernance from './pages/GenerationGovernance'
 
 export default function App() {
   return (
@@ -46,6 +47,10 @@ export default function App() {
             <Route
               path="quota-governance"
               element={<RequirePermission permission="quota.plan.read"><QuotaGovernance /></RequirePermission>}
+            />
+            <Route
+              path="generation-governance"
+              element={<RequirePermission permission={['generation.config.read', 'provider-route.read', 'generation.attempt.diagnostics.read']}><GenerationGovernance /></RequirePermission>}
             />
             <Route
               path="test-console"

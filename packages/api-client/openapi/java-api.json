@@ -124,10 +124,7 @@
             "type" : "integer"
           },
           "rules" : {
-            "additionalProperties" : {
-              "type" : "object"
-            },
-            "type" : "object"
+            "$ref" : "#/components/schemas/GenerationPolicyRules"
           },
           "worldSchemaVersion" : {
             "type" : "string"
@@ -1251,6 +1248,27 @@
         },
         "type" : "object"
       },
+      "ApiResponseGenerationPolicyReleaseView" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/GenerationPolicyReleaseView"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseGovernanceRevisionPayload" : {
         "properties" : {
           "code" : {
@@ -1440,6 +1458,30 @@
         },
         "type" : "object"
       },
+      "ApiResponseListGenerationAttemptDiagnostics" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GenerationAttemptDiagnostics"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseListGovernanceRevisionPayload" : {
         "properties" : {
           "code" : {
@@ -1612,6 +1654,27 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/MeResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseModelProfileRevisionView" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ModelProfileRevisionView"
           },
           "message" : {
             "type" : "string"
@@ -1864,6 +1927,27 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/UsagePayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseWorkspace" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/Workspace"
           },
           "message" : {
             "type" : "string"
@@ -2188,6 +2272,46 @@
         "required" : [ "commandId", "modelProfileCode", "sourceText" ],
         "type" : "object"
       },
+      "CreateGenerationPolicyRequest" : {
+        "properties" : {
+          "outputContract" : {
+            "type" : "string"
+          },
+          "policyName" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "rules" : {
+            "$ref" : "#/components/schemas/GenerationPolicyRules"
+          },
+          "worldSchemaVersion" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "outputContract", "policyName", "reason", "rules", "worldSchemaVersion" ],
+        "type" : "object"
+      },
+      "GenerationPolicyRules" : {
+        "properties" : {
+          "maxProviderRequests" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requiresStructuredOutput" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "maxProviderRequests", "requiresStructuredOutput" ],
+        "type" : "object"
+      },
       "CreateLegacyCharacterRequest" : {
         "properties" : {
           "age" : {
@@ -2249,6 +2373,38 @@
           }
         },
         "required" : [ "character", "commandId", "modelProfileCode", "worldRevisionId" ],
+        "type" : "object"
+      },
+      "CreateModelProfileRequest" : {
+        "properties" : {
+          "capabilityTier" : {
+            "type" : "string"
+          },
+          "maxTokensPerAttempt" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "outputContract" : {
+            "type" : "string"
+          },
+          "profileName" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "providerRouteCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "capabilityTier", "outputContract", "profileName", "providerRouteCodes", "reason" ],
         "type" : "object"
       },
       "CreateRevisionRequest" : {
@@ -2457,6 +2613,92 @@
         },
         "type" : "object"
       },
+      "GenerationAttemptDiagnostics" : {
+        "properties" : {
+          "accountId" : {
+            "type" : "string"
+          },
+          "adventureId" : {
+            "type" : "string"
+          },
+          "attemptId" : {
+            "type" : "string"
+          },
+          "cancellationRequestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "cancelledAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "commandId" : {
+            "type" : "string"
+          },
+          "completedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "completionTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "durationMs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expectedVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "failureCode" : {
+            "type" : "string"
+          },
+          "generationPolicyReleaseId" : {
+            "type" : "string"
+          },
+          "job" : {
+            "$ref" : "#/components/schemas/JobDiagnostics"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "modelProfileRevisionId" : {
+            "type" : "string"
+          },
+          "promptTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "providerModel" : {
+            "type" : "string"
+          },
+          "providerRequestCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "providerRequests" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProviderRequestDiagnostics"
+            },
+            "type" : "array"
+          },
+          "quota" : {
+            "$ref" : "#/components/schemas/QuotaDiagnostics"
+          },
+          "requestTraceId" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "GenerationAttemptPayload" : {
         "properties" : {
           "adventure" : {
@@ -2494,6 +2736,59 @@
             "type" : "string"
           },
           "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "GenerationPolicyReleaseView" : {
+        "properties" : {
+          "activatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "contentHash" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "lifecycle" : {
+            "type" : "string"
+          },
+          "outputContract" : {
+            "type" : "string"
+          },
+          "policyCode" : {
+            "type" : "string"
+          },
+          "policyName" : {
+            "type" : "string"
+          },
+          "releaseId" : {
+            "type" : "string"
+          },
+          "releaseNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "retiredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "rules" : {
+            "$ref" : "#/components/schemas/GenerationPolicyRules"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "validatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "worldSchemaVersion" : {
             "type" : "string"
           }
         },
@@ -2589,6 +2884,21 @@
             "type" : "string"
           },
           "worldRevisionId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "JobDiagnostics" : {
+        "properties" : {
+          "deliveryCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lastErrorCode" : {
+            "type" : "string"
+          },
+          "status" : {
             "type" : "string"
           }
         },
@@ -2717,6 +3027,69 @@
         },
         "type" : "object"
       },
+      "ModelProfileRevisionView" : {
+        "properties" : {
+          "activatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "capabilityTier" : {
+            "type" : "string"
+          },
+          "contentHash" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "lifecycle" : {
+            "type" : "string"
+          },
+          "maxTokensPerAttempt" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "outputContract" : {
+            "type" : "string"
+          },
+          "profileCode" : {
+            "type" : "string"
+          },
+          "profileKind" : {
+            "type" : "string"
+          },
+          "profileName" : {
+            "type" : "string"
+          },
+          "providerRouteCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "retiredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "revisionId" : {
+            "type" : "string"
+          },
+          "revisionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "validatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseAdminAccountPayload" : {
         "properties" : {
           "items" : {
@@ -2840,6 +3213,91 @@
         },
         "type" : "object"
       },
+      "ProviderRequestDiagnostics" : {
+        "properties" : {
+          "completedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "completionTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "durationMs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "failureCode" : {
+            "type" : "string"
+          },
+          "modelProfileRevisionId" : {
+            "type" : "string"
+          },
+          "promptTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "providerModel" : {
+            "type" : "string"
+          },
+          "providerRouteCode" : {
+            "type" : "string"
+          },
+          "requestNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "responseReceivedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ProviderRouteHealth" : {
+        "properties" : {
+          "failureCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "health" : {
+            "type" : "string"
+          },
+          "lastProviderModel" : {
+            "type" : "string"
+          },
+          "lastStatus" : {
+            "type" : "string"
+          },
+          "lastUsedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "recentRequestCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "routeCode" : {
+            "type" : "string"
+          },
+          "successCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "QuotaAdjustmentRecord" : {
         "properties" : {
           "accountId" : {
@@ -2915,6 +3373,50 @@
             "type" : "string"
           },
           "revisionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "QuotaDiagnostics" : {
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "releasedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reservationStatus" : {
+            "type" : "string"
+          },
+          "reservedTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "settledAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "settledTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "usageCompletionTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "usageOccurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "usagePromptTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "usageTurnUnits" : {
             "format" : "int32",
             "type" : "integer"
           }
@@ -3529,6 +4031,29 @@
             "format" : "int32",
             "minimum" : 0,
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "Workspace" : {
+        "properties" : {
+          "generationPolicyReleases" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GenerationPolicyReleaseView"
+            },
+            "type" : "array"
+          },
+          "modelProfileRevisions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ModelProfileRevisionView"
+            },
+            "type" : "array"
+          },
+          "providerRoutes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProviderRouteHealth"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -4413,6 +4938,412 @@
           }
         },
         "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/attempts" : {
+      "get" : {
+        "operationId" : "attempts",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListGenerationAttemptDiagnostics"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/generation-policies/{policyCode}/releases" : {
+      "post" : {
+        "operationId" : "createGenerationPolicyRelease",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "policyCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateGenerationPolicyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseGenerationPolicyReleaseView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/activate" : {
+      "post" : {
+        "operationId" : "activateGenerationPolicy",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "releaseId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseGenerationPolicyReleaseView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/reactivate" : {
+      "post" : {
+        "operationId" : "reactivateGenerationPolicy",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "releaseId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseGenerationPolicyReleaseView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/retire" : {
+      "post" : {
+        "operationId" : "retireGenerationPolicy",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "releaseId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseGenerationPolicyReleaseView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/validate" : {
+      "post" : {
+        "operationId" : "validateGenerationPolicy",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "releaseId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseGenerationPolicyReleaseView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/activate" : {
+      "post" : {
+        "operationId" : "activateModelProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "revisionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseModelProfileRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/reactivate" : {
+      "post" : {
+        "operationId" : "reactivateModelProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "revisionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseModelProfileRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/retire" : {
+      "post" : {
+        "operationId" : "retireModelProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "revisionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseModelProfileRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/validate" : {
+      "post" : {
+        "operationId" : "validateModelProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "revisionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseModelProfileRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/model-profiles/{profileCode}/revisions" : {
+      "post" : {
+        "operationId" : "createModelProfileRevision",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "profileCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateModelProfileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseModelProfileRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/generation-governance/workspace" : {
+      "get" : {
+        "operationId" : "workspace",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseWorkspace"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "generation-governance-controller" ]
       }
     },
     "/api/v1/admin/quota-governance/accounts/{accountId}/assignments" : {

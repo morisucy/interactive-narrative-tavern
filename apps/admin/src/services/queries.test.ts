@@ -1,12 +1,14 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAccounts, getQuotaPlanRevisions, getTestConsoleStatus } from './api'
+import { getAccounts, getGenerationGovernanceWorkspace, getQuotaPlanRevisions, getTestConsoleStatus } from './api'
 import {
   accountsQueryOptions,
   adminQueryKeys,
   invalidateAccountQueries,
   invalidateTestConsoleQueries,
   invalidateQuotaGovernanceQueries,
+  generationGovernanceWorkspaceQueryOptions,
+  invalidateGenerationGovernanceQueries,
   quotaPlanRevisionsQueryOptions,
   testConsoleQueryOptions,
 } from './queries'
@@ -45,6 +47,12 @@ vi.mock('./api', () => ({
   transitionQuotaPlanRevision: vi.fn(),
   createQuotaAssignment: vi.fn(),
   scheduleQuotaMigration: vi.fn(),
+  getGenerationGovernanceWorkspace: vi.fn(),
+  getGenerationAttemptDiagnostics: vi.fn(),
+  createModelProfileRevision: vi.fn(),
+  transitionModelProfileRevision: vi.fn(),
+  createGenerationPolicyRelease: vi.fn(),
+  transitionGenerationPolicyRelease: vi.fn(),
 }))
 
 describe('admin queries', () => {
@@ -96,5 +104,19 @@ describe('admin queries', () => {
 
     expect(queryClient.getQueryState([...adminQueryKeys.quotaGovernance, 'plans'])?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(quotaSummaryKey)?.isInvalidated).toBe(false)
+  })
+
+  it('keeps Generation Governance in its own cache boundary', async () => {
+    vi.mocked(getGenerationGovernanceWorkspace).mockResolvedValue({
+      modelProfileRevisions: [], generationPolicyReleases: [], providerRoutes: [],
+    })
+    await queryClient.fetchQuery(generationGovernanceWorkspaceQueryOptions())
+    const quotaKey = [...adminQueryKeys.quotaGovernance, 'plans'] as const
+    queryClient.setQueryData(quotaKey, [])
+
+    await invalidateGenerationGovernanceQueries(queryClient)
+
+    expect(queryClient.getQueryState([...adminQueryKeys.generationGovernance, 'workspace'])?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(quotaKey)?.isInvalidated).toBe(false)
   })
 })

@@ -148,11 +148,13 @@
   </select>
 
   <select id="countWorldRevisionsBySchemaVersion" resultType="_int">
-    SELECT COUNT(*) FROM "WorldRevision" WHERE "schemaVersion" = #{schemaVersion}
+    SELECT COUNT(*) FROM "WorldRevision"
+    WHERE "schemaVersion" = #{schemaVersion} AND "lifecycle" = 'ACTIVE'
   </select>
 
   <select id="countModelProfileRevisionsByOutputContract" resultType="_int">
-    SELECT COUNT(*) FROM "ModelProfileRevision" WHERE "outputContract" = #{outputContract}
+    SELECT COUNT(*) FROM "ModelProfileRevision"
+    WHERE "outputContract" = #{outputContract} AND "lifecycle" = 'ACTIVE'
   </select>
 
   <select id="countModelProfilesByCodes" resultType="_int">

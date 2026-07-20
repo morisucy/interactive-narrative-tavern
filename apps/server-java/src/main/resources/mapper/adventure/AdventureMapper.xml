@@ -599,8 +599,16 @@
     UPDATE "GenerationAttempt"
     SET "providerRequestCount" = "providerRequestCount" + 1, "updatedAt" = #{now}
     WHERE "id" = #{attemptId} AND "accountId" = #{accountId} AND "status" = 'STARTED'
-      AND "providerRequestCount" &lt; 2
+      AND "providerRequestCount" &lt; #{maxProviderRequests}
   </update>
+
+  <select id="findGenerationPolicyRulesForAttempt" resultType="java.lang.String">
+    SELECT policy_release."rulesJson"::text
+    FROM "GenerationAttempt" attempt
+    JOIN "GenerationPolicyRelease" policy_release
+      ON policy_release."id" = attempt."generationPolicyReleaseId"
+    WHERE attempt."id" = #{attemptId}
+  </select>
 
   <select id="findProviderRequestContext" resultType="com.intavern.adventure.persistence.ProviderRequestContext">
     SELECT attempt."providerRequestCount" AS "requestNo", attempt."modelProfileRevisionId",

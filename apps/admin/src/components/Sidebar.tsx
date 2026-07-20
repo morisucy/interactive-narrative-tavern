@@ -7,6 +7,7 @@ const items = [
   { to: '/player-support/adventures', label: '冒险诊断', menuCodes: ['adventures'] },
   { to: '/quota', label: '配额与用量', menuCodes: ['quota'] },
   { to: '/quota-governance', label: '配额方案治理', menuCodes: ['quota-governance'] },
+  { to: '/generation-governance', label: '生成治理', menuCodes: ['generation-governance'] },
   { to: '/reference-data', label: '版本化配置', menuCodes: ['reference-data'] },
   { to: '/content-governance', label: '内容治理', menuCodes: ['content-governance', 'content-governance-safety'] },
   { to: '/audit-logs', label: '审计日志', menuCodes: ['audit-logs'] },

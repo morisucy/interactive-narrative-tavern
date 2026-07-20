@@ -117,7 +117,9 @@ public class ReferenceDataController {
 
   private ConfigurationKind mutableReferenceKind(String rawKind) {
     ConfigurationKind kind = ConfigurationKind.parse(rawKind);
-    if (kind == ConfigurationKind.QUOTA_PLAN_REVISION) {
+    if (kind == ConfigurationKind.QUOTA_PLAN_REVISION
+      || kind == ConfigurationKind.MODEL_PROFILE_REVISION
+      || kind == ConfigurationKind.GENERATION_POLICY_RELEASE) {
       throw new BusinessException(ErrorCode.VALIDATION_FAILED);
     }
     return kind;

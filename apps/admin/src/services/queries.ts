@@ -57,6 +57,14 @@ import {
   type CreateQuotaPlanRevisionRequest,
   type CreateQuotaAssignmentRequest,
   type ScheduleQuotaMigrationRequest,
+  getGenerationGovernanceWorkspace,
+  getGenerationAttemptDiagnostics,
+  createModelProfileRevision,
+  transitionModelProfileRevision,
+  createGenerationPolicyRelease,
+  transitionGenerationPolicyRelease,
+  type CreateModelProfileRequest,
+  type CreateGenerationPolicyRequest,
 } from './api'
 
 export const adminQueryKeys = {
@@ -66,10 +74,80 @@ export const adminQueryKeys = {
   testConsole: ['admin', 'test-console'] as const,
   quota: ['admin', 'quota'] as const,
   quotaGovernance: ['admin', 'quota-governance'] as const,
+  generationGovernance: ['admin', 'generation-governance'] as const,
   worldGovernance: ['admin', 'world-governance'] as const,
   auditLogs: ['admin', 'audit-logs'] as const,
   access: ['admin', 'access'] as const,
   features: ['admin', 'features'] as const,
+}
+
+export function generationGovernanceWorkspaceQueryOptions() {
+  return queryOptions({
+    queryKey: [...adminQueryKeys.generationGovernance, 'workspace'],
+    queryFn: getGenerationGovernanceWorkspace,
+  })
+}
+
+export function generationAttemptDiagnosticsQueryOptions(limit = 50, enabled = true) {
+  return queryOptions({
+    queryKey: [...adminQueryKeys.generationGovernance, 'attempts', limit],
+    queryFn: () => getGenerationAttemptDiagnostics(limit),
+    enabled,
+  })
+}
+
+export function invalidateGenerationGovernanceQueries(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: adminQueryKeys.generationGovernance })
+}
+
+export function useGenerationGovernanceWorkspaceQuery() {
+  return useQuery(generationGovernanceWorkspaceQueryOptions())
+}
+
+export function useGenerationAttemptDiagnosticsQuery(limit = 50, enabled = true) {
+  return useQuery(generationAttemptDiagnosticsQueryOptions(limit, enabled))
+}
+
+export function useCreateModelProfileRevisionMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ profileCode, body }: { profileCode: string; body: CreateModelProfileRequest }) =>
+      createModelProfileRevision(profileCode, body),
+    onSuccess: () => invalidateGenerationGovernanceQueries(queryClient),
+  })
+}
+
+export function useTransitionModelProfileRevisionMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ revisionId, action, reason }: {
+      revisionId: string
+      action: 'validate' | 'activate' | 'retire' | 'reactivate'
+      reason: string
+    }) => transitionModelProfileRevision(revisionId, action, reason),
+    onSuccess: () => invalidateGenerationGovernanceQueries(queryClient),
+  })
+}
+
+export function useCreateGenerationPolicyReleaseMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ policyCode, body }: { policyCode: string; body: CreateGenerationPolicyRequest }) =>
+      createGenerationPolicyRelease(policyCode, body),
+    onSuccess: () => invalidateGenerationGovernanceQueries(queryClient),
+  })
+}
+
+export function useTransitionGenerationPolicyReleaseMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ releaseId, action, reason }: {
+      releaseId: string
+      action: 'validate' | 'activate' | 'retire' | 'reactivate'
+      reason: string
+    }) => transitionGenerationPolicyRelease(releaseId, action, reason),
+    onSuccess: () => invalidateGenerationGovernanceQueries(queryClient),
+  })
 }
 
 export function quotaPlanRevisionsQueryOptions() {

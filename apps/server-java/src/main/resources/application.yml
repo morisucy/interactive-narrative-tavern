@@ -97,6 +97,8 @@ intavern:
   reference-data:
     import-enabled: ${INTAVERN_REFERENCE_DATA_IMPORT_ENABLED:true}
     official-world-manifest: ${INTAVERN_OFFICIAL_WORLD_MANIFEST:classpath:reference/worlds/emberfall-v1.json}
+  generation-governance:
+    registered-provider-routes: ${INTAVERN_REGISTERED_PROVIDER_ROUTES:local-primary}
   test-console:
     enabled: ${INTAVERN_TEST_CONSOLE_ENABLED:false}
     max-scenario-ttl-seconds: ${INTAVERN_TEST_SCENARIO_MAX_TTL_SECONDS:3600}

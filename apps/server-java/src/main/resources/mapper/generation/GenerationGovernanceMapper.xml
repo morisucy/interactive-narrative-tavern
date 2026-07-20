@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.generation.persistence.GenerationGovernanceMapper">
+
+  <resultMap id="ModelProfileRevisionMap" type="com.intavern.generation.persistence.ModelProfileRevisionRow">
+    <constructor>
+      <arg column="revisionId" javaType="java.lang.String"/>
+      <arg column="modelProfileId" javaType="java.lang.String"/>
+      <arg column="profileCode" javaType="java.lang.String"/>
+      <arg column="profileName" javaType="java.lang.String"/>
+      <arg column="revisionNo" javaType="_int"/>
+      <arg column="lifecycle" javaType="java.lang.String"/>
+      <arg column="profileKind" javaType="java.lang.String"/>
+      <arg column="capabilityTier" javaType="java.lang.String"/>
+      <arg column="outputContract" javaType="java.lang.String"/>
+      <arg column="providerRouteCodesJson" javaType="java.lang.String"/>
+      <arg column="maxTokensPerAttempt" javaType="_int"/>
+      <arg column="contentHash" javaType="java.lang.String"/>
+      <arg column="validatedAt" javaType="java.time.Instant"/>
+      <arg column="activatedAt" javaType="java.time.Instant"/>
+      <arg column="retiredAt" javaType="java.time.Instant"/>
+      <arg column="createdAt" javaType="java.time.Instant"/>
+      <arg column="updatedAt" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insertModelProfileIfAbsent">
+    INSERT INTO "ModelProfile" ("id", "code", "name", "createdAt", "updatedAt")
+    VALUES (#{id}, #{code}, #{name}, #{now}, #{now})
+    ON CONFLICT ("code") DO NOTHING
+  </insert>
+
+  <select id="lockModelProfileByCode" resultType="java.lang.String">
+    SELECT "id" FROM "ModelProfile" WHERE "code" = #{code} FOR UPDATE
+  </select>
+
+  <select id="lockModelProfileForRevision" resultType="java.lang.String">
+    SELECT profile."id"
+    FROM "ModelProfile" profile
+    JOIN "ModelProfileRevision" revision ON revision."modelProfileId" = profile."id"
+    WHERE revision."id" = #{revisionId}
+    FOR UPDATE OF profile
+  </select>
+
+  <select id="nextModelProfileRevisionNo" resultType="_int">
+    SELECT COALESCE(MAX("revisionNo"), 0) + 1
+    FROM "ModelProfileRevision"
+    WHERE "modelProfileId" = #{modelProfileId}
+  </select>
+
+  <insert id="insertModelProfileRevision">
+    INSERT INTO "ModelProfileRevision" (
+      "id", "modelProfileId", "revisionNo", "lifecycle", "profileKind", "capabilityTier",
+      "outputContract", "providerRouteCodesJson", "maxTokensPerAttempt", "contentHash",
+      "createdAt", "updatedAt"
+    ) VALUES (
+      #{revisionId}, #{modelProfileId}, #{revisionNo}, 'DRAFT', 'DEPLOYMENT_REGISTERED',
+      #{capabilityTier}, #{outputContract}, CAST(#{providerRouteCodesJson} AS jsonb),
+      #{maxTokensPerAttempt}, #{contentHash}, #{now}, #{now}
+    )
+  </insert>
+
+  <sql id="modelProfileRevisionProjection">
+    SELECT revision."id" AS "revisionId", revision."modelProfileId",
+      profile."code" AS "profileCode", profile."name" AS "profileName",
+      revision."revisionNo", revision."lifecycle"::text AS "lifecycle", revision."profileKind",
+      revision."capabilityTier", revision."outputContract",
+      revision."providerRouteCodesJson"::text AS "providerRouteCodesJson",
+      revision."maxTokensPerAttempt", revision."contentHash", revision."validatedAt",
+      revision."activatedAt", revision."retiredAt", revision."createdAt", revision."updatedAt"
+    FROM "ModelProfileRevision" revision
+    JOIN "ModelProfile" profile ON profile."id" = revision."modelProfileId"
+  </sql>
+
+  <select id="findModelProfileRevision" resultMap="ModelProfileRevisionMap">
+    <include refid="modelProfileRevisionProjection"/>
+    WHERE revision."id" = #{revisionId}
+  </select>
+
+  <select id="listModelProfileRevisions" resultMap="ModelProfileRevisionMap">
+    <include refid="modelProfileRevisionProjection"/>
+    ORDER BY profile."code", revision."revisionNo" DESC
+  </select>
+
+  <select id="findActiveModelProfileSibling" resultMap="ModelProfileRevisionMap">
+    <include refid="modelProfileRevisionProjection"/>
+    WHERE revision."modelProfileId" = #{modelProfileId}
+      AND revision."id" &lt;&gt; #{excludeRevisionId}
+      AND revision."lifecycle" = 'ACTIVE'
+    LIMIT 1
+  </select>
+
+  <update id="transitionModelProfileRevision">
+    UPDATE "ModelProfileRevision"
+    SET "lifecycle" = CAST(#{next} AS "ConfigurationLifecycle"),
+      "validatedAt" = CASE WHEN #{next} = 'VALIDATED' THEN #{now} ELSE "validatedAt" END,
+      "activatedAt" = CASE WHEN #{next} = 'ACTIVE' THEN #{now} ELSE "activatedAt" END,
+      "retiredAt" = CASE WHEN #{next} = 'RETIRED' THEN #{now} ELSE "retiredAt" END,
+      "updatedAt" = #{now}
+    WHERE "id" = #{revisionId} AND "lifecycle" = CAST(#{expected} AS "ConfigurationLifecycle")
+  </update>
+
+  <resultMap id="GenerationPolicyReleaseMap" type="com.intavern.generation.persistence.GenerationPolicyReleaseRow">
+    <constructor>
+      <arg column="releaseId" javaType="java.lang.String"/>
+      <arg column="generationPolicyId" javaType="java.lang.String"/>
+      <arg column="policyCode" javaType="java.lang.String"/>
+      <arg column="policyName" javaType="java.lang.String"/>
+      <arg column="releaseNo" javaType="_int"/>
+      <arg column="lifecycle" javaType="java.lang.String"/>
+      <arg column="worldSchemaVersion" javaType="java.lang.String"/>
+      <arg column="outputContract" javaType="java.lang.String"/>
+      <arg column="rulesJson" javaType="java.lang.String"/>
+      <arg column="contentHash" javaType="java.lang.String"/>
+      <arg column="validatedAt" javaType="java.time.Instant"/>
+      <arg column="activatedAt" javaType="java.time.Instant"/>
+      <arg column="retiredAt" javaType="java.time.Instant"/>
+      <arg column="createdAt" javaType="java.time.Instant"/>
+      <arg column="updatedAt" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insertGenerationPolicyIfAbsent">
+    INSERT INTO "GenerationPolicy" ("id", "code", "name", "createdAt", "updatedAt")
+    VALUES (#{id}, #{code}, #{name}, #{now}, #{now})
+    ON CONFLICT ("code") DO NOTHING
+  </insert>
+
+  <select id="lockGenerationPolicyByCode" resultType="java.lang.String">
+    SELECT "id" FROM "GenerationPolicy" WHERE "code" = #{code} FOR UPDATE
+  </select>
+
+  <select id="lockGenerationPolicyForRelease" resultType="java.lang.String">
+    SELECT policy."id"
+    FROM "GenerationPolicy" policy
+    JOIN "GenerationPolicyRelease" release ON release."generationPolicyId" = policy."id"
+    WHERE release."id" = #{releaseId}
+    FOR UPDATE OF policy
+  </select>
+
+  <select id="nextGenerationPolicyReleaseNo" resultType="_int">
+    SELECT COALESCE(MAX("releaseNo"), 0) + 1
+    FROM "GenerationPolicyRelease"
+    WHERE "generationPolicyId" = #{generationPolicyId}
+  </select>
+
+  <insert id="insertGenerationPolicyRelease">
+    INSERT INTO "GenerationPolicyRelease" (
+      "id", "generationPolicyId", "releaseNo", "lifecycle", "worldSchemaVersion",
+      "outputContract", "rulesJson", "contentHash", "createdAt", "updatedAt"
+    ) VALUES (
+      #{releaseId}, #{generationPolicyId}, #{releaseNo}, 'DRAFT', #{worldSchemaVersion},
+      #{outputContract}, CAST(#{rulesJson} AS jsonb), #{contentHash}, #{now}, #{now}
+    )
+  </insert>
+
+  <sql id="generationPolicyReleaseProjection">
+    SELECT release."id" AS "releaseId", release."generationPolicyId",
+      policy."code" AS "policyCode", policy."name" AS "policyName",
+      release."releaseNo", release."lifecycle"::text AS "lifecycle", release."worldSchemaVersion",
+      release."outputContract", release."rulesJson"::text AS "rulesJson", release."contentHash",
+      release."validatedAt", release."activatedAt", release."retiredAt",
+      release."createdAt", release."updatedAt"
+    FROM "GenerationPolicyRelease" release
+    JOIN "GenerationPolicy" policy ON policy."id" = release."generationPolicyId"
+  </sql>
+
+  <select id="findGenerationPolicyRelease" resultMap="GenerationPolicyReleaseMap">
+    <include refid="generationPolicyReleaseProjection"/>
+    WHERE release."id" = #{releaseId}
+  </select>
+
+  <select id="listGenerationPolicyReleases" resultMap="GenerationPolicyReleaseMap">
+    <include refid="generationPolicyReleaseProjection"/>
+    ORDER BY policy."code", release."releaseNo" DESC
+  </select>
+
+  <select id="findActiveGenerationPolicySibling" resultMap="GenerationPolicyReleaseMap">
+    <include refid="generationPolicyReleaseProjection"/>
+    WHERE release."generationPolicyId" = #{generationPolicyId}
+      AND release."id" &lt;&gt; #{excludeReleaseId}
+      AND release."lifecycle" = 'ACTIVE'
+    LIMIT 1
+  </select>
+
+  <update id="transitionGenerationPolicyRelease">
+    UPDATE "GenerationPolicyRelease"
+    SET "lifecycle" = CAST(#{next} AS "ConfigurationLifecycle"),
+      "validatedAt" = CASE WHEN #{next} = 'VALIDATED' THEN #{now} ELSE "validatedAt" END,
+      "activatedAt" = CASE WHEN #{next} = 'ACTIVE' THEN #{now} ELSE "activatedAt" END,
+      "retiredAt" = CASE WHEN #{next} = 'RETIRED' THEN #{now} ELSE "retiredAt" END,
+      "updatedAt" = #{now}
+    WHERE "id" = #{releaseId} AND "lifecycle" = CAST(#{expected} AS "ConfigurationLifecycle")
+  </update>
+
+  <select id="countWorldRevisionsBySchemaVersion" resultType="_int">
+    SELECT COUNT(*) FROM "WorldRevision"
+    WHERE "schemaVersion" = #{schemaVersion} AND "lifecycle" = 'ACTIVE'
+  </select>
+
+  <select id="countModelProfileRevisionsByOutputContract" resultType="_int">
+    SELECT COUNT(*) FROM "ModelProfileRevision"
+    WHERE "outputContract" = #{outputContract} AND "lifecycle" = 'ACTIVE'
+  </select>
+
+  <select id="listAttemptDiagnostics" resultType="com.intavern.generation.persistence.GenerationAttemptDiagnosticsRow">
+    SELECT attempt."id" AS "attemptId", attempt."adventureId", attempt."accountId", attempt."commandId",
+      attempt."kind", attempt."status", attempt."expectedVersion", attempt."modelProfileRevisionId",
+      attempt."generationPolicyReleaseId", attempt."providerModel", attempt."promptTokens",
+      attempt."completionTokens", attempt."failureCode", attempt."providerRequestCount",
+      attempt."cancellationRequestedAt", attempt."cancelledAt", attempt."requestTraceId",
+      attempt."createdAt", attempt."completedAt", job."status" AS "jobStatus", job."deliveryCount",
+      job."lastErrorCode", reservation."status" AS "reservationStatus", reservation."reservedTokens",
+      reservation."settledTokens", reservation."expiresAt" AS "reservationExpiresAt",
+      reservation."settledAt", reservation."releasedAt", usage."turnUnits" AS "usageTurnUnits",
+      usage."promptTokens" AS "usagePromptTokens", usage."completionTokens" AS "usageCompletionTokens",
+      usage."occurredAt" AS "usageOccurredAt"
+    FROM "GenerationAttempt" attempt
+    JOIN "GenerationJob" job ON job."attemptId" = attempt."id"
+    JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+    LEFT JOIN "QuotaUsage" usage ON usage."attemptId" = attempt."id"
+    ORDER BY attempt."createdAt" DESC, attempt."id" DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="listProviderRequestDiagnostics" resultType="com.intavern.generation.persistence.ProviderRequestDiagnosticsRow">
+    SELECT request."attemptId", request."requestNo", request."modelProfileRevisionId",
+      request."providerRouteCode", request."status", request."providerModel", request."promptTokens",
+      request."completionTokens", request."failureCode", request."startedAt",
+      request."responseReceivedAt", request."completedAt", request."updatedAt"
+    FROM "GenerationProviderRequest" request
+    WHERE request."attemptId" IN
+    <foreach collection="attemptIds" item="attemptId" open="(" separator="," close=")">
+      #{attemptId}
+    </foreach>
+    ORDER BY request."attemptId", request."requestNo"
+  </select>
+
+  <select id="listProviderRouteStats" resultType="com.intavern.generation.persistence.ProviderRouteStatsRow">
+    SELECT request."providerRouteCode" AS "routeCode", COUNT(*) AS "recentRequestCount",
+      COUNT(*) FILTER (WHERE request."status" = 'ACCEPTED') AS "successCount",
+      COUNT(*) FILTER (WHERE request."status" IN ('FAILED', 'TIMED_OUT', 'INVALID_OUTPUT', 'ABANDONED'))
+        AS "failureCount",
+      (array_agg(request."status" ORDER BY request."updatedAt" DESC, request."requestNo" DESC))[1]
+        AS "lastStatus",
+      (array_agg(request."providerModel" ORDER BY request."updatedAt" DESC, request."requestNo" DESC)
+        FILTER (WHERE request."providerModel" IS NOT NULL))[1] AS "lastProviderModel",
+      MAX(request."updatedAt") AS "lastUsedAt"
+    FROM "GenerationProviderRequest" request
+    WHERE request."updatedAt" &gt;= #{since}
+    GROUP BY request."providerRouteCode"
+  </select>
+
+  <insert id="insertAudit">
+    INSERT INTO "AuditLog" (
+      "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
+    ) VALUES (
+      #{id}, #{actorAccountId}, #{action}, #{targetType}, #{targetId}, #{requestId},
+      CAST(#{detailJson} AS jsonb), #{createdAt}
+    )
+  </insert>
+</mapper>

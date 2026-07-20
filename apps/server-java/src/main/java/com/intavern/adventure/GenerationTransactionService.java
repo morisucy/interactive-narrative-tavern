@@ -10,6 +10,7 @@ import com.intavern.adventure.persistence.ProviderRequestContext;
 import com.intavern.adventure.persistence.ProviderRequestRow;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
+import com.intavern.generation.GenerationPolicyRules;
 import com.intavern.generation.NarrativeModelClient.GenerationResponse;
 import java.time.Clock;
 import java.time.Instant;
@@ -92,7 +93,10 @@ public class GenerationTransactionService {
     String leaseOwner
   ) {
     assertValidLease(attemptId, leaseOwner);
-    if (mapper.incrementProviderRequestCount(accountId, attemptId, clock.instant()) != 1) {
+    GenerationPolicyRules rules = generationPolicyRules(attemptId);
+    if (mapper.incrementProviderRequestCount(
+      accountId, attemptId, rules.maxProviderRequests(), clock.instant()
+    ) != 1) {
       throw new BusinessException(ErrorCode.CONFLICT);
     }
     ProviderRequestContext context = mapper.findProviderRequestContext(accountId, attemptId);
@@ -147,6 +151,28 @@ public class GenerationTransactionService {
   public GenerationAttemptRow generationWork(String attemptId) {
     return mapper.findAttemptSystem(attemptId)
       .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+  }
+
+  /** Reads the immutable policy pinned to an Attempt before any provider retry is planned. */
+  public GenerationPolicyRules generationPolicyRules(String attemptId) {
+    String rulesJson = mapper.findGenerationPolicyRulesForAttempt(attemptId);
+    if (rulesJson == null) {
+      throw new IllegalStateException("Generation Attempt has no pinned Generation Policy");
+    }
+    try {
+      GenerationPolicyRules rules = objectMapper.readValue(rulesJson, GenerationPolicyRules.class);
+      if (rules == null
+        || rules.maxProviderRequests() == null
+        || rules.requiresStructuredOutput() == null
+        || rules.maxProviderRequests() < 1
+        || rules.maxProviderRequests() > 2
+        || !rules.requiresStructuredOutput()) {
+        throw new IllegalStateException("Pinned Generation Policy rules are invalid");
+      }
+      return rules;
+    } catch (JsonProcessingException exception) {
+      throw new IllegalStateException("Pinned Generation Policy rules are invalid", exception);
+    }
   }
 
   @Transactional
@@ -247,4 +273,5 @@ public class GenerationTransactionService {
 
   public record GenerationCancellationResult(String attemptId, boolean cancelled) {
   }
+
 }

@@ -388,6 +388,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/generation-governance/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/generation-policies/{policyCode}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createGenerationPolicyRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["activateGenerationPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reactivateGenerationPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retireGenerationPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/generation-policy-releases/{releaseId}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validateGenerationPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["activateModelProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reactivateModelProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retireModelProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/model-profile-revisions/{revisionId}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validateModelProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/model-profiles/{profileCode}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createModelProfileRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/generation-governance/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["workspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/quota-governance/accounts/{accountId}/assignments": {
         parameters: {
             query?: never;
@@ -1167,9 +1359,7 @@ export interface components {
             releaseId?: string;
             /** Format: int32 */
             releaseNo?: number;
-            rules?: {
-                [key: string]: Record<string, never>;
-            };
+            rules?: components["schemas"]["GenerationPolicyRules"];
             worldSchemaVersion?: string;
         };
         ActiveModelProfile: {
@@ -1586,6 +1776,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseGenerationPolicyReleaseView: {
+            code?: string;
+            data?: components["schemas"]["GenerationPolicyReleaseView"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseGovernanceRevisionPayload: {
             code?: string;
             data?: components["schemas"]["GovernanceRevisionPayload"];
@@ -1645,6 +1843,14 @@ export interface components {
         ApiResponseListConfigurationRevisionRecord: {
             code?: string;
             data?: components["schemas"]["ConfigurationRevisionRecord"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseListGenerationAttemptDiagnostics: {
+            code?: string;
+            data?: components["schemas"]["GenerationAttemptDiagnostics"][];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -1713,6 +1919,14 @@ export interface components {
         ApiResponseMeResponse: {
             code?: string;
             data?: components["schemas"]["MeResponse"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseModelProfileRevisionView: {
+            code?: string;
+            data?: components["schemas"]["ModelProfileRevisionView"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -1814,6 +2028,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseWorkspace: {
+            code?: string;
+            data?: components["schemas"]["Workspace"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         AssignmentRequest: {
             /** Format: date-time */
             effectiveFrom: string;
@@ -1910,6 +2132,18 @@ export interface components {
             sourceText: string;
             worldId?: string;
         };
+        CreateGenerationPolicyRequest: {
+            outputContract: string;
+            policyName: string;
+            reason: string;
+            rules: components["schemas"]["GenerationPolicyRules"];
+            worldSchemaVersion: string;
+        };
+        GenerationPolicyRules: {
+            /** Format: int32 */
+            maxProviderRequests: number;
+            requiresStructuredOutput: boolean;
+        };
         CreateLegacyCharacterRequest: {
             age?: string;
             bio?: string;
@@ -1924,6 +2158,15 @@ export interface components {
             commandId: string;
             modelProfileCode: string;
             worldRevisionId: string;
+        };
+        CreateModelProfileRequest: {
+            capabilityTier: string;
+            /** Format: int32 */
+            maxTokensPerAttempt?: number;
+            outputContract: string;
+            profileName: string;
+            providerRouteCodes: string[];
+            reason: string;
         };
         CreateRevisionRequest: {
             canUploadCustomWorld?: boolean;
@@ -1995,6 +2238,40 @@ export interface components {
             /** Format: int32 */
             restoredAccounts?: number;
         };
+        GenerationAttemptDiagnostics: {
+            accountId?: string;
+            adventureId?: string;
+            attemptId?: string;
+            /** Format: date-time */
+            cancellationRequestedAt?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+            commandId?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: int32 */
+            completionTokens?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: int32 */
+            expectedVersion?: number;
+            failureCode?: string;
+            generationPolicyReleaseId?: string;
+            job?: components["schemas"]["JobDiagnostics"];
+            kind?: string;
+            modelProfileRevisionId?: string;
+            /** Format: int32 */
+            promptTokens?: number;
+            providerModel?: string;
+            /** Format: int32 */
+            providerRequestCount?: number;
+            providerRequests?: components["schemas"]["ProviderRequestDiagnostics"][];
+            quota?: components["schemas"]["QuotaDiagnostics"];
+            requestTraceId?: string;
+            status?: string;
+        };
         GenerationAttemptPayload: {
             adventure?: components["schemas"]["AdventurePayload"];
             attemptId?: string;
@@ -2011,6 +2288,28 @@ export interface components {
             failureMessage?: string;
             kind?: string;
             status?: string;
+        };
+        GenerationPolicyReleaseView: {
+            /** Format: date-time */
+            activatedAt?: string;
+            contentHash?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            lifecycle?: string;
+            outputContract?: string;
+            policyCode?: string;
+            policyName?: string;
+            releaseId?: string;
+            /** Format: int32 */
+            releaseNo?: number;
+            /** Format: date-time */
+            retiredAt?: string;
+            rules?: components["schemas"]["GenerationPolicyRules"];
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: date-time */
+            validatedAt?: string;
+            worldSchemaVersion?: string;
         };
         GovernanceRevisionPayload: {
             blocked?: boolean;
@@ -2045,6 +2344,12 @@ export interface components {
             worldId?: string;
             worldName?: string;
             worldRevisionId?: string;
+        };
+        JobDiagnostics: {
+            /** Format: int32 */
+            deliveryCount?: number;
+            lastErrorCode?: string;
+            status?: string;
         };
         JsonNode: {
             [key: string]: unknown;
@@ -2092,6 +2397,31 @@ export interface components {
             code?: string;
             name?: string;
         };
+        ModelProfileRevisionView: {
+            /** Format: date-time */
+            activatedAt?: string;
+            capabilityTier?: string;
+            contentHash?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            lifecycle?: string;
+            /** Format: int32 */
+            maxTokensPerAttempt?: number;
+            outputContract?: string;
+            profileCode?: string;
+            profileKind?: string;
+            profileName?: string;
+            providerRouteCodes?: string[];
+            /** Format: date-time */
+            retiredAt?: string;
+            revisionId?: string;
+            /** Format: int32 */
+            revisionNo?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: date-time */
+            validatedAt?: string;
+        };
         PageResponseAdminAccountPayload: {
             items?: components["schemas"]["AdminAccountPayload"][];
             /** Format: int32 */
@@ -2138,6 +2468,43 @@ export interface components {
             locale?: string;
             timezone?: string;
         };
+        ProviderRequestDiagnostics: {
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: int32 */
+            completionTokens?: number;
+            /** Format: int64 */
+            durationMs?: number;
+            failureCode?: string;
+            modelProfileRevisionId?: string;
+            /** Format: int32 */
+            promptTokens?: number;
+            providerModel?: string;
+            providerRouteCode?: string;
+            /** Format: int32 */
+            requestNo?: number;
+            /** Format: date-time */
+            responseReceivedAt?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            status?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        ProviderRouteHealth: {
+            /** Format: int64 */
+            failureCount?: number;
+            health?: string;
+            lastProviderModel?: string;
+            lastStatus?: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            /** Format: int64 */
+            recentRequestCount?: number;
+            routeCode?: string;
+            /** Format: int64 */
+            successCount?: number;
+        };
         QuotaAdjustmentRecord: {
             accountId?: string;
             actorAccountId?: string;
@@ -2170,6 +2537,27 @@ export interface components {
             quotaPlanRevisionId?: string;
             /** Format: int32 */
             revisionNo?: number;
+        };
+        QuotaDiagnostics: {
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            releasedAt?: string;
+            reservationStatus?: string;
+            /** Format: int32 */
+            reservedTokens?: number;
+            /** Format: date-time */
+            settledAt?: string;
+            /** Format: int32 */
+            settledTokens?: number;
+            /** Format: int32 */
+            usageCompletionTokens?: number;
+            /** Format: date-time */
+            usageOccurredAt?: string;
+            /** Format: int32 */
+            usagePromptTokens?: number;
+            /** Format: int32 */
+            usageTurnUnits?: number;
         };
         QuotaLimitRecord: {
             /** Format: int64 */
@@ -2394,6 +2782,11 @@ export interface components {
         WithdrawWorldReviewRequest: {
             /** Format: int32 */
             expectedVersion?: number;
+        };
+        Workspace: {
+            generationPolicyReleases?: components["schemas"]["GenerationPolicyReleaseView"][];
+            modelProfileRevisions?: components["schemas"]["ModelProfileRevisionView"][];
+            providerRoutes?: components["schemas"]["ProviderRouteHealth"][];
         };
         WorldReviewDecisionRequest: {
             evidence?: string[];
@@ -3026,6 +3419,308 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResponseAdminAuditLogPayload"];
+                };
+            };
+        };
+    };
+    attempts: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListGenerationAttemptDiagnostics"];
+                };
+            };
+        };
+    };
+    createGenerationPolicyRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policyCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGenerationPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGenerationPolicyReleaseView"];
+                };
+            };
+        };
+    };
+    activateGenerationPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGenerationPolicyReleaseView"];
+                };
+            };
+        };
+    };
+    reactivateGenerationPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGenerationPolicyReleaseView"];
+                };
+            };
+        };
+    };
+    retireGenerationPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGenerationPolicyReleaseView"];
+                };
+            };
+        };
+    };
+    validateGenerationPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                releaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGenerationPolicyReleaseView"];
+                };
+            };
+        };
+    };
+    activateModelProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseModelProfileRevisionView"];
+                };
+            };
+        };
+    };
+    reactivateModelProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseModelProfileRevisionView"];
+                };
+            };
+        };
+    };
+    retireModelProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseModelProfileRevisionView"];
+                };
+            };
+        };
+    };
+    validateModelProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseModelProfileRevisionView"];
+                };
+            };
+        };
+    };
+    createModelProfileRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateModelProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseModelProfileRevisionView"];
+                };
+            };
+        };
+    };
+    workspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkspace"];
                 };
             };
         };

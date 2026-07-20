@@ -7,6 +7,7 @@ import com.intavern.config.AppProperties;
 import com.intavern.generation.GenerationCancellation;
 import com.intavern.generation.GenerationExecutionFaults;
 import com.intavern.generation.GenerationExecutionRegistry;
+import com.intavern.generation.GenerationPolicyRules;
 import com.intavern.generation.NarrativeModelClient;
 import com.intavern.generation.SimulatedGenerationCrashException;
 import java.util.concurrent.CancellationException;
@@ -90,6 +91,9 @@ public class AdventureGenerationExecutor {
   ) {
     GenerationAttemptRow work = initialWork;
     boolean recovered = recoveredDelivery;
+    GenerationPolicyRules policyRules = generations.generationPolicyRules(
+      initialWork.attemptId()
+    );
     while (true) {
       work = generations.generationWork(work.attemptId());
       if (GenerationAttemptStatus.fromPersistence(work.status()).isTerminal()) {
@@ -101,7 +105,7 @@ public class AdventureGenerationExecutor {
         NarrativeModelClient.GenerationResponse response = response(providerRequest);
         faults.afterProviderResponse(work.attemptId(), work.accountId());
         GenerationAttemptPayload result = validateAndCommit(
-          work, providerRequest, response, leaseOwner
+          work, providerRequest, response, policyRules, leaseOwner
         );
         if (result != null) {
           return result;
@@ -128,7 +132,7 @@ public class AdventureGenerationExecutor {
       }
       if (providerRequest == null
         || ProviderRequestStatus.fromPersistence(providerRequest.status()).isFinished()) {
-        if (work.providerRequestCount() >= 2) {
+        if (work.providerRequestCount() >= policyRules.maxProviderRequests()) {
           return fail(
             work, GenerationAttemptStatus.FAILED, "MODEL_FAILURE", "Narrative model failed", leaseOwner
           );
@@ -174,7 +178,7 @@ public class AdventureGenerationExecutor {
         );
         faults.afterProviderResponse(work.attemptId(), work.accountId());
         GenerationAttemptPayload result = validateAndCommit(
-          work, providerRequest, generation, leaseOwner
+          work, providerRequest, generation, policyRules, leaseOwner
         );
         if (result != null) {
           return result;
@@ -193,7 +197,7 @@ public class AdventureGenerationExecutor {
           leaseOwner
         );
         work = generations.generationWork(work.attemptId());
-        if (work.providerRequestCount() >= 2) {
+        if (work.providerRequestCount() >= policyRules.maxProviderRequests()) {
           return fail(
             work,
             timedOut ? GenerationAttemptStatus.TIMED_OUT : GenerationAttemptStatus.FAILED,
@@ -210,7 +214,7 @@ public class AdventureGenerationExecutor {
           ProviderRequestStatus.FAILED, "MODEL_FAILURE", leaseOwner
         );
         work = generations.generationWork(work.attemptId());
-        if (work.providerRequestCount() >= 2) {
+        if (work.providerRequestCount() >= policyRules.maxProviderRequests()) {
           return fail(
             work, GenerationAttemptStatus.FAILED, "MODEL_FAILURE", "Narrative model failed", leaseOwner
           );
@@ -224,6 +228,7 @@ public class AdventureGenerationExecutor {
     GenerationAttemptRow work,
     ProviderRequestRow providerRequest,
     NarrativeModelClient.GenerationResponse response,
+    GenerationPolicyRules policyRules,
     String leaseOwner
   ) {
     if ((long) response.promptTokens() + response.completionTokens() > work.reservedTokens()) {
@@ -232,7 +237,7 @@ public class AdventureGenerationExecutor {
         ProviderRequestStatus.FAILED, "MODEL_TOKEN_LIMIT_EXCEEDED", leaseOwner
       );
       GenerationAttemptRow refreshed = generations.generationWork(work.attemptId());
-      if (refreshed.providerRequestCount() >= 2) {
+      if (refreshed.providerRequestCount() >= policyRules.maxProviderRequests()) {
         return fail(
           refreshed,
           GenerationAttemptStatus.FAILED,
@@ -261,7 +266,7 @@ public class AdventureGenerationExecutor {
         ProviderRequestStatus.INVALID_OUTPUT, "NARRATIVE_PROPOSAL_INVALID", leaseOwner
       );
       GenerationAttemptRow refreshed = generations.generationWork(work.attemptId());
-      if (refreshed.providerRequestCount() >= 2) {
+      if (refreshed.providerRequestCount() >= policyRules.maxProviderRequests()) {
         return fail(
           refreshed,
           GenerationAttemptStatus.INVALID_OUTPUT,

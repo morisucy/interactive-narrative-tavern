@@ -300,8 +300,11 @@ public interface AdventureMapper {
   int incrementProviderRequestCount(
     @Param("accountId") String accountId,
     @Param("attemptId") String attemptId,
+    @Param("maxProviderRequests") int maxProviderRequests,
     @Param("now") Instant now
   );
+
+  String findGenerationPolicyRulesForAttempt(@Param("attemptId") String attemptId);
 
   ProviderRequestContext findProviderRequestContext(
     @Param("accountId") String accountId,
