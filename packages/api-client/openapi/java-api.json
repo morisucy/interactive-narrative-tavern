@@ -957,6 +957,27 @@
         },
         "type" : "object"
       },
+      "ApiResponseAdminAdventureRecord" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AdminAdventureRecord"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseAdminAttemptDiagnosticsPayload" : {
         "properties" : {
           "code" : {
@@ -3844,6 +3865,32 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponsePageResponseAdminAdventureRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/adventures/{adventureId}" : {
+      "get" : {
+        "operationId" : "adventure",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdminAdventureRecord"
                 }
               }
             },

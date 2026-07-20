@@ -83,6 +83,15 @@ public class AdminController {
     return responses.ok(adminService.listAdventures(principal(), page, limit), traceId(request));
   }
 
+  @GetMapping("/adventures/{adventureId}")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_READ)
+  public ApiResponse<AdminAdventureRecord> adventure(
+    @PathVariable String adventureId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(adminService.getAdventure(principal(), adventureId), traceId(request));
+  }
+
   @PutMapping("/accounts/{accountId}/roles/{roleCode}")
   @SaCheckPermission(PermissionCatalog.ACCESS_ROLE_ASSIGN)
   public ApiResponse<AdminAccountPayload> assignRole(

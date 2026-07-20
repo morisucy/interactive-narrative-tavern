@@ -58,6 +58,14 @@ public class AdminService {
     );
   }
 
+  public AdminAdventureRecord getAdventure(AuthenticatedPrincipal principal, String adventureId) {
+    AdminAdventureRecord adventure = adminMapper.findAdventureById(adventureId);
+    if (adventure == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return adventure;
+  }
+
   @Transactional
   public AdminAccountPayload assignRole(
     AuthenticatedPrincipal principal,
@@ -160,6 +168,9 @@ public class AdminService {
     if (existing.roleCodes().contains("ADMIN") && adminMapper.countRoleAssignments("ADMIN") <= 1) {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
+    if (!"ACTIVE".equals(existing.status())) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
     Instant changedAt = clock.instant();
     int revokedSessions = adminMapper.revokeActiveSessionsForAccount(accountId, changedAt);
     adminMapper.updateAccountStatus(accountId, "DISABLED", changedAt);
@@ -180,6 +191,9 @@ public class AdminService {
     AdminAccountRow existing = adminMapper.findAccountById(accountId);
     if (existing == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    if (!"DISABLED".equals(existing.status())) {
+      throw new BusinessException(ErrorCode.CONFLICT);
     }
     Instant changedAt = clock.instant();
     adminMapper.updateAccountStatus(accountId, "ACTIVE", changedAt);

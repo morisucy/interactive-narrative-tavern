@@ -62,6 +62,11 @@ class AdminControllerTest {
       .andExpect(jsonPath("$.data.items[0].id").value("session-1"))
       .andExpect(jsonPath("$.data.items[0].accountId").value("user-tester"))
       .andExpect(jsonPath("$.data.items[0].turnCount").value(3));
+
+    mockMvc.perform(get("/api/v1/admin/adventures/session-1"))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.data.id").value("session-1"))
+      .andExpect(jsonPath("$.data.characterId").value("character-1"));
   }
 
   private MockMvc mockMvc(String accountId, String role) {
@@ -282,6 +287,11 @@ class AdminControllerTest {
     @Override
     public boolean adventureExists(String adventureId) {
       return true;
+    }
+
+    @Override
+    public AdminAdventureRecord findAdventureById(String adventureId) {
+      return listAdventures(1, 0).get(0);
     }
 
     @Override

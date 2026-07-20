@@ -199,6 +199,12 @@ export function getAdventures(page = 1, limit = 20): Promise<AdminAdventurePage>
   }))
 }
 
+export function getAdventure(adventureId: string): Promise<AdminAdventure> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures/{adventureId}', {
+    params: { path: { adventureId } },
+  }))
+}
+
 export function getAccessCatalog(): Promise<AccessCatalog> {
   return requestWithRefresh(() => javaApi.GET('/api/v1/admin/access/catalog'))
 }

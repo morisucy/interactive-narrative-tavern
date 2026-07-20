@@ -3,6 +3,7 @@ import { useAdminAuth } from '../components/LoginGate'
 import type { AdminAdventure, AdminAttemptDiagnostics } from '../services/api'
 import {
   useAdventuresQuery,
+  useAdventureQuery,
   useAdventureAttemptsQuery,
   useAdventureTurnsQuery,
   useCancelAdventureAttemptMutation,
@@ -220,7 +221,9 @@ export default function Adventures() {
   const navigate = useNavigate()
   const { adventureId = '', diagnostic = 'attempts' } = useParams()
   const selectedId = adventureId
-  const selectedAdventure = adventures.find(adventure => adventure.id === selectedId)
+  const adventureQuery = useAdventureQuery(selectedId)
+  const selectedInList = adventures.find(adventure => adventure.id === selectedId)
+  const selectedAdventure = adventureQuery.data ?? selectedInList
 
   const toggle = (id: string) => navigate(selectedId === id ? '/player-support/adventures' : `/player-support/adventures/${id}/attempts`)
 
@@ -231,6 +234,7 @@ export default function Adventures() {
         <p className="mt-1 text-sm text-neutral-500">区分 Adventure、Character 与 Generation Attempt；只读检查权威版本，支持人员只能取消活动 Attempt。</p>
       </div>
       {adventuresQuery.isError && <p role="alert" className="border-l-4 border-red-500 bg-red-50 p-3 text-sm text-red-800">冒险列表加载失败</p>}
+      {selectedId && adventureQuery.isError && <p role="alert" className="mb-3 border-l-4 border-red-500 bg-red-50 p-3 text-sm text-red-800">指定的 Adventure 不存在或无法加载</p>}
       {adventuresQuery.isPending && <p className="text-sm text-neutral-500">正在加载...</p>}
       {adventuresQuery.isSuccess && (
         <div>
@@ -302,6 +306,15 @@ export default function Adventures() {
             ))}
           </div>
           {adventures.length === 0 && <p className="py-10 text-center text-sm text-neutral-400">暂无 Adventure</p>}
+          {selectedAdventure && !selectedInList && (
+            <div className="mt-3 border-y border-neutral-200 bg-white px-4 py-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-neutral-900">{selectedAdventure.characterName ?? selectedAdventure.worldName ?? 'Adventure'}</strong>
+                <span className="text-xs text-neutral-500">{selectedAdventure.status ?? '-'}</span>
+              </div>
+              <p className="mt-1 break-all font-mono text-xs text-neutral-400">{selectedAdventure.id}</p>
+            </div>
+          )}
           {selectedAdventure && <AdventureDiagnosticsPanel adventure={selectedAdventure} diagnostic={diagnostic} />}
         </div>
       )}

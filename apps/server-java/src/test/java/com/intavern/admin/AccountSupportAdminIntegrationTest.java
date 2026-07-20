@@ -145,6 +145,46 @@ class AccountSupportAdminIntegrationTest {
     assertThat(blank.statusCode()).isEqualTo(400);
   }
 
+  @Test
+  void refusesToOverwriteVerificationBanOrActiveStates() throws Exception {
+    String adminToken = login("admin@example.com", "Admin123456!");
+    String targetId = accountIdByEmail("tester@example.com");
+
+    for (String protectedStatus : new String[] {"PENDING_VERIFICATION", "BANNED"}) {
+      jdbcTemplate.update(
+        "UPDATE \"User\" SET \"status\" = ?::\"UserStatus\" WHERE \"id\" = ?",
+        protectedStatus,
+        targetId
+      );
+
+      assertThat(post(
+        "/api/v1/admin/accounts/" + targetId + "/disable",
+        adminToken,
+        "{\"reason\":\"must preserve the current account state\"}"
+      ).statusCode()).isEqualTo(409);
+      assertThat(post(
+        "/api/v1/admin/accounts/" + targetId + "/restore",
+        adminToken,
+        "{\"reason\":\"must not bypass verification or ban\"}"
+      ).statusCode()).isEqualTo(409);
+      assertThat(jdbcTemplate.queryForObject(
+        "SELECT \"status\"::text FROM \"User\" WHERE \"id\" = ?",
+        String.class,
+        targetId
+      )).isEqualTo(protectedStatus);
+    }
+
+    jdbcTemplate.update(
+      "UPDATE \"User\" SET \"status\" = 'ACTIVE' WHERE \"id\" = ?",
+      targetId
+    );
+    assertThat(post(
+      "/api/v1/admin/accounts/" + targetId + "/restore",
+      adminToken,
+      "{\"reason\":\"only disabled accounts can be restored\"}"
+    ).statusCode()).isEqualTo(409);
+  }
+
   private String accountIdByEmail(String email) {
     return jdbcTemplate.queryForObject("SELECT \"id\" FROM \"User\" WHERE \"email\" = ?", String.class, email);
   }

@@ -39,6 +39,10 @@ async function installApi(page: Page, permissionCodes = ['account.read', 'accoun
       }
     } else if (path === '/api/v1/admin/adventures') {
       data = { items: [{ id: 'adventure-1', accountId: 'account-player', status: 'ACTIVE', version: 3, turnCount: 3, worldRevisionId: 'world-r1', worldType: 'official', worldName: '余烬边境', characterId: 'character-1', characterName: '米拉', characterClass: '游侠', preferredModelProfileCode: 'STANDARD_LOCAL', updatedAt: '2026-07-20T01:00:00Z' }], total: 1, page: 1, limit: 20 }
+    } else if (path === '/api/v1/admin/adventures/adventure-1') {
+      data = { id: 'adventure-1', accountId: 'account-player', status: 'ACTIVE', version: 3, turnCount: 3, worldRevisionId: 'world-r1', worldType: 'official', worldName: '余烬边境', characterId: 'character-1', characterName: '米拉', characterClass: '游侠', preferredModelProfileCode: 'STANDARD_LOCAL', updatedAt: '2026-07-20T01:00:00Z' }
+    } else if (path === '/api/v1/admin/adventures/adventure-older') {
+      data = { id: 'adventure-older', accountId: 'account-player', status: 'COMPLETED', version: 8, turnCount: 8, worldRevisionId: 'world-r2', worldType: 'official', worldName: '旧日边境', characterId: 'character-older', characterName: '旧旅者', characterClass: '法师', preferredModelProfileCode: 'STANDARD_LOCAL', updatedAt: '2026-07-19T01:00:00Z' }
     } else if (path.endsWith('/attempts') && request.method() === 'GET') {
       data = [{ attemptId: 'attempt-1', commandId: 'command-1', kind: 'CHOICE', status: 'STARTED', expectedVersion: 3, modelProfileRevisionId: 'model-r1', generationPolicyReleaseId: 'policy-r1', reservationStatus: 'RESERVED', reservedTokens: 1024, providerRequestCount: 1, createdAt: '2026-07-20T01:00:00Z' }]
     } else if (path.endsWith('/turns') && request.method() === 'GET') {
@@ -129,4 +133,12 @@ test('Account diagnostic deep links enforce their own workspace permissions', as
   await page.goto('./player-support/accounts/account-player/features')
   await expect(page.getByText('当前账号没有访问此工作区所需的权限。')).toBeVisible()
   await expect(page.getByText('自定义世界')).toHaveCount(0)
+})
+
+test('Adventure diagnostic deep link resolves an entity outside the first page', async ({ page }) => {
+  await page.goto('./player-support/adventures/adventure-older/turns')
+
+  await expectAnyVisible(page.getByText('旧旅者'))
+  await expect(page.getByText('Turn 账本')).toBeVisible()
+  await expectAnyVisible(page.getByText('prompt-r3'))
 })

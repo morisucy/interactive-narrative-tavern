@@ -380,7 +380,7 @@
     ORDER BY turn."turnNo", turn."id"
   </select>
 
-  <select id="listAdventures" resultMap="AdminAdventureRecordMap">
+  <sql id="adventureProjection">
     SELECT
       gs."id",
       gs."userId" AS "accountId",
@@ -401,6 +401,15 @@
     JOIN "WorldRevision" world_revision ON world_revision."id" = gs."worldRevisionId"
     JOIN "World" world ON world."id" = world_revision."worldId"
     JOIN "ModelProfile" model_profile ON model_profile."id" = gs."preferredModelProfileId"
+  </sql>
+
+  <select id="findAdventureById" resultMap="AdminAdventureRecordMap">
+    <include refid="adventureProjection"/>
+    WHERE gs."id" = #{adventureId}
+  </select>
+
+  <select id="listAdventures" resultMap="AdminAdventureRecordMap">
+    <include refid="adventureProjection"/>
     ORDER BY gs."createdAt" DESC
     LIMIT #{limit}
     OFFSET #{offset}

@@ -16,6 +16,7 @@ vi.mock('./api', () => ({
   createRole: vi.fn(),
   applyTestFixture: vi.fn(),
   getAccounts: vi.fn(),
+  getAdventure: vi.fn(),
   getAdventures: vi.fn(),
   getAccessCatalog: vi.fn(),
   getAccountFeatures: vi.fn(),

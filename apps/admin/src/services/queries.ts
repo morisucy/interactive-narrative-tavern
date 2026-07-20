@@ -9,6 +9,7 @@ import {
   assignAccountRole,
   getAccounts,
   getAdventures,
+  getAdventure,
   getAdventureAttempts,
   getAdventureTurns,
   revokeAccountRole,
@@ -153,6 +154,14 @@ export function adventuresQueryOptions(page = 1, limit = 20) {
   })
 }
 
+export function adventureQueryOptions(adventureId: string) {
+  return queryOptions({
+    queryKey: [...adminQueryKeys.adventures, 'detail', adventureId],
+    queryFn: () => getAdventure(adventureId),
+    enabled: Boolean(adventureId),
+  })
+}
+
 export function invalidateAccountQueries(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: adminQueryKeys.accounts })
 }
@@ -163,6 +172,10 @@ export function useAccountsQuery(page = 1, limit = 20) {
 
 export function useAdventuresQuery(page = 1, limit = 20) {
   return useQuery(adventuresQueryOptions(page, limit))
+}
+
+export function useAdventureQuery(adventureId: string) {
+  return useQuery(adventureQueryOptions(adventureId))
 }
 
 export function useAccessCatalogQuery() {

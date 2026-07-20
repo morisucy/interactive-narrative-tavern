@@ -108,6 +108,14 @@ class AdminAdventureAttemptsIntegrationTest {
       assertThat(diag.has("failureMessage")).isFalse();
     }
 
+    HttpResponse<String> adventureResponse = get(
+      "/api/v1/admin/adventures/" + adventureId,
+      adminToken
+    );
+    assertThat(adventureResponse.statusCode()).as(adventureResponse.body()).isEqualTo(200);
+    assertThat(data(adventureResponse).path("id").asText()).isEqualTo(adventureId);
+    assertThat(data(adventureResponse).path("characterName").asText()).isEqualTo("Diag-Mira");
+
     HttpResponse<String> turnsResponse = get(
       "/api/v1/admin/adventures/" + adventureId + "/turns", adminToken
     );
@@ -138,6 +146,7 @@ class AdminAdventureAttemptsIntegrationTest {
     HttpResponse<String> denied = get("/api/v1/admin/adventures/" + adventureId + "/attempts", playerToken);
 
     assertThat(denied.statusCode()).isEqualTo(403);
+    assertThat(get("/api/v1/admin/adventures/" + adventureId, playerToken).statusCode()).isEqualTo(403);
     assertThat(get("/api/v1/admin/adventures/" + adventureId + "/turns", playerToken).statusCode()).isEqualTo(403);
   }
 
@@ -150,6 +159,7 @@ class AdminAdventureAttemptsIntegrationTest {
     );
 
     assertThat(response.statusCode()).isEqualTo(404);
+    assertThat(get("/api/v1/admin/adventures/does-not-exist", adminToken).statusCode()).isEqualTo(404);
   }
 
   @Test

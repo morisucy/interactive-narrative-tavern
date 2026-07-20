@@ -157,6 +157,8 @@ public interface AdminMapper {
 
   boolean adventureExists(@Param("adventureId") String adventureId);
 
+  AdminAdventureRecord findAdventureById(@Param("adventureId") String adventureId);
+
   List<AdminAttemptDiagnosticsRow> listAttemptDiagnostics(@Param("adventureId") String adventureId);
 
   List<AdminTurnDiagnosticsRow> listTurnDiagnostics(@Param("adventureId") String adventureId);
