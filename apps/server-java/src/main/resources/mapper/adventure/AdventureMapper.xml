@@ -383,6 +383,14 @@
     FOR UPDATE OF attempt
   </select>
 
+  <select id="findAttemptByCommandForSupportForUpdate" resultType="com.intavern.adventure.persistence.GenerationAttemptRow">
+    SELECT <include refid="attemptColumns"/>
+    FROM "GenerationAttempt" attempt
+    JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+    WHERE attempt."adventureId" = #{adventureId} AND attempt."commandId" = #{commandId}
+    FOR UPDATE OF attempt
+  </select>
+
   <select id="findActiveAttempt" resultType="com.intavern.adventure.persistence.GenerationAttemptRow">
     SELECT <include refid="attemptColumns"/>
     FROM "GenerationAttempt" attempt

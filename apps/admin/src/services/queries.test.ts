@@ -11,9 +11,17 @@ import {
 
 vi.mock('./api', () => ({
   assignAccountRole: vi.fn(),
+  assignAccountFeature: vi.fn(),
+  cancelAdventureAttempt: vi.fn(),
+  createRole: vi.fn(),
   applyTestFixture: vi.fn(),
   getAccounts: vi.fn(),
   getAdventures: vi.fn(),
+  getAccessCatalog: vi.fn(),
+  getAccountFeatures: vi.fn(),
+  getAccountSessions: vi.fn(),
+  getAdventureAttempts: vi.fn(),
+  getAdventureTurns: vi.fn(),
   getReferenceDataRevisions: vi.fn(),
   getReferenceDataRevision: vi.fn(),
   getTestConsoleStatus: vi.fn(),
@@ -23,6 +31,10 @@ vi.mock('./api', () => ({
   disableEphemeralProvider: vi.fn(),
   probeEphemeralProvider: vi.fn(),
   revokeAccountRole: vi.fn(),
+  revokeAccountSession: vi.fn(),
+  disableAccount: vi.fn(),
+  restoreAccount: vi.fn(),
+  updateRole: vi.fn(),
   transitionConfiguration: vi.fn(),
 }))
 

@@ -10,11 +10,17 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -38,6 +44,9 @@ class AdminAdventureAttemptsIntegrationTest {
 
   @LocalServerPort
   private int port;
+
+  @Autowired
+  private JdbcTemplate jdbcTemplate;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
@@ -98,6 +107,19 @@ class AdminAdventureAttemptsIntegrationTest {
       assertThat(diag.has("promptSnapshot")).isFalse();
       assertThat(diag.has("failureMessage")).isFalse();
     }
+
+    HttpResponse<String> turnsResponse = get(
+      "/api/v1/admin/adventures/" + adventureId + "/turns", adminToken
+    );
+    assertThat(turnsResponse.statusCode()).as(turnsResponse.body()).isEqualTo(200);
+    JsonNode turns = data(turnsResponse);
+    assertThat(turns).hasSize(1);
+    assertThat(turns.at("/0/turnNo").asInt()).isEqualTo(1);
+    assertThat(turns.at("/0/actionType").asText()).isEqualTo("OPENING");
+    assertThat(turns.at("/0/generationAttemptId").asText()).isEqualTo(openingDiag.at("/attemptId").asText());
+    assertThat(turns.at("/0/promptVersion").asText()).isNotBlank();
+    assertThat(turns.at("/0/ruleVersion").asText()).isNotBlank();
+    assertThat(turns.toString()).doesNotContain("storyText", "rawLlmResponseJson", "ruleFactsJson");
   }
 
   @Test
@@ -116,6 +138,7 @@ class AdminAdventureAttemptsIntegrationTest {
     HttpResponse<String> denied = get("/api/v1/admin/adventures/" + adventureId + "/attempts", playerToken);
 
     assertThat(denied.statusCode()).isEqualTo(403);
+    assertThat(get("/api/v1/admin/adventures/" + adventureId + "/turns", playerToken).statusCode()).isEqualTo(403);
   }
 
   @Test
@@ -127,6 +150,109 @@ class AdminAdventureAttemptsIntegrationTest {
     );
 
     assertThat(response.statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void supportCanCancelAnActiveAttemptThroughTheDomainCommand() throws Exception {
+    String adminToken = login("admin@example.com", "Admin123456!");
+    publishInitialConfiguration(adminToken);
+    activateScenario(adminToken, "fake-llm-success");
+    String playerToken = login("user@example.com", "User123456!");
+    String adventureId = createDraft(playerToken, "Diag-Cancel");
+    JsonNode opening = data(post(
+      "/api/v1/adventures/" + adventureId + "/opening-attempts",
+      playerToken,
+      "{\"commandId\":\"diag-cancel-opening\",\"expectedVersion\":0}"
+    ));
+    String choiceId = opening.at("/adventure/snapshot/choices/0/choiceId").asText();
+
+    activateScenario(adminToken, "fake-llm-slow");
+    CompletableFuture<HttpResponse<String>> running = CompletableFuture.supplyAsync(() -> {
+      try {
+        return post(
+          "/api/v1/adventures/" + adventureId + "/intents",
+          playerToken,
+          "{\"commandId\":\"diag-cancel-intent\",\"expectedVersion\":1,\"choiceId\":\"" + choiceId + "\"}"
+        );
+      } catch (Exception exception) {
+        throw new CompletionException(exception);
+      }
+    });
+    awaitAttempt(adventureId, "diag-cancel-intent");
+
+    assertThat(post(
+      "/api/v1/admin/adventures/" + adventureId
+        + "/attempts/by-command/diag-cancel-intent/cancellation",
+      null,
+      "{\"reason\":\"must be authenticated\"}"
+    ).statusCode()).isEqualTo(401);
+    assertThat(post(
+      "/api/v1/admin/adventures/" + adventureId
+        + "/attempts/by-command/diag-cancel-intent/cancellation",
+      playerToken,
+      "{\"reason\":\"must be support\"}"
+    ).statusCode()).isEqualTo(403);
+
+    HttpResponse<String> cancelled = post(
+      "/api/v1/admin/adventures/" + adventureId + "/attempts/by-command/diag-cancel-intent/cancellation",
+      adminToken,
+      "{\"reason\":\"player requested support cancellation INTAVERN-16\"}"
+    );
+    assertThat(cancelled.statusCode()).as(cancelled.body()).isEqualTo(200);
+    assertThat(data(cancelled).path("status").asText()).isEqualTo("CANCELLED");
+    assertThat(data(running.join()).path("status").asText()).isIn("STARTED", "CANCELLED");
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT attempt."status", reservation."status" AS "reservationStatus"
+      FROM "GenerationAttempt" attempt
+      JOIN "QuotaReservation" reservation ON reservation."attemptId" = attempt."id"
+      WHERE attempt."adventureId" = ? AND attempt."commandId" = 'diag-cancel-intent'
+      """, adventureId)).containsEntry("status", "CANCELLED").containsEntry("reservationStatus", "RELEASED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"AuditLog\" WHERE \"action\" = 'GENERATION_ATTEMPT_CANCELLED_BY_SUPPORT' AND \"targetId\" = ?",
+      Integer.class,
+      adventureId
+    )).isEqualTo(1);
+    Map<String, Object> audit = jdbcTemplate.queryForMap(
+      "SELECT \"operatorUserId\", \"requestId\", \"detailJson\"::text AS detail FROM \"AuditLog\" "
+        + "WHERE \"action\" = 'GENERATION_ATTEMPT_CANCELLED_BY_SUPPORT' AND \"targetId\" = ?",
+      adventureId
+    );
+    assertThat(audit.get("operatorUserId")).isEqualTo(accountIdByEmail("admin@example.com"));
+    assertThat(audit.get("requestId")).asString().isNotBlank();
+    assertThat(audit.get("detail")).asString()
+      .contains("support cancellation", "CANCELLED", "attemptId=");
+  }
+
+  private void awaitAttempt(String adventureId, String commandId) throws Exception {
+    InstantDeadline deadline = new InstantDeadline(Duration.ofSeconds(10));
+    while (!deadline.expired()) {
+      Integer count = jdbcTemplate.queryForObject(
+        "SELECT COUNT(*) FROM \"GenerationAttempt\" WHERE \"adventureId\" = ? AND \"commandId\" = ? AND \"status\" = 'STARTED'",
+        Integer.class,
+        adventureId,
+        commandId
+      );
+      if (count != null && count > 0) return;
+      Thread.sleep(25);
+    }
+    throw new AssertionError("Active Generation Attempt did not appear");
+  }
+
+  private String accountIdByEmail(String email) {
+    return jdbcTemplate.queryForObject("SELECT \"id\" FROM \"User\" WHERE \"email\" = ?", String.class, email);
+  }
+
+  private static final class InstantDeadline {
+    private final long expiresAt = System.nanoTime();
+    private final long durationNanos;
+
+    private InstantDeadline(Duration duration) {
+      this.durationNanos = duration.toNanos();
+    }
+
+    private boolean expired() {
+      return System.nanoTime() - expiresAt >= durationNanos;
+    }
   }
 
   private void publishInitialConfiguration(String adminToken) throws Exception {

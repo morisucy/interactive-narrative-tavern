@@ -126,6 +126,11 @@ public interface AdventureMapper {
     @Param("commandId") String commandId
   );
 
+  Optional<GenerationAttemptRow> findAttemptByCommandForSupportForUpdate(
+    @Param("adventureId") String adventureId,
+    @Param("commandId") String commandId
+  );
+
   Optional<GenerationAttemptRow> findActiveAttempt(
     @Param("accountId") String accountId,
     @Param("adventureId") String adventureId

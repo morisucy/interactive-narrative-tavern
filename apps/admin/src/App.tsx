@@ -17,9 +17,13 @@ export default function App() {
       <BrowserRouter basename="/admin">
         <Routes>
           <Route element={<Layout />}>
-            <Route index element={<Navigate to="/accounts" replace />} />
+            <Route index element={<Navigate to="/player-support/accounts" replace />} />
             <Route
-              path="accounts"
+              path="player-support/accounts"
+              element={<RequirePermission permission="account.read"><Accounts /></RequirePermission>}
+            />
+            <Route
+              path="player-support/accounts/:accountId/:accountDiagnostic"
               element={<RequirePermission permission="account.read"><Accounts /></RequirePermission>}
             />
             <Route
@@ -39,9 +43,15 @@ export default function App() {
               element={<RequirePermission permission="test-console.read"><TestConsole /></RequirePermission>}
             />
             <Route
-              path="adventures"
+              path="player-support/adventures"
               element={<RequirePermission permission="adventure.read"><Adventures /></RequirePermission>}
             />
+            <Route
+              path="player-support/adventures/:adventureId/:diagnostic"
+              element={<RequirePermission permission="adventure.read"><Adventures /></RequirePermission>}
+            />
+            <Route path="accounts" element={<Navigate to="/player-support/accounts" replace />} />
+            <Route path="adventures" element={<Navigate to="/player-support/adventures" replace />} />
             <Route
               path="audit-logs"
               element={<RequirePermission permission="audit.read"><AuditLogs /></RequirePermission>}

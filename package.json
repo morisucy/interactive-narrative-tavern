@@ -12,6 +12,7 @@
     "test:web": "npm run test --prefix apps/web",
     "test:e2e:player": "node scripts/player-e2e.mjs",
     "test:e2e:player:reuse": "INTAVERN_E2E_REUSE_SERVER=true node scripts/player-e2e.mjs",
+    "test:e2e:admin": "node scripts/admin-e2e.mjs",
     "build:api": "npm run build --prefix apps/api",
     "lint": "eslint .",
     "preview": "npm run preview --prefix apps/web",

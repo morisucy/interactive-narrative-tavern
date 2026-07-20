@@ -100,6 +100,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/access/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access/roles/{roleCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounts": {
         parameters: {
             query?: never;
@@ -126,6 +158,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["disableAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{accountId}/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accountFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{accountId}/features/{featureCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["assignAccountFeature"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -252,6 +316,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["adventureAttempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/adventures/{adventureId}/attempts/by-command/{commandId}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelAdventureAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/adventures/{adventureId}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["adventureTurns"];
         put?: never;
         post?: never;
         delete?: never;
@@ -889,8 +985,10 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         AccessCatalogPayload: {
+            menus?: components["schemas"]["AdminMenuPayload"][];
             permissions?: components["schemas"]["AdminPermissionPayload"][];
             roles?: components["schemas"]["AdminRolePayload"][];
+            templates?: components["schemas"]["AdminRoleTemplatePayload"][];
         };
         AccountPayload: {
             accountId?: string;
@@ -999,15 +1097,22 @@ export interface components {
         };
         AdminAdventureRecord: {
             accountId?: string;
+            characterClass?: string;
+            characterId?: string;
+            characterName?: string;
             /** Format: date-time */
             createdAt?: string;
             id?: string;
+            preferredModelProfileCode?: string;
             status?: string;
             /** Format: int32 */
             turnCount?: number;
             /** Format: date-time */
             updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
             worldName?: string;
+            worldRevisionId?: string;
             worldType?: string;
         };
         AdminAttemptDiagnosticsPayload: {
@@ -1053,6 +1158,24 @@ export interface components {
             targetType?: string;
             traceId?: string;
         };
+        AdminFeaturePayload: {
+            category?: string;
+            code?: string;
+            defaultEnabled?: boolean;
+            description?: string;
+            enabled?: boolean;
+            explicitAssignment?: boolean;
+            name?: string;
+        };
+        AdminMenuPayload: {
+            clientApplicationCode?: string;
+            clientApplicationName?: string;
+            code?: string;
+            id?: string;
+            name?: string;
+            path?: string;
+            requiredPermissionCode?: string;
+        };
         AdminPermissionPayload: {
             code?: string;
             module?: string;
@@ -1064,6 +1187,14 @@ export interface components {
             code?: string;
             description?: string;
             isSystem?: boolean;
+            menuIds?: string[];
+            name?: string;
+            permissionCodes?: string[];
+        };
+        AdminRoleTemplatePayload: {
+            code?: string;
+            description?: string;
+            menuIds?: string[];
             name?: string;
             permissionCodes?: string[];
         };
@@ -1079,6 +1210,18 @@ export interface components {
             sessionId?: string;
             status?: string;
             userAgent?: string;
+        };
+        AdminTurnDiagnosticsPayload: {
+            actionType?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            eventOccurred?: boolean;
+            generationAttemptId?: string;
+            promptVersion?: string;
+            ruleVersion?: string;
+            turnId?: string;
+            /** Format: int32 */
+            turnNo?: number;
         };
         AdventureAttributeOptionPayload: {
             id?: string;
@@ -1187,6 +1330,30 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseAdminAttemptDiagnosticsPayload: {
+            code?: string;
+            data?: components["schemas"]["AdminAttemptDiagnosticsPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseAdminFeaturePayload: {
+            code?: string;
+            data?: components["schemas"]["AdminFeaturePayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseAdminRolePayload: {
+            code?: string;
+            data?: components["schemas"]["AdminRolePayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseAdminSessionPayload: {
             code?: string;
             data?: components["schemas"]["AdminSessionPayload"];
@@ -1283,9 +1450,25 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseListAdminFeaturePayload: {
+            code?: string;
+            data?: components["schemas"]["AdminFeaturePayload"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseListAdminSessionPayload: {
             code?: string;
             data?: components["schemas"]["AdminSessionPayload"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseListAdminTurnDiagnosticsPayload: {
+            code?: string;
+            data?: components["schemas"]["AdminTurnDiagnosticsPayload"][];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -1550,6 +1733,13 @@ export interface components {
             modelProfileCode: string;
             worldRevisionId: string;
         };
+        CreateRoleRequest: {
+            code: string;
+            description?: string;
+            name: string;
+            reason: string;
+            templateCode?: string;
+        };
         CreateStructuredWorldRequest: {
             commandId: string;
             manifest: components["schemas"]["JsonNode"];
@@ -1586,6 +1776,10 @@ export interface components {
             /** Format: int32 */
             providerStatus?: number;
             revisionId?: string;
+        };
+        FeatureAssignmentRequest: {
+            enabled: boolean;
+            reason: string;
         };
         FixtureResult: {
             /** Format: int32 */
@@ -1897,6 +2091,13 @@ export interface components {
             nickname?: string;
             timezone?: string;
         };
+        UpdateRoleRequest: {
+            description?: string;
+            menuIds: string[];
+            name: string;
+            permissionCodes: string[];
+            reason: string;
+        };
         UsagePayload: {
             /** Format: int32 */
             completionTokens?: number;
@@ -2079,6 +2280,56 @@ export interface operations {
             };
         };
     };
+    createRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminRolePayload"];
+                };
+            };
+        };
+    };
+    updateRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roleCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminRolePayload"];
+                };
+            };
+        };
+    };
     accounts: {
         parameters: {
             query?: {
@@ -2124,6 +2375,55 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseAdminAccountPayload"];
+                };
+            };
+        };
+    };
+    accountFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAdminFeaturePayload"];
+                };
+            };
+        };
+    };
+    assignAccountFeature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+                featureCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeatureAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminFeaturePayload"];
                 };
             };
         };
@@ -2212,7 +2512,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountSupportRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2235,7 +2539,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountSupportRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2338,6 +2646,55 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListAdminAttemptDiagnosticsPayload"];
+                };
+            };
+        };
+    };
+    cancelAdventureAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+                commandId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountSupportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminAttemptDiagnosticsPayload"];
+                };
+            };
+        };
+    };
+    adventureTurns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adventureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAdminTurnDiagnosticsPayload"];
                 };
             };
         };

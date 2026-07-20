@@ -3,6 +3,12 @@
     "schemas" : {
       "AccessCatalogPayload" : {
         "properties" : {
+          "menus" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminMenuPayload"
+            },
+            "type" : "array"
+          },
           "permissions" : {
             "items" : {
               "$ref" : "#/components/schemas/AdminPermissionPayload"
@@ -12,6 +18,12 @@
           "roles" : {
             "items" : {
               "$ref" : "#/components/schemas/AdminRolePayload"
+            },
+            "type" : "array"
+          },
+          "templates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminRoleTemplatePayload"
             },
             "type" : "array"
           }
@@ -61,6 +73,8 @@
       "AccountSupportRequest" : {
         "properties" : {
           "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
             "type" : "string"
           }
         },
@@ -307,11 +321,23 @@
           "accountId" : {
             "type" : "string"
           },
+          "characterClass" : {
+            "type" : "string"
+          },
+          "characterId" : {
+            "type" : "string"
+          },
+          "characterName" : {
+            "type" : "string"
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
           },
           "id" : {
+            "type" : "string"
+          },
+          "preferredModelProfileCode" : {
             "type" : "string"
           },
           "status" : {
@@ -325,7 +351,14 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "version" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "worldName" : {
+            "type" : "string"
+          },
+          "worldRevisionId" : {
             "type" : "string"
           },
           "worldType" : {
@@ -439,6 +472,58 @@
         },
         "type" : "object"
       },
+      "AdminFeaturePayload" : {
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "defaultEnabled" : {
+            "type" : "boolean"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "explicitAssignment" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdminMenuPayload" : {
+        "properties" : {
+          "clientApplicationCode" : {
+            "type" : "string"
+          },
+          "clientApplicationName" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "requiredPermissionCode" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AdminPermissionPayload" : {
         "properties" : {
           "code" : {
@@ -467,6 +552,38 @@
           },
           "isSystem" : {
             "type" : "boolean"
+          },
+          "menuIds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "permissionCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "AdminRoleTemplatePayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "menuIds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "name" : {
             "type" : "string"
@@ -508,6 +625,37 @@
           },
           "userAgent" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AdminTurnDiagnosticsPayload" : {
+        "properties" : {
+          "actionType" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "eventOccurred" : {
+            "type" : "boolean"
+          },
+          "generationAttemptId" : {
+            "type" : "string"
+          },
+          "promptVersion" : {
+            "type" : "string"
+          },
+          "ruleVersion" : {
+            "type" : "string"
+          },
+          "turnId" : {
+            "type" : "string"
+          },
+          "turnNo" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -809,6 +957,69 @@
         },
         "type" : "object"
       },
+      "ApiResponseAdminAttemptDiagnosticsPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AdminAttemptDiagnosticsPayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseAdminFeaturePayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AdminFeaturePayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseAdminRolePayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AdminRolePayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseAdminSessionPayload" : {
         "properties" : {
           "code" : {
@@ -1064,6 +1275,30 @@
         },
         "type" : "object"
       },
+      "ApiResponseListAdminFeaturePayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminFeaturePayload"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseListAdminSessionPayload" : {
         "properties" : {
           "code" : {
@@ -1072,6 +1307,30 @@
           "data" : {
             "items" : {
               "$ref" : "#/components/schemas/AdminSessionPayload"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseListAdminTurnDiagnosticsPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminTurnDiagnosticsPayload"
             },
             "type" : "array"
           },
@@ -1859,6 +2118,34 @@
         "required" : [ "character", "commandId", "modelProfileCode", "worldRevisionId" ],
         "type" : "object"
       },
+      "CreateRoleRequest" : {
+        "properties" : {
+          "code" : {
+            "pattern" : "[A-Za-z][A-Za-z0-9_]{2,31}",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "templateCode" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "name", "reason" ],
+        "type" : "object"
+      },
       "CreateStructuredWorldRequest" : {
         "properties" : {
           "commandId" : {
@@ -1958,6 +2245,20 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "FeatureAssignmentRequest" : {
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "enabled", "reason" ],
         "type" : "object"
       },
       "FixtureResult" : {
@@ -2787,6 +3088,43 @@
         },
         "type" : "object"
       },
+      "UpdateRoleRequest" : {
+        "properties" : {
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "menuIds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "name" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "permissionCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "menuIds", "name", "permissionCodes", "reason" ],
+        "type" : "object"
+      },
       "UsagePayload" : {
         "properties" : {
           "completionTokens" : {
@@ -3021,6 +3359,70 @@
         "tags" : [ "admin-controller" ]
       }
     },
+    "/api/v1/admin/access/roles" : {
+      "post" : {
+        "operationId" : "createRole",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateRoleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdminRolePayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/access/roles/{roleCode}" : {
+      "put" : {
+        "operationId" : "updateRole",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "roleCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateRoleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdminRolePayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
     "/api/v1/admin/accounts" : {
       "get" : {
         "operationId" : "accounts",
@@ -3085,6 +3487,75 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseAdminAccountPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/accounts/{accountId}/features" : {
+      "get" : {
+        "operationId" : "accountFeatures",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAdminFeaturePayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/accounts/{accountId}/features/{featureCode}" : {
+      "put" : {
+        "operationId" : "assignAccountFeature",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "featureCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FeatureAssignmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdminFeaturePayload"
                 }
               }
             },
@@ -3210,6 +3681,16 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountSupportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "200" : {
             "content" : {
@@ -3241,6 +3722,16 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountSupportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "200" : {
             "content" : {
@@ -3379,6 +3870,75 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseListAdminAttemptDiagnosticsPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/adventures/{adventureId}/attempts/by-command/{commandId}/cancellation" : {
+      "post" : {
+        "operationId" : "cancelAdventureAttempt",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "commandId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountSupportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAdminAttemptDiagnosticsPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/adventures/{adventureId}/turns" : {
+      "get" : {
+        "operationId" : "adventureTurns",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "adventureId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAdminTurnDiagnosticsPayload"
                 }
               }
             },

@@ -11,7 +11,11 @@ import com.intavern.admin.persistence.AdminAttemptDiagnosticsRow;
 import com.intavern.admin.persistence.AdminAuditLogRow;
 import com.intavern.admin.persistence.AdminRoleRow;
 import com.intavern.admin.persistence.AdminPermissionRow;
+import com.intavern.admin.persistence.AdminRoleTemplateRow;
+import com.intavern.admin.persistence.AdminMenuRow;
+import com.intavern.admin.persistence.AdminFeatureRow;
 import com.intavern.admin.persistence.AdminSessionRow;
+import com.intavern.admin.persistence.AdminTurnDiagnosticsRow;
 import com.intavern.admin.persistence.AdminAccountRow;
 import com.intavern.auth.model.AuthPayloads.CapabilitiesPayload;
 import com.intavern.auth.model.AuthPayloads.ProfilePayload;
@@ -38,7 +42,8 @@ class AdminControllerTest {
   void unknownRoleIsRejected() throws Exception {
     MockMvc mockMvc = mockMvc("user-admin", "ADMIN");
 
-    mockMvc.perform(put("/api/v1/admin/accounts/user-tester/roles/ROOT"))
+    mockMvc.perform(put("/api/v1/admin/accounts/user-tester/roles/ROOT")
+        .contentType("application/json").content("{\"reason\":\"test\"}"))
       .andExpect(status().isNotFound())
       .andExpect(jsonPath("$.code").value("NOT_FOUND"));
   }
@@ -124,8 +129,87 @@ class AdminControllerTest {
     }
 
     @Override
+    public AdminRoleRow findRoleAccess(String roleCode) {
+      return null;
+    }
+
+    @Override
     public List<AdminPermissionRow> listPermissionCatalog() {
       return List.of();
+    }
+
+    @Override
+    public List<AdminRoleTemplateRow> listRoleTemplates() {
+      return List.of();
+    }
+
+    @Override
+    public List<AdminMenuRow> listMenus() {
+      return List.of();
+    }
+
+    @Override
+    public boolean roleTemplateExists(String templateCode) {
+      return false;
+    }
+
+    @Override
+    public int insertCustomRole(String id, String code, String name, String description, Instant createdAt) {
+      return 0;
+    }
+
+    @Override
+    public void copyTemplatePermissions(String roleId, String templateCode, Instant createdAt) {
+    }
+
+    @Override
+    public void copyTemplateMenus(String roleId, String templateCode, Instant createdAt) {
+    }
+
+    @Override
+    public int updateCustomRole(String roleCode, String name, String description, Instant updatedAt) {
+      return 0;
+    }
+
+    @Override
+    public void deleteRolePermissions(String roleCode) {
+    }
+
+    @Override
+    public int insertRolePermission(String id, String roleCode, String permissionCode, Instant createdAt) {
+      return 0;
+    }
+
+    @Override
+    public void deleteRoleMenus(String roleCode) {
+    }
+
+    @Override
+    public int insertRoleMenu(String id, String roleCode, String menuId, Instant createdAt) {
+      return 0;
+    }
+
+    @Override
+    public List<AdminFeatureRow> listAccountFeatures(String accountId) {
+      return List.of();
+    }
+
+    @Override
+    public boolean featureExists(String featureCode) {
+      return false;
+    }
+
+    @Override
+    public void upsertAccountFeature(
+      String id, String accountId, String featureCode, boolean enabled, String actorAccountId, Instant assignedAt
+    ) {
+    }
+
+    @Override
+    public void insertAdminCommandAudit(
+      String id, String actorAccountId, String action, String targetType, String targetId,
+      String requestId, String reason, String outcome, Instant createdAt
+    ) {
     }
 
     @Override
@@ -147,6 +231,7 @@ class AdminControllerTest {
       String requestId,
       String roleCode,
       String outcome,
+      String reason,
       Instant createdAt
     ) {
     }
@@ -205,6 +290,11 @@ class AdminControllerTest {
     }
 
     @Override
+    public List<AdminTurnDiagnosticsRow> listTurnDiagnostics(String adventureId) {
+      return List.of();
+    }
+
+    @Override
     public long countAuditLogs(
       String actorAccountId, String action, String targetId, Instant from, Instant to
     ) {
@@ -220,7 +310,11 @@ class AdminControllerTest {
 
     @Override
     public List<AdminAdventureRecord> listAdventures(int limit, int offset) {
-      return List.of(new AdminAdventureRecord("session-1", "user-tester", "ACTIVE", 3, Instant.parse("2026-07-01T00:00:00Z"), Instant.parse("2026-07-09T00:00:00Z"), "FANTASY", "荒原"));
+      return List.of(new AdminAdventureRecord(
+        "session-1", "user-tester", "ACTIVE", 3, 3,
+        Instant.parse("2026-07-01T00:00:00Z"), Instant.parse("2026-07-09T00:00:00Z"),
+        "world-r1", "official", "荒原", "character-1", "米拉", "游侠", "STANDARD_LOCAL"
+      ));
     }
   }
 }

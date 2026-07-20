@@ -23,10 +23,16 @@ export type AdminAccountPage = components['schemas']['PageResponseAdminAccountPa
 export type AdminAdventure = components['schemas']['AdminAdventureRecord']
 export type AdminAdventurePage = components['schemas']['PageResponseAdminAdventureRecord']
 export type AdminAttemptDiagnostics = components['schemas']['AdminAttemptDiagnosticsPayload']
+export type AdminTurnDiagnostics = components['schemas']['AdminTurnDiagnosticsPayload']
 export type AdminSession = components['schemas']['AdminSessionPayload']
 export type AccessCatalog = components['schemas']['AccessCatalogPayload']
 export type AdminRole = components['schemas']['AdminRolePayload']
 export type AdminPermission = components['schemas']['AdminPermissionPayload']
+export type AdminRoleTemplate = components['schemas']['AdminRoleTemplatePayload']
+export type AdminMenu = components['schemas']['AdminMenuPayload']
+export type AdminFeature = components['schemas']['AdminFeaturePayload']
+export type CreateRoleRequest = components['schemas']['CreateRoleRequest']
+export type UpdateRoleRequest = components['schemas']['UpdateRoleRequest']
 export type ConfigurationRevision = components['schemas']['ConfigurationRevisionRecord']
 export type ConfigurationRevisionDetail = components['schemas']['ConfigurationRevisionDetail']
 export type TestConsoleStatus = components['schemas']['TestConsoleStatus']
@@ -146,15 +152,17 @@ export function getAccounts(page = 1, limit = 20): Promise<AdminAccountPage> {
   }))
 }
 
-export function assignAccountRole(accountId: string, roleCode: string): Promise<AdminAccount> {
+export function assignAccountRole(accountId: string, roleCode: string, reason: string): Promise<AdminAccount> {
   return requestWithRefresh(() => javaApi.PUT('/api/v1/admin/accounts/{accountId}/roles/{roleCode}', {
     params: { path: { accountId, roleCode } },
+    body: { reason },
   }))
 }
 
-export function revokeAccountRole(accountId: string, roleCode: string): Promise<AdminAccount> {
+export function revokeAccountRole(accountId: string, roleCode: string, reason: string): Promise<AdminAccount> {
   return requestWithRefresh(() => javaApi.DELETE('/api/v1/admin/accounts/{accountId}/roles/{roleCode}', {
     params: { path: { accountId, roleCode } },
+    body: { reason },
   }))
 }
 
@@ -195,10 +203,56 @@ export function getAccessCatalog(): Promise<AccessCatalog> {
   return requestWithRefresh(() => javaApi.GET('/api/v1/admin/access/catalog'))
 }
 
+export function createRole(body: CreateRoleRequest): Promise<AdminRole> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/access/roles', { body }))
+}
+
+export function updateRole(roleCode: string, body: UpdateRoleRequest): Promise<AdminRole> {
+  return requestWithRefresh(() => javaApi.PUT('/api/v1/admin/access/roles/{roleCode}', {
+    params: { path: { roleCode } },
+    body,
+  }))
+}
+
+export function getAccountFeatures(accountId: string): Promise<AdminFeature[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/accounts/{accountId}/features', {
+    params: { path: { accountId } },
+  }))
+}
+
+export function assignAccountFeature(
+  accountId: string,
+  featureCode: string,
+  enabled: boolean,
+  reason: string,
+): Promise<AdminFeature> {
+  return requestWithRefresh(() => javaApi.PUT('/api/v1/admin/accounts/{accountId}/features/{featureCode}', {
+    params: { path: { accountId, featureCode } },
+    body: { enabled, reason },
+  }))
+}
+
 export function getAdventureAttempts(adventureId: string): Promise<AdminAttemptDiagnostics[]> {
   return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures/{adventureId}/attempts', {
     params: { path: { adventureId } },
   }))
+}
+
+export function getAdventureTurns(adventureId: string): Promise<AdminTurnDiagnostics[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/adventures/{adventureId}/turns', {
+    params: { path: { adventureId } },
+  }))
+}
+
+export function cancelAdventureAttempt(
+  adventureId: string,
+  commandId: string,
+  reason: string,
+): Promise<AdminAttemptDiagnostics> {
+  return requestWithRefresh(() => javaApi.POST(
+    '/api/v1/admin/adventures/{adventureId}/attempts/by-command/{commandId}/cancellation',
+    { params: { path: { adventureId, commandId } }, body: { reason } },
+  ))
 }
 
 export function getAuditLogs(filters: AuditLogFilters = {}): Promise<AdminAuditLogPage> {

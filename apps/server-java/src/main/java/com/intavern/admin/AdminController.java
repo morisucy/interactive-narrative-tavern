@@ -6,6 +6,9 @@ import com.intavern.admin.AdminService.AdminAttemptDiagnosticsPayload;
 import com.intavern.admin.AdminService.AdminAuditLogPayload;
 import com.intavern.admin.AdminService.AccessCatalogPayload;
 import com.intavern.admin.AdminService.AdminSessionPayload;
+import com.intavern.admin.AdminService.AdminTurnDiagnosticsPayload;
+import com.intavern.admin.AdminService.AdminRolePayload;
+import com.intavern.admin.AdminService.AdminFeaturePayload;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
@@ -19,10 +22,14 @@ import com.intavern.security.PermissionCatalog;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,11 +45,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
 
   private final AdminService adminService;
+  private final AdminGenerationSupportService generationSupportService;
   private final ApiResponseFactory responses;
 
-  public AdminController(AdminService adminService, ApiResponseFactory responses) {
+  @Autowired
+  public AdminController(
+    AdminService adminService,
+    AdminGenerationSupportService generationSupportService,
+    ApiResponseFactory responses
+  ) {
     this.adminService = adminService;
+    this.generationSupportService = generationSupportService;
     this.responses = responses;
+  }
+
+  AdminController(AdminService adminService, ApiResponseFactory responses) {
+    this(adminService, null, responses);
   }
 
   @GetMapping("/accounts")
@@ -70,10 +88,11 @@ public class AdminController {
   public ApiResponse<AdminAccountPayload> assignRole(
     @PathVariable String accountId,
     @PathVariable String roleCode,
+    @Valid @RequestBody AccountSupportRequest body,
     HttpServletRequest request
   ) {
     return responses.ok(
-      adminService.assignRole(principal(), accountId, roleCode, traceId(request)),
+      adminService.assignRole(principal(), accountId, roleCode, body.reason(), traceId(request)),
       traceId(request)
     );
   }
@@ -83,10 +102,11 @@ public class AdminController {
   public ApiResponse<AdminAccountPayload> revokeRole(
     @PathVariable String accountId,
     @PathVariable String roleCode,
+    @Valid @RequestBody AccountSupportRequest body,
     HttpServletRequest request
   ) {
     return responses.ok(
-      adminService.revokeRole(principal(), accountId, roleCode, traceId(request)),
+      adminService.revokeRole(principal(), accountId, roleCode, body.reason(), traceId(request)),
       traceId(request)
     );
   }
@@ -126,6 +146,29 @@ public class AdminController {
     return responses.ok(adminService.listAdventureAttempts(principal(), adventureId), traceId(request));
   }
 
+  @GetMapping("/adventures/{adventureId}/turns")
+  @SaCheckPermission(PermissionCatalog.ADVENTURE_READ)
+  public ApiResponse<List<AdminTurnDiagnosticsPayload>> adventureTurns(
+    @PathVariable String adventureId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(adminService.listAdventureTurns(principal(), adventureId), traceId(request));
+  }
+
+  @PostMapping("/adventures/{adventureId}/attempts/by-command/{commandId}/cancellation")
+  @SaCheckPermission(PermissionCatalog.ACCOUNT_SUPPORT_MANAGE)
+  public ApiResponse<AdminAttemptDiagnosticsPayload> cancelAdventureAttempt(
+    @PathVariable String adventureId,
+    @PathVariable String commandId,
+    @Valid @RequestBody AccountSupportRequest body,
+    HttpServletRequest request
+  ) {
+    String traceId = traceId(request);
+    return responses.ok(generationSupportService.cancelAttempt(
+      principal(), adventureId, commandId, body.reason(), traceId
+    ), traceId);
+  }
+
   @GetMapping("/accounts/{accountId}/sessions")
   @SaCheckPermission(PermissionCatalog.ACCOUNT_SUPPORT_MANAGE)
   public ApiResponse<List<AdminSessionPayload>> accountSessions(
@@ -153,6 +196,55 @@ public class AdminController {
   @SaCheckPermission(PermissionCatalog.ACCESS_ROLE_ASSIGN)
   public ApiResponse<AccessCatalogPayload> accessCatalog(HttpServletRequest request) {
     return responses.ok(adminService.accessCatalog(principal()), traceId(request));
+  }
+
+  @PostMapping("/access/roles")
+  @SaCheckPermission(PermissionCatalog.ACCESS_ROLE_ASSIGN)
+  public ApiResponse<AdminRolePayload> createRole(
+    @Valid @RequestBody CreateRoleRequest body,
+    HttpServletRequest request
+  ) {
+    String traceId = traceId(request);
+    return responses.ok(adminService.createCustomRole(
+      principal(), body.code(), body.name(), body.description(), body.templateCode(), body.reason(), traceId
+    ), traceId);
+  }
+
+  @PutMapping("/access/roles/{roleCode}")
+  @SaCheckPermission(PermissionCatalog.ACCESS_ROLE_ASSIGN)
+  public ApiResponse<AdminRolePayload> updateRole(
+    @PathVariable String roleCode,
+    @Valid @RequestBody UpdateRoleRequest body,
+    HttpServletRequest request
+  ) {
+    String traceId = traceId(request);
+    return responses.ok(adminService.updateCustomRole(
+      principal(), roleCode, body.name(), body.description(), body.permissionCodes(), body.menuIds(),
+      body.reason(), traceId
+    ), traceId);
+  }
+
+  @GetMapping("/accounts/{accountId}/features")
+  @SaCheckPermission(PermissionCatalog.FEATURE_MANAGE)
+  public ApiResponse<List<AdminFeaturePayload>> accountFeatures(
+    @PathVariable String accountId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(adminService.listAccountFeatures(principal(), accountId), traceId(request));
+  }
+
+  @PutMapping("/accounts/{accountId}/features/{featureCode}")
+  @SaCheckPermission(PermissionCatalog.FEATURE_MANAGE)
+  public ApiResponse<AdminFeaturePayload> assignAccountFeature(
+    @PathVariable String accountId,
+    @PathVariable String featureCode,
+    @Valid @RequestBody FeatureAssignmentRequest body,
+    HttpServletRequest request
+  ) {
+    String traceId = traceId(request);
+    return responses.ok(adminService.assignAccountFeature(
+      principal(), accountId, featureCode, body.enabled(), body.reason(), traceId
+    ), traceId);
   }
 
   @GetMapping("/audit-logs")
@@ -195,6 +287,30 @@ public class AdminController {
     return traceId instanceof String value ? value : "unknown";
   }
 
-  public record AccountSupportRequest(@NotBlank String reason) {
+  public record AccountSupportRequest(@NotBlank @Size(max = 500) String reason) {
+  }
+
+  public record CreateRoleRequest(
+    @NotBlank @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{2,31}") String code,
+    @NotBlank @Size(max = 80) String name,
+    @Size(max = 500) String description,
+    String templateCode,
+    @NotBlank @Size(max = 500) String reason
+  ) {
+  }
+
+  public record UpdateRoleRequest(
+    @NotBlank @Size(max = 80) String name,
+    @Size(max = 500) String description,
+    @NotNull @Size(max = 100) List<String> permissionCodes,
+    @NotNull @Size(max = 100) List<String> menuIds,
+    @NotBlank @Size(max = 500) String reason
+  ) {
+  }
+
+  public record FeatureAssignmentRequest(
+    @NotNull Boolean enabled,
+    @NotBlank @Size(max = 500) String reason
+  ) {
   }
 }

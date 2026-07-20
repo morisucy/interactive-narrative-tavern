@@ -10,6 +10,7 @@ public record AdminRoleRow(
   String description,
   boolean isSystem,
   long assignmentCount,
-  String permissionCodes
+  String permissionCodes,
+  String menuIds
 ) {
 }

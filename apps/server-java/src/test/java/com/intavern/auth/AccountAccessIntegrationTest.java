@@ -237,7 +237,8 @@ class AccountAccessIntegrationTest {
     HttpResponse<String> assigned = send(HttpRequest.newBuilder(
         uri("/api/v1/admin/accounts/user-tester/roles/ADMIN"))
       .header("Authorization", "Bearer " + adminToken)
-      .PUT(HttpRequest.BodyPublishers.noBody())
+      .header("Content-Type", "application/json")
+      .PUT(HttpRequest.BodyPublishers.ofString("{\"reason\":\"grant support access\"}"))
       .build());
     assertThat(assigned.statusCode()).isEqualTo(200);
     assertThat(OBJECT_MAPPER.readTree(assigned.body()).at("/data/roles").toString())
@@ -247,7 +248,8 @@ class AccountAccessIntegrationTest {
     HttpResponse<String> revoked = send(HttpRequest.newBuilder(
         uri("/api/v1/admin/accounts/user-tester/roles/ADMIN"))
       .header("Authorization", "Bearer " + adminToken)
-      .DELETE()
+      .header("Content-Type", "application/json")
+      .method("DELETE", HttpRequest.BodyPublishers.ofString("{\"reason\":\"remove support access\"}"))
       .build());
     assertThat(revoked.statusCode()).isEqualTo(200);
     assertThat(authorizedGet("/api/v1/admin/accounts", testerToken).statusCode()).isEqualTo(403);

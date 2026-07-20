@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useAdminAuth } from '../components/LoginGate'
 import type { AdminAccount } from '../services/api'
 import {
@@ -9,10 +10,55 @@ import {
   useRestoreAccountMutation,
   useAccountSessionsQuery,
   useRevokeSessionMutation,
+  useAccountFeaturesQuery,
+  useAssignAccountFeatureMutation,
 } from '../services/queries'
 
 function formatDate(value?: string): string {
   return value ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' }).format(new Date(value)) : '-'
+}
+
+function AccountFeaturesPanel({ accountId, label }: { accountId: string; label: string }) {
+  const query = useAccountFeaturesQuery(accountId)
+  const mutation = useAssignAccountFeatureMutation()
+  const features = query.data ?? []
+
+  const change = (featureCode: string, enabled: boolean) => {
+    const reason = window.prompt('请输入功能变更原因（将记录到审计日志）')?.trim()
+    if (!reason) return
+    mutation.mutate({ accountId, featureCode, enabled, reason })
+  }
+
+  return (
+    <div className="mt-4 rounded-md border border-neutral-200 bg-white">
+      <div className="border-b border-neutral-200 px-4 py-3">
+        <h2 className="text-sm font-semibold text-neutral-800">功能 · {label}</h2>
+        <p className="mt-1 text-xs text-neutral-400">功能开关不授予 Permission，也不改变 Quota。</p>
+      </div>
+      <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
+        {query.isPending && <p className="text-sm text-neutral-500">正在加载功能...</p>}
+        {query.isError && <p role="alert" className="text-sm text-red-700">功能加载失败</p>}
+        {features.map(feature => (
+          <label key={feature.code} className="flex cursor-pointer items-start justify-between gap-3 rounded border border-neutral-200 p-3">
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-neutral-800">{feature.name ?? feature.code}</span>
+              <span className="mt-0.5 block break-all font-mono text-xs text-neutral-400">{feature.code}</span>
+              <span className="mt-1 block text-xs text-neutral-500">
+                {feature.explicitAssignment == null ? `默认 ${feature.defaultEnabled ? '开启' : '关闭'}` : '账号显式配置'}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={feature.enabled ?? false}
+              disabled={mutation.isPending && mutation.variables?.featureCode === feature.code}
+              onChange={event => change(feature.code ?? '', event.target.checked)}
+              className="mt-1 h-5 w-5 shrink-0 accent-emerald-600"
+            />
+          </label>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 function formatDateTime(value?: string): string {
@@ -33,14 +79,14 @@ function AccountSessionsPanel({ accountId, label }: { accountId: string; label: 
   return (
     <div className="mt-4 rounded-md border border-neutral-200 bg-white">
       <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
-        <h2 className="text-sm font-semibold text-neutral-800">会话 · {label}</h2>
-        <span className="text-xs text-neutral-400">仅展示会话元数据，不含令牌</span>
+        <h2 className="text-sm font-semibold text-neutral-800">认证会话 · {label}</h2>
+        <span className="text-xs text-neutral-400">仅展示认证会话元数据，不含令牌</span>
       </div>
       <div className="p-4">
-        {query.isError && <p role="alert" className="text-sm text-red-700">会话加载失败</p>}
-        {query.isPending && <p className="text-sm text-neutral-500">正在加载会话...</p>}
-        {revokeMutation.isError && <p role="alert" className="mb-2 text-sm text-red-700">撤销会话失败</p>}
-        {query.isSuccess && sessions.length === 0 && <p className="text-sm text-neutral-400">该账号暂无会话</p>}
+        {query.isError && <p role="alert" className="text-sm text-red-700">认证会话加载失败</p>}
+        {query.isPending && <p className="text-sm text-neutral-500">正在加载认证会话...</p>}
+        {revokeMutation.isError && <p role="alert" className="mb-2 text-sm text-red-700">撤销认证会话失败</p>}
+        {query.isSuccess && sessions.length === 0 && <p className="text-sm text-neutral-400">该账号暂无认证会话</p>}
         {query.isSuccess && sessions.length > 0 && (
           <ul className="space-y-2">
             {sessions.map(session => (
@@ -74,15 +120,19 @@ function AccountSessionsPanel({ accountId, label }: { accountId: string; label: 
 
 export default function Accounts() {
   const { hasPermission } = useAdminAuth()
+  const navigate = useNavigate()
+  const { accountId: selectedAccountId = '', accountDiagnostic = '' } = useParams()
   const canAssignRoles = hasPermission('access.role.assign')
   const canManageSupport = hasPermission('account.support.manage')
+  const canManageFeatures = hasPermission('feature.manage')
   const [roleDrafts, setRoleDrafts] = useState<Record<string, string>>({})
   const accountsQuery = useAccountsQuery()
   const assignRoleMutation = useAssignAccountRoleMutation()
   const revokeRoleMutation = useRevokeAccountRoleMutation()
   const disableAccountMutation = useDisableAccountMutation()
   const restoreAccountMutation = useRestoreAccountMutation()
-  const [sessionsAccountId, setSessionsAccountId] = useState('')
+  const sessionsAccountId = accountDiagnostic === 'sessions' ? selectedAccountId : ''
+  const featuresAccountId = accountDiagnostic === 'features' ? selectedAccountId : ''
   const accounts = accountsQuery.data?.items ?? []
   const activeMutation = assignRoleMutation.isPending ? assignRoleMutation : revokeRoleMutation
   const busy = activeMutation.isPending
@@ -106,14 +156,18 @@ export default function Accounts() {
     const roleCode = roleDrafts[accountId]?.trim().toUpperCase()
     if (!roleCode) return
     revokeRoleMutation.reset()
-    assignRoleMutation.mutate({ accountId, roleCode }, {
+    const reason = window.prompt('请输入分配角色的原因（将记录到审计日志）')?.trim()
+    if (!reason) return
+    assignRoleMutation.mutate({ accountId, roleCode, reason }, {
       onSuccess: () => setRoleDrafts(current => ({ ...current, [accountId]: '' })),
     })
   }
 
   const revokeRole = (accountId: string, roleCode: string) => {
+    const reason = window.prompt(`请输入撤销 ${roleCode} 的原因（将记录到审计日志）`)?.trim()
+    if (!reason) return
     assignRoleMutation.reset()
-    revokeRoleMutation.mutate({ accountId, roleCode })
+    revokeRoleMutation.mutate({ accountId, roleCode, reason })
   }
 
   const onDisable = (accountId: string) => {
@@ -135,25 +189,42 @@ export default function Accounts() {
     const isDisabled = account.status === 'DISABLED'
     return (
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={supportBusy === accountId}
-          onClick={() => (isDisabled ? onRestore(accountId) : onDisable(accountId))}
-          className={`rounded px-3 py-1.5 text-sm disabled:opacity-40 ${
-            isDisabled
-              ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-              : 'border border-red-300 text-red-700 hover:bg-red-50'
-          }`}
-        >
-          {isDisabled ? '恢复账号' : '禁用账号'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setSessionsAccountId(current => (current === accountId ? '' : accountId))}
-          className="rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50"
-        >
-          {sessionsAccountId === accountId ? '收起会话' : '会话'}
-        </button>
+        {canManageSupport && (
+          <>
+            <button
+              type="button"
+              disabled={supportBusy === accountId}
+              onClick={() => (isDisabled ? onRestore(accountId) : onDisable(accountId))}
+              className={`rounded px-3 py-1.5 text-sm disabled:opacity-40 ${
+                isDisabled
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                  : 'border border-red-300 text-red-700 hover:bg-red-50'
+              }`}
+            >
+              {isDisabled ? '恢复账号' : '禁用账号'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(sessionsAccountId === accountId
+                ? '/player-support/accounts'
+                : `/player-support/accounts/${accountId}/sessions`)}
+              className="rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50"
+            >
+              {sessionsAccountId === accountId ? '收起认证会话' : '认证会话'}
+            </button>
+          </>
+        )}
+        {canManageFeatures && (
+          <button
+            type="button"
+            onClick={() => navigate(featuresAccountId === accountId
+              ? '/player-support/accounts'
+              : `/player-support/accounts/${accountId}/features`)}
+            className="rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50"
+          >
+            {featuresAccountId === accountId ? '收起功能' : '功能'}
+          </button>
+        )}
       </div>
     )
   }
@@ -212,8 +283,8 @@ export default function Accounts() {
   return (
     <section>
       <div className="mb-5">
-        <h1 className="text-xl font-semibold text-neutral-950">账号管理</h1>
-        <p className="mt-1 text-sm text-neutral-500">查看账号状态并维护可并存的角色分配。</p>
+        <h1 className="text-xl font-semibold text-neutral-950">玩家支持</h1>
+        <p className="mt-1 text-sm text-neutral-500">管理 Account 状态、Authentication Session、Role 和 Feature；不提供密码、令牌或冒充能力。</p>
       </div>
 
       {error && <p role="alert" className="mb-4 border-l-4 border-red-500 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
@@ -229,7 +300,7 @@ export default function Accounts() {
                   <th className="px-4 py-3">状态</th>
                   <th className="px-4 py-3">角色</th>
                   <th className="px-4 py-3">注册时间</th>
-                  {canManageSupport && <th className="px-4 py-3">支持操作</th>}
+                  {(canManageSupport || canManageFeatures) && <th className="px-4 py-3">支持操作</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
@@ -242,7 +313,7 @@ export default function Accounts() {
                     <td className="px-4 py-4 text-neutral-700">{account.status ?? '-'}</td>
                     <td className="px-4 py-4">{roleEditor(account)}</td>
                     <td className="px-4 py-4 text-neutral-500">{formatDate(account.createdAt)}</td>
-                    {canManageSupport && <td className="px-4 py-4">{supportButton(account)}</td>}
+                    {(canManageSupport || canManageFeatures) && <td className="px-4 py-4">{supportButton(account)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -261,7 +332,7 @@ export default function Accounts() {
                 </div>
                 <div className="mt-4">{roleEditor(account)}</div>
                 <p className="mt-3 text-xs text-neutral-400">注册于 {formatDate(account.createdAt)}</p>
-                {canManageSupport && <div className="mt-3">{supportButton(account)}</div>}
+                {(canManageSupport || canManageFeatures) && <div className="mt-3">{supportButton(account)}</div>}
               </article>
             ))}
           </div>
@@ -272,6 +343,12 @@ export default function Accounts() {
             <AccountSessionsPanel
               accountId={sessionsAccountId}
               label={accounts.find(account => account.accountId === sessionsAccountId)?.email ?? sessionsAccountId}
+            />
+          )}
+          {canManageFeatures && featuresAccountId && (
+            <AccountFeaturesPanel
+              accountId={featuresAccountId}
+              label={accounts.find(account => account.accountId === featuresAccountId)?.email ?? featuresAccountId}
             />
           )}
         </>

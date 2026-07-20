@@ -21,11 +21,17 @@
       <arg column="id" javaType="java.lang.String"/>
       <arg column="accountId" javaType="java.lang.String"/>
       <arg column="status" javaType="java.lang.String"/>
+      <arg column="version" javaType="_int"/>
       <arg column="turnCount" javaType="_int"/>
       <arg column="createdAt" javaType="java.time.Instant"/>
       <arg column="updatedAt" javaType="java.time.Instant"/>
+      <arg column="worldRevisionId" javaType="java.lang.String"/>
       <arg column="worldType" javaType="java.lang.String"/>
       <arg column="worldName" javaType="java.lang.String"/>
+      <arg column="characterId" javaType="java.lang.String"/>
+      <arg column="characterName" javaType="java.lang.String"/>
+      <arg column="characterClass" javaType="java.lang.String"/>
+      <arg column="preferredModelProfileCode" javaType="java.lang.String"/>
     </constructor>
   </resultMap>
 
@@ -94,9 +100,33 @@
         FROM "RolePermission" role_permission
         JOIN "Permission" permission ON permission."id" = role_permission."permissionId"
         WHERE role_permission."roleId" = role_def."id"
-      ), '') AS "permissionCodes"
+      ), '') AS "permissionCodes",
+      COALESCE((
+        SELECT STRING_AGG(menu_grant."menuId", ',' ORDER BY menu_grant."menuId")
+        FROM "RoleMenuGrant" menu_grant
+        WHERE menu_grant."roleId" = role_def."id"
+      ), '') AS "menuIds"
     FROM "RoleDefinition" role_def
     ORDER BY role_def."code"
+  </select>
+
+  <select id="findRoleAccess" resultType="com.intavern.admin.persistence.AdminRoleRow">
+    SELECT
+      role_def."code", role_def."name", role_def."description", role_def."isSystem",
+      (SELECT COUNT(*) FROM "UserRoleAssignment" ura WHERE ura."roleId" = role_def."id") AS "assignmentCount",
+      COALESCE((
+        SELECT STRING_AGG(permission."code", ',' ORDER BY permission."code")
+        FROM "RolePermission" role_permission
+        JOIN "Permission" permission ON permission."id" = role_permission."permissionId"
+        WHERE role_permission."roleId" = role_def."id"
+      ), '') AS "permissionCodes",
+      COALESCE((
+        SELECT STRING_AGG(menu_grant."menuId", ',' ORDER BY menu_grant."menuId")
+        FROM "RoleMenuGrant" menu_grant
+        WHERE menu_grant."roleId" = role_def."id"
+      ), '') AS "menuIds"
+    FROM "RoleDefinition" role_def
+    WHERE role_def."code" = #{roleCode}
   </select>
 
   <select id="listPermissionCatalog" resultType="com.intavern.admin.persistence.AdminPermissionRow">
@@ -104,6 +134,133 @@
     FROM "Permission"
     ORDER BY "code"
   </select>
+
+  <select id="listRoleTemplates" resultType="com.intavern.admin.persistence.AdminRoleTemplateRow">
+    SELECT
+      template."code", template."name", template."description",
+      COALESCE((
+        SELECT STRING_AGG(permission."code", ',' ORDER BY permission."code")
+        FROM "RoleTemplatePermission" template_permission
+        JOIN "Permission" permission ON permission."id" = template_permission."permissionId"
+        WHERE template_permission."roleTemplateId" = template."id"
+      ), '') AS "permissionCodes",
+      COALESCE((
+        SELECT STRING_AGG(menu_grant."menuId", ',' ORDER BY menu_grant."menuId")
+        FROM "RoleTemplateMenuGrant" menu_grant
+        WHERE menu_grant."roleTemplateId" = template."id"
+      ), '') AS "menuIds"
+    FROM "RoleTemplate" template
+    ORDER BY template."code"
+  </select>
+
+  <select id="listMenus" resultType="com.intavern.admin.persistence.AdminMenuRow">
+    SELECT
+      menu."id", application."code" AS "clientApplicationCode",
+      application."name" AS "clientApplicationName", menu."code", menu."name", menu."path",
+      menu."requiredPermissionCode"
+    FROM "ClientMenu" menu
+    JOIN "ClientApplication" application ON application."id" = menu."clientApplicationId"
+    ORDER BY application."code", menu."sortNo", menu."code"
+  </select>
+
+  <select id="roleTemplateExists" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM "RoleTemplate" WHERE "code" = #{templateCode})
+  </select>
+
+  <insert id="insertCustomRole">
+    INSERT INTO "RoleDefinition" (
+      "id", "code", "name", "description", "isSystem", "createdAt", "updatedAt"
+    ) VALUES (#{id}, #{code}, #{name}, #{description}, FALSE, #{createdAt}, #{createdAt})
+    ON CONFLICT ("code") DO NOTHING
+  </insert>
+
+  <insert id="copyTemplatePermissions">
+    INSERT INTO "RolePermission" ("id", "roleId", "permissionId", "createdAt")
+    SELECT #{roleId} || '-permission-' || permission."code", #{roleId}, permission."id", #{createdAt}
+    FROM "RoleTemplatePermission" template_permission
+    JOIN "RoleTemplate" template ON template."id" = template_permission."roleTemplateId"
+    JOIN "Permission" permission ON permission."id" = template_permission."permissionId"
+    WHERE template."code" = #{templateCode}
+  </insert>
+
+  <insert id="copyTemplateMenus">
+    INSERT INTO "RoleMenuGrant" ("id", "roleId", "menuId", "createdAt")
+    SELECT #{roleId} || '-menu-' || menu."id", #{roleId}, menu."id", #{createdAt}
+    FROM "RoleTemplateMenuGrant" template_menu
+    JOIN "RoleTemplate" template ON template."id" = template_menu."roleTemplateId"
+    JOIN "ClientMenu" menu ON menu."id" = template_menu."menuId"
+    WHERE template."code" = #{templateCode}
+  </insert>
+
+  <update id="updateCustomRole">
+    UPDATE "RoleDefinition"
+    SET "name" = #{name}, "description" = #{description}, "updatedAt" = #{updatedAt}
+    WHERE "code" = #{roleCode} AND "isSystem" = FALSE
+  </update>
+
+  <delete id="deleteRolePermissions">
+    DELETE FROM "RolePermission" permission_grant
+    USING "RoleDefinition" role_def
+    WHERE permission_grant."roleId" = role_def."id" AND role_def."code" = #{roleCode}
+  </delete>
+
+  <insert id="insertRolePermission">
+    INSERT INTO "RolePermission" ("id", "roleId", "permissionId", "createdAt")
+    SELECT #{id}, role_def."id", permission."id", #{createdAt}
+    FROM "RoleDefinition" role_def
+    JOIN "Permission" permission ON permission."code" = #{permissionCode}
+    WHERE role_def."code" = #{roleCode}
+  </insert>
+
+  <delete id="deleteRoleMenus">
+    DELETE FROM "RoleMenuGrant" menu_grant
+    USING "RoleDefinition" role_def
+    WHERE menu_grant."roleId" = role_def."id" AND role_def."code" = #{roleCode}
+  </delete>
+
+  <insert id="insertRoleMenu">
+    INSERT INTO "RoleMenuGrant" ("id", "roleId", "menuId", "createdAt")
+    SELECT #{id}, role_def."id", menu."id", #{createdAt}
+    FROM "RoleDefinition" role_def
+    JOIN "ClientMenu" menu ON menu."id" = #{menuId}
+    WHERE role_def."code" = #{roleCode}
+  </insert>
+
+  <select id="listAccountFeatures" resultType="com.intavern.admin.persistence.AdminFeatureRow">
+    SELECT
+      feature."code", feature."name", feature."description", feature."category"::text AS "category",
+      feature."defaultEnabled", assignment."enabled" AS "assignedEnabled",
+      COALESCE(assignment."enabled", feature."defaultEnabled") AS "enabled"
+    FROM "FeatureFlag" feature
+    LEFT JOIN "UserFeatureAssignment" assignment
+      ON assignment."featureId" = feature."id" AND assignment."userId" = #{accountId}
+    ORDER BY feature."category"::text, feature."code"
+  </select>
+
+  <select id="featureExists" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM "FeatureFlag" WHERE "code" = #{featureCode})
+  </select>
+
+  <insert id="upsertAccountFeature">
+    INSERT INTO "UserFeatureAssignment" (
+      "id", "userId", "featureId", "enabled", "assignedById", "assignmentSource", "assignedAt"
+    )
+    SELECT #{id}, #{accountId}, feature."id", #{enabled}, #{actorAccountId}, 'ADMIN', #{assignedAt}
+    FROM "FeatureFlag" feature
+    WHERE feature."code" = #{featureCode}
+    ON CONFLICT ("userId", "featureId") DO UPDATE
+    SET "enabled" = EXCLUDED."enabled", "assignedById" = EXCLUDED."assignedById",
+        "assignmentSource" = 'ADMIN', "assignedAt" = EXCLUDED."assignedAt"
+  </insert>
+
+  <insert id="insertAdminCommandAudit">
+    INSERT INTO "AuditLog" (
+      "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
+    ) VALUES (
+      #{id}, #{actorAccountId}, #{action}, #{targetType}, #{targetId}, #{requestId},
+      jsonb_build_object('reason', #{reason}, 'outcome', #{outcome}), #{createdAt}
+    )
+  </insert>
 
   <insert id="assignRole">
     INSERT INTO "UserRoleAssignment" (
@@ -134,7 +291,7 @@
       "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
     ) VALUES (
       #{id}, #{actorAccountId}, #{action}, 'ACCOUNT', #{targetAccountId}, #{requestId},
-      jsonb_build_object('roleCode', #{roleCode}, 'outcome', #{outcome}), #{createdAt}
+      jsonb_build_object('roleCode', #{roleCode}, 'outcome', #{outcome}, 'reason', #{reason}), #{createdAt}
     )
   </insert>
 
@@ -208,18 +365,42 @@
     ORDER BY attempt."createdAt", attempt."id"
   </select>
 
+  <select id="listTurnDiagnostics" resultType="com.intavern.admin.persistence.AdminTurnDiagnosticsRow">
+    SELECT
+      turn."id" AS "turnId",
+      turn."generationAttemptId",
+      turn."turnNo",
+      turn."userActionType"::text AS "actionType",
+      turn."promptVersion",
+      turn."ruleVersion",
+      turn."randomEventJson" IS NOT NULL AND turn."randomEventJson" &lt;&gt; 'null'::jsonb AS "eventOccurred",
+      turn."createdAt"
+    FROM "GameTurn" turn
+    WHERE turn."sessionId" = #{adventureId}
+    ORDER BY turn."turnNo", turn."id"
+  </select>
+
   <select id="listAdventures" resultMap="AdminAdventureRecordMap">
     SELECT
       gs."id",
       gs."userId" AS "accountId",
       gs."status"::text AS "status",
+      gs."version",
       gs."roundCount" AS "turnCount",
       gs."createdAt",
       gs."updatedAt",
-      CASE WHEN wt."type"::text = 'CUSTOM' THEN 'custom_world' ELSE wt."theme" END AS "worldType",
-      wt."name" AS "worldName"
+      gs."worldRevisionId",
+      CASE WHEN world."ownerAccountId" IS NULL THEN 'official' ELSE 'custom_world' END AS "worldType",
+      world."name" AS "worldName",
+      character."id" AS "characterId",
+      character."name" AS "characterName",
+      character."className" AS "characterClass",
+      model_profile."code" AS "preferredModelProfileCode"
     FROM "GameSession" gs
-    JOIN "WorldTemplate" wt ON wt."id" = gs."worldTemplateId"
+    JOIN "Character" character ON character."id" = gs."characterId"
+    JOIN "WorldRevision" world_revision ON world_revision."id" = gs."worldRevisionId"
+    JOIN "World" world ON world."id" = world_revision."worldId"
+    JOIN "ModelProfile" model_profile ON model_profile."id" = gs."preferredModelProfileId"
     ORDER BY gs."createdAt" DESC
     LIMIT #{limit}
     OFFSET #{offset}

@@ -143,7 +143,8 @@ class AdminAuditLogQueryIntegrationTest {
     HttpRequest.Builder request = HttpRequest.newBuilder(uri(path));
     if (token != null) request.header("Authorization", "Bearer " + token);
     return client().send(
-      request.PUT(HttpRequest.BodyPublishers.noBody()).build(),
+      request.header("Content-Type", "application/json")
+        .PUT(HttpRequest.BodyPublishers.ofString("{\"reason\":\"audit integration test\"}")).build(),
       HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
     );
   }
@@ -152,7 +153,9 @@ class AdminAuditLogQueryIntegrationTest {
     HttpRequest.Builder request = HttpRequest.newBuilder(uri(path));
     if (token != null) request.header("Authorization", "Bearer " + token);
     return client().send(
-      request.DELETE().build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
+      request.header("Content-Type", "application/json")
+        .method("DELETE", HttpRequest.BodyPublishers.ofString("{\"reason\":\"audit integration test\"}")).build(),
+      HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
     );
   }
 

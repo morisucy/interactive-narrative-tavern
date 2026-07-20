@@ -3,13 +3,13 @@ import { useAdminAuth } from './LoginGate'
 import { X } from 'lucide-react'
 
 const items = [
-  { to: '/accounts', label: '账号管理', menuCodes: ['accounts'] },
-  { to: '/adventures', label: '冒险观察', menuCodes: ['adventures'] },
+  { to: '/player-support/accounts', label: '玩家支持', menuCodes: ['accounts'] },
+  { to: '/player-support/adventures', label: '冒险诊断', menuCodes: ['adventures'] },
   { to: '/quota', label: '配额与用量', menuCodes: ['quota'] },
   { to: '/reference-data', label: '版本化配置', menuCodes: ['reference-data'] },
   { to: '/content-governance', label: '内容治理', menuCodes: ['content-governance', 'content-governance-safety'] },
   { to: '/audit-logs', label: '审计日志', menuCodes: ['audit-logs'] },
-  { to: '/access-control', label: '访问控制', menuCodes: ['access-control'] },
+  { to: '/access-control', label: '访问与功能', menuCodes: ['access-control'] },
   { to: '/test-console', label: '测试控制台', menuCodes: ['test-console'] },
 ]
 

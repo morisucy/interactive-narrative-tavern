@@ -231,7 +231,16 @@ class FlywaySchemaTest {
           GROUP BY r."code"
           ORDER BY r."code"
           """))
-          .containsExactly("ADMIN:19", "TESTER:6", "USER:5");
+          .containsExactly("ADMIN:20", "TESTER:6", "USER:5");
+        assertThat(queryStrings(connection, """
+          SELECT permission."code"
+          FROM "RoleTemplatePermission" grant_row
+          JOIN "RoleTemplate" template ON template."id" = grant_row."roleTemplateId"
+          JOIN "Permission" permission ON permission."id" = grant_row."permissionId"
+          WHERE template."code" = 'SUPPORT'
+          ORDER BY permission."code"
+          """))
+          .contains("account.read", "account.support.manage", "adventure.read", "feature.manage");
         assertThat(queryStrings(connection, """
           SELECT application."code" || ':' || menu."code"
           FROM "RoleTemplateMenuGrant" grant_row

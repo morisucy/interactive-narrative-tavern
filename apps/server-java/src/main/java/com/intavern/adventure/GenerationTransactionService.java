@@ -61,6 +61,18 @@ public class GenerationTransactionService {
     GenerationAttemptRow attempt = mapper.findAttemptByCommandForUpdate(
       accountId, adventureId, commandId
     ).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    return cancelLockedAttempt(attempt);
+  }
+
+  /** Cancels through the same persisted state machine without requiring Player ownership. */
+  @Transactional
+  public GenerationCancellationResult cancelByCommandForSupport(String adventureId, String commandId) {
+    GenerationAttemptRow attempt = mapper.findAttemptByCommandForSupportForUpdate(adventureId, commandId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    return cancelLockedAttempt(attempt);
+  }
+
+  private GenerationCancellationResult cancelLockedAttempt(GenerationAttemptRow attempt) {
     boolean cancelled = GenerationAttemptStatus.fromPersistence(attempt.status())
       == GenerationAttemptStatus.STARTED;
     if (cancelled) {

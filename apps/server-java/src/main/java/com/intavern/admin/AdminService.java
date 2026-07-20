@@ -7,7 +7,11 @@ import com.intavern.admin.persistence.AdminAttemptDiagnosticsRow;
 import com.intavern.admin.persistence.AdminAuditLogRow;
 import com.intavern.admin.persistence.AdminRoleRow;
 import com.intavern.admin.persistence.AdminPermissionRow;
+import com.intavern.admin.persistence.AdminRoleTemplateRow;
+import com.intavern.admin.persistence.AdminMenuRow;
+import com.intavern.admin.persistence.AdminFeatureRow;
 import com.intavern.admin.persistence.AdminSessionRow;
+import com.intavern.admin.persistence.AdminTurnDiagnosticsRow;
 import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
@@ -16,7 +20,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +63,7 @@ public class AdminService {
     AuthenticatedPrincipal principal,
     String accountId,
     String roleCode,
+    String reason,
     String requestId
   ) {
     AdminAccountRow existing = adminMapper.findAccountById(accountId);
@@ -74,6 +81,7 @@ public class AdminService {
       roleCode,
       "ACCOUNT_ROLE_ASSIGNED",
       changed == 0 ? "UNCHANGED" : "ASSIGNED",
+      reason,
       requestId,
       changedAt
     );
@@ -85,6 +93,7 @@ public class AdminService {
     AuthenticatedPrincipal principal,
     String accountId,
     String roleCode,
+    String reason,
     String requestId
   ) {
     AdminAccountRow existing = adminMapper.findAccountById(accountId);
@@ -104,6 +113,7 @@ public class AdminService {
       roleCode,
       "ACCOUNT_ROLE_REVOKED",
       "REVOKED",
+      reason,
       requestId,
       changedAt
     );
@@ -116,6 +126,7 @@ public class AdminService {
     String roleCode,
     String action,
     String outcome,
+    String reason,
     String requestId,
     Instant createdAt
   ) {
@@ -127,6 +138,7 @@ public class AdminService {
       requestId,
       roleCode,
       outcome,
+      reason,
       createdAt
     );
   }
@@ -201,6 +213,16 @@ public class AdminService {
     return adminMapper.listAttemptDiagnostics(adventureId).stream().map(this::toDiagnostics).toList();
   }
 
+  public List<AdminTurnDiagnosticsPayload> listAdventureTurns(
+    AuthenticatedPrincipal principal,
+    String adventureId
+  ) {
+    if (!adminMapper.adventureExists(adventureId)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return adminMapper.listTurnDiagnostics(adventureId).stream().map(this::toTurnDiagnostics).toList();
+  }
+
   public PageResponse<AdminAuditLogPayload> listAuditLogs(
     AuthenticatedPrincipal principal,
     String actorAccountId,
@@ -248,6 +270,13 @@ public class AdminService {
     );
   }
 
+  private AdminTurnDiagnosticsPayload toTurnDiagnostics(AdminTurnDiagnosticsRow row) {
+    return new AdminTurnDiagnosticsPayload(
+      row.turnId(), row.generationAttemptId(), row.turnNo(), row.actionType(), row.promptVersion(),
+      row.ruleVersion(), row.eventOccurred(), row.createdAt()
+    );
+  }
+
   public List<AdminSessionPayload> listAccountSessions(AuthenticatedPrincipal principal, String accountId) {
     if (adminMapper.findAccountById(accountId) == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
@@ -292,15 +321,190 @@ public class AdminService {
 
   public AccessCatalogPayload accessCatalog(AuthenticatedPrincipal principal) {
     List<AdminRolePayload> roles = adminMapper.listRoleAccess().stream()
-      .map(row -> new AdminRolePayload(
-        row.code(), row.name(), row.description(), row.isSystem(), row.assignmentCount(),
-        row.permissionCodes().isBlank() ? List.of() : Arrays.stream(row.permissionCodes().split(",")).toList()
-      ))
+      .map(this::toRole)
       .toList();
     List<AdminPermissionPayload> permissions = adminMapper.listPermissionCatalog().stream()
       .map(row -> new AdminPermissionPayload(row.code(), row.name(), row.module()))
       .toList();
-    return new AccessCatalogPayload(roles, permissions);
+    List<AdminRoleTemplatePayload> templates = adminMapper.listRoleTemplates().stream()
+      .map(this::toRoleTemplate)
+      .toList();
+    List<AdminMenuPayload> menus = adminMapper.listMenus().stream().map(this::toMenu).toList();
+    return new AccessCatalogPayload(roles, permissions, templates, menus);
+  }
+
+  @Transactional
+  public AdminRolePayload createCustomRole(
+    AuthenticatedPrincipal principal,
+    String code,
+    String name,
+    String description,
+    String templateCode,
+    String reason,
+    String requestId
+  ) {
+    String normalizedCode = code.trim().toUpperCase(java.util.Locale.ROOT);
+    String normalizedTemplate = blankToNull(templateCode);
+    if (adminMapper.roleExists(normalizedCode)) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+    if (normalizedTemplate != null && !adminMapper.roleTemplateExists(normalizedTemplate)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    Instant now = clock.instant();
+    String roleId = "role-custom-" + UUID.randomUUID();
+    if (adminMapper.insertCustomRole(roleId, normalizedCode, name.trim(), blankToNull(description), now) != 1) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+    if (normalizedTemplate != null) {
+      adminMapper.copyTemplatePermissions(roleId, normalizedTemplate, now);
+      adminMapper.copyTemplateMenus(roleId, normalizedTemplate, now);
+    }
+    auditAdminCommand(
+      principal.accountId(), "ACCESS_ROLE_CREATED", "ROLE", normalizedCode, requestId, reason,
+      "CREATED;template=" + (normalizedTemplate == null ? "NONE" : normalizedTemplate), now
+    );
+    return toRole(adminMapper.findRoleAccess(normalizedCode));
+  }
+
+  @Transactional
+  public AdminRolePayload updateCustomRole(
+    AuthenticatedPrincipal principal,
+    String roleCode,
+    String name,
+    String description,
+    List<String> permissionCodes,
+    List<String> menuIds,
+    String reason,
+    String requestId
+  ) {
+    AdminRoleRow existing = adminMapper.findRoleAccess(roleCode);
+    if (existing == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    if (existing.isSystem()) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    List<String> normalizedPermissions = distinct(permissionCodes);
+    List<String> normalizedMenus = distinct(menuIds);
+    Set<String> knownPermissions = adminMapper.listPermissionCatalog().stream()
+      .map(AdminPermissionRow::code).collect(java.util.stream.Collectors.toSet());
+    Set<String> knownMenus = adminMapper.listMenus().stream()
+      .map(AdminMenuRow::id).collect(java.util.stream.Collectors.toSet());
+    if (!knownPermissions.containsAll(normalizedPermissions) || !knownMenus.containsAll(normalizedMenus)) {
+      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+    }
+
+    Instant now = clock.instant();
+    if (adminMapper.updateCustomRole(roleCode, name.trim(), blankToNull(description), now) != 1) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+    adminMapper.deleteRolePermissions(roleCode);
+    for (String permissionCode : normalizedPermissions) {
+      adminMapper.insertRolePermission(UUID.randomUUID().toString(), roleCode, permissionCode, now);
+    }
+    adminMapper.deleteRoleMenus(roleCode);
+    for (String menuId : normalizedMenus) {
+      adminMapper.insertRoleMenu(UUID.randomUUID().toString(), roleCode, menuId, now);
+    }
+    auditAdminCommand(
+      principal.accountId(), "ACCESS_ROLE_UPDATED", "ROLE", roleCode, requestId, reason,
+      "UPDATED;permissions=" + normalizedPermissions.size() + ";menus=" + normalizedMenus.size(), now
+    );
+    return toRole(adminMapper.findRoleAccess(roleCode));
+  }
+
+  public List<AdminFeaturePayload> listAccountFeatures(AuthenticatedPrincipal principal, String accountId) {
+    if (adminMapper.findAccountById(accountId) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return adminMapper.listAccountFeatures(accountId).stream().map(this::toFeature).toList();
+  }
+
+  @Transactional
+  public AdminFeaturePayload assignAccountFeature(
+    AuthenticatedPrincipal principal,
+    String accountId,
+    String featureCode,
+    boolean enabled,
+    String reason,
+    String requestId
+  ) {
+    if (adminMapper.findAccountById(accountId) == null || !adminMapper.featureExists(featureCode)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    Instant now = clock.instant();
+    adminMapper.upsertAccountFeature(
+      UUID.randomUUID().toString(), accountId, featureCode, enabled, principal.accountId(), now
+    );
+    auditAdminCommand(
+      principal.accountId(), "ACCOUNT_FEATURE_ASSIGNED", "ACCOUNT", accountId, requestId, reason,
+      "feature=" + featureCode + ";enabled=" + enabled, now
+    );
+    return adminMapper.listAccountFeatures(accountId).stream()
+      .filter(feature -> feature.code().equals(featureCode))
+      .findFirst()
+      .map(this::toFeature)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+  }
+
+  private AdminRolePayload toRole(AdminRoleRow row) {
+    return new AdminRolePayload(
+      row.code(), row.name(), row.description(), row.isSystem(), row.assignmentCount(),
+      split(row.permissionCodes()), split(row.menuIds())
+    );
+  }
+
+  private AdminRoleTemplatePayload toRoleTemplate(AdminRoleTemplateRow row) {
+    return new AdminRoleTemplatePayload(
+      row.code(), row.name(), row.description(), split(row.permissionCodes()), split(row.menuIds())
+    );
+  }
+
+  private AdminMenuPayload toMenu(AdminMenuRow row) {
+    return new AdminMenuPayload(
+      row.id(), row.clientApplicationCode(), row.clientApplicationName(), row.code(), row.name(), row.path(),
+      row.requiredPermissionCode()
+    );
+  }
+
+  private AdminFeaturePayload toFeature(AdminFeatureRow row) {
+    return new AdminFeaturePayload(
+      row.code(), row.name(), row.description(), row.category(), row.defaultEnabled(),
+      row.assignedEnabled(), row.enabled()
+    );
+  }
+
+  private List<String> distinct(List<String> values) {
+    if (values == null) return List.of();
+    LinkedHashSet<String> normalized = new LinkedHashSet<>();
+    values.stream().filter(java.util.Objects::nonNull).map(String::trim).filter(value -> !value.isEmpty())
+      .forEach(normalized::add);
+    return List.copyOf(normalized);
+  }
+
+  private List<String> split(String value) {
+    return value == null || value.isBlank() ? List.of() : Arrays.stream(value.split(",")).toList();
+  }
+
+  private String blankToNull(String value) {
+    return value == null || value.isBlank() ? null : value.trim();
+  }
+
+  private void auditAdminCommand(
+    String actorAccountId,
+    String action,
+    String targetType,
+    String targetId,
+    String requestId,
+    String reason,
+    String outcome,
+    Instant createdAt
+  ) {
+    adminMapper.insertAdminCommandAudit(
+      UUID.randomUUID().toString(), actorAccountId, action, targetType, targetId,
+      requestId, reason, outcome, createdAt
+    );
   }
 
   private Pagination normalize(int page, int limit) {
@@ -362,6 +566,18 @@ public class AdminService {
   ) {
   }
 
+  public record AdminTurnDiagnosticsPayload(
+    String turnId,
+    String generationAttemptId,
+    int turnNo,
+    String actionType,
+    String promptVersion,
+    String ruleVersion,
+    boolean eventOccurred,
+    Instant createdAt
+  ) {
+  }
+
   public record AdminAuditLogPayload(
     String id,
     String actorAccountId,
@@ -392,7 +608,8 @@ public class AdminService {
     String description,
     boolean isSystem,
     long assignmentCount,
-    List<String> permissionCodes
+    List<String> permissionCodes,
+    List<String> menuIds
   ) {
   }
 
@@ -405,7 +622,40 @@ public class AdminService {
 
   public record AccessCatalogPayload(
     List<AdminRolePayload> roles,
-    List<AdminPermissionPayload> permissions
+    List<AdminPermissionPayload> permissions,
+    List<AdminRoleTemplatePayload> templates,
+    List<AdminMenuPayload> menus
+  ) {
+  }
+
+  public record AdminRoleTemplatePayload(
+    String code,
+    String name,
+    String description,
+    List<String> permissionCodes,
+    List<String> menuIds
+  ) {
+  }
+
+  public record AdminMenuPayload(
+    String id,
+    String clientApplicationCode,
+    String clientApplicationName,
+    String code,
+    String name,
+    String path,
+    String requiredPermissionCode
+  ) {
+  }
+
+  public record AdminFeaturePayload(
+    String code,
+    String name,
+    String description,
+    String category,
+    boolean defaultEnabled,
+    Boolean explicitAssignment,
+    boolean enabled
   ) {
   }
 }

@@ -10,12 +10,20 @@ import {
   getAccounts,
   getAdventures,
   getAdventureAttempts,
+  getAdventureTurns,
   revokeAccountRole,
   disableAccount,
   restoreAccount,
   getAccountSessions,
   revokeAccountSession,
   getAccessCatalog,
+  createRole,
+  updateRole,
+  getAccountFeatures,
+  assignAccountFeature,
+  cancelAdventureAttempt,
+  type CreateRoleRequest,
+  type UpdateRoleRequest,
   activateTestScenario,
   configureEphemeralProvider,
   deactivateTestScenario,
@@ -49,6 +57,8 @@ export const adminQueryKeys = {
   quota: ['admin', 'quota'] as const,
   worldGovernance: ['admin', 'world-governance'] as const,
   auditLogs: ['admin', 'audit-logs'] as const,
+  access: ['admin', 'access'] as const,
+  features: ['admin', 'features'] as const,
 }
 
 export function useAuditLogsQuery(filters: AuditLogFilters) {
@@ -157,8 +167,47 @@ export function useAdventuresQuery(page = 1, limit = 20) {
 
 export function useAccessCatalogQuery() {
   return useQuery({
-    queryKey: ['admin', 'access-catalog'] as const,
+    queryKey: adminQueryKeys.access,
     queryFn: getAccessCatalog,
+  })
+}
+
+export function useCreateRoleMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CreateRoleRequest) => createRole(body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.access }),
+  })
+}
+
+export function useUpdateRoleMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ roleCode, body }: { roleCode: string; body: UpdateRoleRequest }) => updateRole(roleCode, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.access }),
+  })
+}
+
+export function useAccountFeaturesQuery(accountId: string) {
+  return useQuery({
+    queryKey: [...adminQueryKeys.features, accountId],
+    queryFn: () => getAccountFeatures(accountId),
+    enabled: Boolean(accountId),
+  })
+}
+
+export function useAssignAccountFeatureMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ accountId, featureCode, enabled, reason }: {
+      accountId: string
+      featureCode: string
+      enabled: boolean
+      reason: string
+    }) => assignAccountFeature(accountId, featureCode, enabled, reason),
+    onSuccess: (_result, variables) => queryClient.invalidateQueries({
+      queryKey: [...adminQueryKeys.features, variables.accountId],
+    }),
   })
 }
 
@@ -167,6 +216,28 @@ export function useAdventureAttemptsQuery(adventureId: string) {
     queryKey: [...adminQueryKeys.adventures, 'attempts', adventureId],
     queryFn: () => getAdventureAttempts(adventureId),
     enabled: Boolean(adventureId),
+  })
+}
+
+export function useAdventureTurnsQuery(adventureId: string) {
+  return useQuery({
+    queryKey: [...adminQueryKeys.adventures, 'turns', adventureId],
+    queryFn: () => getAdventureTurns(adventureId),
+    enabled: Boolean(adventureId),
+  })
+}
+
+export function useCancelAdventureAttemptMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ adventureId, commandId, reason }: {
+      adventureId: string
+      commandId: string
+      reason: string
+    }) => cancelAdventureAttempt(adventureId, commandId, reason),
+    onSuccess: (_result, variables) => queryClient.invalidateQueries({
+      queryKey: [...adminQueryKeys.adventures, 'attempts', variables.adventureId],
+    }),
   })
 }
 
@@ -267,8 +338,8 @@ export function useTransitionConfigurationMutation() {
 export function useAssignAccountRoleMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ accountId, roleCode }: { accountId: string; roleCode: string }) =>
-      assignAccountRole(accountId, roleCode),
+    mutationFn: ({ accountId, roleCode, reason }: { accountId: string; roleCode: string; reason: string }) =>
+      assignAccountRole(accountId, roleCode, reason),
     onSuccess: () => invalidateAccountQueries(queryClient),
   })
 }
@@ -276,8 +347,8 @@ export function useAssignAccountRoleMutation() {
 export function useRevokeAccountRoleMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ accountId, roleCode }: { accountId: string; roleCode: string }) =>
-      revokeAccountRole(accountId, roleCode),
+    mutationFn: ({ accountId, roleCode, reason }: { accountId: string; roleCode: string; reason: string }) =>
+      revokeAccountRole(accountId, roleCode, reason),
     onSuccess: () => invalidateAccountQueries(queryClient),
   })
 }
