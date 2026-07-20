@@ -17,6 +17,15 @@ public final class PermissionCatalog {
   public static final String AUDIT_READ = "audit.read";
   public static final String QUOTA_USAGE_READ = "quota.usage.read";
   public static final String QUOTA_ADJUSTMENT_CREATE = "quota.adjustment.create";
+  public static final String QUOTA_PLAN_READ = "quota.plan.read";
+  public static final String QUOTA_PLAN_CREATE = "quota.plan.create";
+  public static final String QUOTA_PLAN_VALIDATE = "quota.plan.validate";
+  public static final String QUOTA_PLAN_ACTIVATE = "quota.plan.activate";
+  public static final String QUOTA_PLAN_RETIRE = "quota.plan.retire";
+  public static final String QUOTA_PLAN_REACTIVATE = "quota.plan.reactivate";
+  public static final String QUOTA_ASSIGNMENT_READ = "quota.assignment.read";
+  public static final String QUOTA_ASSIGNMENT_CREATE = "quota.assignment.create";
+  public static final String QUOTA_ASSIGNMENT_MIGRATE = "quota.assignment.migrate";
   public static final String REFERENCE_CONFIG_READ = "reference.config.read";
   public static final String REFERENCE_CONFIG_VALIDATE = "reference.config.validate";
   public static final String REFERENCE_CONFIG_ACTIVATE = "reference.config.activate";
@@ -39,6 +48,15 @@ public final class PermissionCatalog {
     AUDIT_READ,
     QUOTA_USAGE_READ,
     QUOTA_ADJUSTMENT_CREATE,
+    QUOTA_PLAN_READ,
+    QUOTA_PLAN_CREATE,
+    QUOTA_PLAN_VALIDATE,
+    QUOTA_PLAN_ACTIVATE,
+    QUOTA_PLAN_RETIRE,
+    QUOTA_PLAN_REACTIVATE,
+    QUOTA_ASSIGNMENT_READ,
+    QUOTA_ASSIGNMENT_CREATE,
+    QUOTA_ASSIGNMENT_MIGRATE,
     REFERENCE_CONFIG_READ,
     REFERENCE_CONFIG_VALIDATE,
     REFERENCE_CONFIG_ACTIVATE,

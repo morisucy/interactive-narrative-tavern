@@ -310,6 +310,10 @@ class AdminAdventureAttemptsIntegrationTest {
     }
     assertThat(revision).as("Missing configuration revision %s", id).isNotNull();
     String lifecycle = revision.path("lifecycle").asText();
+    if ("QUOTA_PLAN_REVISION".equals(kind)) {
+      publishQuotaRevision(adminToken, id, lifecycle);
+      return;
+    }
     String pathKind = kind.toLowerCase().replace('_', '-');
     if ("DRAFT".equals(lifecycle)) {
       assertThat(post(
@@ -321,6 +325,19 @@ class AdminAdventureAttemptsIntegrationTest {
       assertThat(post(
         "/api/v1/admin/reference-data/revisions/" + pathKind + "/" + id + "/activate", adminToken, null
       ).statusCode()).isEqualTo(200);
+    }
+  }
+
+  private void publishQuotaRevision(String adminToken, String id, String lifecycle) throws Exception {
+    if ("DRAFT".equals(lifecycle)) {
+      assertThat(post("/api/v1/admin/quota-governance/revisions/" + id + "/validate", adminToken,
+        "{\"reason\":\"prepare attempt diagnostics fixture\"}").statusCode()).isEqualTo(200);
+      lifecycle = "VALIDATED";
+    }
+    if ("VALIDATED".equals(lifecycle) || "RETIRED".equals(lifecycle)) {
+      String action = "RETIRED".equals(lifecycle) ? "reactivate" : "activate";
+      assertThat(post("/api/v1/admin/quota-governance/revisions/" + id + "/" + action, adminToken,
+        "{\"reason\":\"publish attempt diagnostics fixture\"}").statusCode()).isEqualTo(200);
     }
   }
 

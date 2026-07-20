@@ -10,6 +10,7 @@ import Quota from './pages/Quota'
 import ContentGovernance from './pages/ContentGovernance'
 import AuditLogs from './pages/AuditLogs'
 import AccessControl from './pages/AccessControl'
+import QuotaGovernance from './pages/QuotaGovernance'
 
 export default function App() {
   return (
@@ -41,6 +42,10 @@ export default function App() {
             <Route
               path="quota"
               element={<RequirePermission permission="account.read"><Quota /></RequirePermission>}
+            />
+            <Route
+              path="quota-governance"
+              element={<RequirePermission permission="quota.plan.read"><QuotaGovernance /></RequirePermission>}
             />
             <Route
               path="test-console"

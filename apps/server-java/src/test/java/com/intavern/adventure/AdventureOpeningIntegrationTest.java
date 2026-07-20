@@ -1447,6 +1447,10 @@ class AdventureOpeningIntegrationTest {
     if (revision == null) {
       throw new AssertionError("Missing configuration revision " + id);
     }
+    if ("QUOTA_PLAN_REVISION".equals(kind)) {
+      publishQuotaRevision(adminToken, id, revision.path("lifecycle").asText());
+      return;
+    }
     String pathKind = kind.toLowerCase().replace('_', '-');
     if ("DRAFT".equals(revision.path("lifecycle").asText())) {
       assertThat(post(
@@ -1461,6 +1465,19 @@ class AdventureOpeningIntegrationTest {
         adminToken,
         null
       ).statusCode()).isEqualTo(200);
+    }
+  }
+
+  private void publishQuotaRevision(String adminToken, String id, String lifecycle) throws Exception {
+    if ("DRAFT".equals(lifecycle)) {
+      assertThat(post("/api/v1/admin/quota-governance/revisions/" + id + "/validate", adminToken,
+        "{\"reason\":\"prepare adventure opening fixture\"}").statusCode()).isEqualTo(200);
+      lifecycle = "VALIDATED";
+    }
+    if ("VALIDATED".equals(lifecycle) || "RETIRED".equals(lifecycle)) {
+      String action = "RETIRED".equals(lifecycle) ? "reactivate" : "activate";
+      assertThat(post("/api/v1/admin/quota-governance/revisions/" + id + "/" + action, adminToken,
+        "{\"reason\":\"publish adventure opening fixture\"}").statusCode()).isEqualTo(200);
     }
   }
 

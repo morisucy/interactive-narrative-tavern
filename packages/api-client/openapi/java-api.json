@@ -1488,6 +1488,54 @@
         },
         "type" : "object"
       },
+      "ApiResponseListQuotaAssignmentRow" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/QuotaAssignmentRow"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseListQuotaPlanRevisionView" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/QuotaPlanRevisionView"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseLogoutResponse" : {
         "properties" : {
           "code" : {
@@ -1683,6 +1731,48 @@
         },
         "type" : "object"
       },
+      "ApiResponseQuotaAssignmentRow" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/QuotaAssignmentRow"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseQuotaPlanRevisionView" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/QuotaPlanRevisionView"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseQuotaSummary" : {
         "properties" : {
           "code" : {
@@ -1786,6 +1876,28 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "AssignmentRequest" : {
+        "properties" : {
+          "effectiveFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "quotaPlanRevisionId" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "effectiveFrom", "quotaPlanRevisionId", "reason" ],
         "type" : "object"
       },
       "AuthResponse" : {
@@ -2139,6 +2251,53 @@
         "required" : [ "character", "commandId", "modelProfileCode", "worldRevisionId" ],
         "type" : "object"
       },
+      "CreateRevisionRequest" : {
+        "properties" : {
+          "canUploadCustomWorld" : {
+            "type" : "boolean"
+          },
+          "dailyTokenLimit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dailyTurnLimit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "eligibleModelProfileCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "limits" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LimitRequest"
+            },
+            "type" : "array"
+          },
+          "maxActiveAdventureCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxCharacterCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "planName" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "eligibleModelProfileCodes", "limits", "planName", "reason" ],
+        "type" : "object"
+      },
       "CreateRoleRequest" : {
         "properties" : {
           "code" : {
@@ -2439,6 +2598,26 @@
         "additionalProperties" : { },
         "type" : "object"
       },
+      "LimitRequest" : {
+        "properties" : {
+          "limitAmount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "metric" : {
+            "type" : "string"
+          },
+          "windowSize" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "windowUnit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "metric", "windowUnit" ],
+        "type" : "object"
+      },
       "LoginRequest" : {
         "properties" : {
           "email" : {
@@ -2504,6 +2683,24 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "MigrationRequest" : {
+        "properties" : {
+          "effectiveFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "quotaPlanRevisionId" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "effectiveFrom", "quotaPlanRevisionId", "reason" ],
         "type" : "object"
       },
       "ModelProfileOptionPayload" : {
@@ -2682,6 +2879,67 @@
         },
         "type" : "object"
       },
+      "QuotaAssignmentRow" : {
+        "properties" : {
+          "accountId" : {
+            "type" : "string"
+          },
+          "assignedByAccountId" : {
+            "type" : "string"
+          },
+          "assignmentId" : {
+            "type" : "string"
+          },
+          "assignmentSource" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "quotaPlanRevisionId" : {
+            "type" : "string"
+          },
+          "revisionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "QuotaLimitRecord" : {
+        "properties" : {
+          "limitAmount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "metric" : {
+            "type" : "string"
+          },
+          "windowSize" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "windowUnit" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "QuotaMeter" : {
         "properties" : {
           "adjustment" : {
@@ -2820,6 +3078,85 @@
         },
         "type" : "object"
       },
+      "QuotaPlanRevisionView" : {
+        "properties" : {
+          "activatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "assignmentCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "canUploadCustomWorld" : {
+            "type" : "boolean"
+          },
+          "contentHash" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "dailyTokenLimit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dailyTurnLimit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "eligibleModelProfileCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "lifecycle" : {
+            "type" : "string"
+          },
+          "limits" : {
+            "items" : {
+              "$ref" : "#/components/schemas/QuotaLimitRecord"
+            },
+            "type" : "array"
+          },
+          "maxActiveAdventureCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxCharacterCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "retiredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "revisionId" : {
+            "type" : "string"
+          },
+          "revisionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "validatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "QuotaSummary" : {
         "properties" : {
           "effectiveFrom" : {
@@ -2846,6 +3183,17 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "ReasonRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "RegisterRequest" : {
@@ -4065,6 +4413,300 @@
           }
         },
         "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/quota-governance/accounts/{accountId}/assignments" : {
+      "get" : {
+        "operationId" : "assignments",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListQuotaAssignmentRow"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-governance-controller" ]
+      },
+      "post" : {
+        "operationId" : "createAssignment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssignmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaAssignmentRow"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/quota-governance/accounts/{accountId}/migrations" : {
+      "post" : {
+        "operationId" : "migrate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MigrationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaAssignmentRow"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/quota-governance/plans" : {
+      "get" : {
+        "operationId" : "plans",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListQuotaPlanRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/quota-governance/plans/{planCode}/revisions" : {
+      "post" : {
+        "operationId" : "createRevision",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "planCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateRevisionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaPlanRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/quota-governance/revisions/{revisionId}/activate" : {
+      "post" : {
+        "operationId" : "activate_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "revisionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaPlanRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/quota-governance/revisions/{revisionId}/reactivate" : {
+      "post" : {
+        "operationId" : "reactivate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "revisionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaPlanRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/quota-governance/revisions/{revisionId}/retire" : {
+      "post" : {
+        "operationId" : "retire_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "revisionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaPlanRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/quota-governance/revisions/{revisionId}/validate" : {
+      "post" : {
+        "operationId" : "validate_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "revisionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuotaPlanRevisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "quota-governance-controller" ]
       }
     },
     "/api/v1/admin/reference-data/active" : {

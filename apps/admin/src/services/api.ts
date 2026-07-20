@@ -46,6 +46,11 @@ export type FixtureResult = components['schemas']['FixtureResult']
 export type QuotaSummary = components['schemas']['QuotaSummary']
 export type QuotaAdjustment = components['schemas']['QuotaAdjustmentRecord']
 export type QuotaAdjustmentRequest = components['schemas']['AdjustmentRequest']
+export type QuotaPlanRevision = components['schemas']['QuotaPlanRevisionView']
+export type QuotaAssignment = components['schemas']['QuotaAssignmentRow']
+export type CreateQuotaPlanRevisionRequest = components['schemas']['CreateRevisionRequest']
+export type CreateQuotaAssignmentRequest = components['schemas']['AssignmentRequest']
+export type ScheduleQuotaMigrationRequest = components['schemas']['MigrationRequest']
 export type GovernanceRevision = components['schemas']['GovernanceRevisionPayload']
 export type WorldReviewDecisionRequest = components['schemas']['WorldReviewDecisionRequest']
 export type WorldSafetyActionRequest = components['schemas']['WorldSafetyActionRequest']
@@ -289,6 +294,64 @@ export function appendQuotaAdjustment(
   body: QuotaAdjustmentRequest,
 ): Promise<QuotaAdjustment> {
   return requestWithRefresh(() => javaApi.POST('/api/v1/admin/accounts/{accountId}/quota-adjustments', {
+    params: { path: { accountId } },
+    body,
+  }))
+}
+
+export function getQuotaPlanRevisions(): Promise<QuotaPlanRevision[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/quota-governance/plans'))
+}
+
+export function createQuotaPlanRevision(
+  planCode: string,
+  body: CreateQuotaPlanRevisionRequest,
+): Promise<QuotaPlanRevision> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/quota-governance/plans/{planCode}/revisions', {
+    params: { path: { planCode } },
+    body,
+  }))
+}
+
+export function transitionQuotaPlanRevision(
+  revisionId: string,
+  action: 'validate' | 'activate' | 'retire' | 'reactivate',
+  reason: string,
+): Promise<QuotaPlanRevision> {
+  const request = { params: { path: { revisionId } }, body: { reason } }
+  if (action === 'validate') {
+    return requestWithRefresh(() => javaApi.POST('/api/v1/admin/quota-governance/revisions/{revisionId}/validate', request))
+  }
+  if (action === 'activate') {
+    return requestWithRefresh(() => javaApi.POST('/api/v1/admin/quota-governance/revisions/{revisionId}/activate', request))
+  }
+  if (action === 'retire') {
+    return requestWithRefresh(() => javaApi.POST('/api/v1/admin/quota-governance/revisions/{revisionId}/retire', request))
+  }
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/quota-governance/revisions/{revisionId}/reactivate', request))
+}
+
+export function getQuotaAssignments(accountId: string): Promise<QuotaAssignment[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/quota-governance/accounts/{accountId}/assignments', {
+    params: { path: { accountId } },
+  }))
+}
+
+export function createQuotaAssignment(
+  accountId: string,
+  body: CreateQuotaAssignmentRequest,
+): Promise<QuotaAssignment> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/quota-governance/accounts/{accountId}/assignments', {
+    params: { path: { accountId } },
+    body,
+  }))
+}
+
+export function scheduleQuotaMigration(
+  accountId: string,
+  body: ScheduleQuotaMigrationRequest,
+): Promise<QuotaAssignment> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/quota-governance/accounts/{accountId}/migrations', {
     params: { path: { accountId } },
     body,
   }))

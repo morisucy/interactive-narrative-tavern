@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.quota.persistence.QuotaGovernanceMapper">
+
+  <resultMap id="RevisionMap" type="com.intavern.quota.persistence.QuotaPlanRevisionRow">
+    <constructor>
+      <arg column="revisionId" javaType="java.lang.String"/>
+      <arg column="quotaPlanId" javaType="java.lang.String"/>
+      <arg column="planCode" javaType="java.lang.String"/>
+      <arg column="planName" javaType="java.lang.String"/>
+      <arg column="revisionNo" javaType="_int"/>
+      <arg column="lifecycle" javaType="java.lang.String"/>
+      <arg column="dailyTurnLimit" javaType="_int"/>
+      <arg column="dailyTokenLimit" javaType="_int"/>
+      <arg column="maxCharacterCount" javaType="_int"/>
+      <arg column="maxActiveAdventureCount" javaType="_int"/>
+      <arg column="canUploadCustomWorld" javaType="_boolean"/>
+      <arg column="eligibleModelProfileCodesJson" javaType="java.lang.String"/>
+      <arg column="contentHash" javaType="java.lang.String"/>
+      <arg column="assignmentCount" javaType="_long"/>
+      <arg column="validatedAt" javaType="java.time.Instant"/>
+      <arg column="activatedAt" javaType="java.time.Instant"/>
+      <arg column="retiredAt" javaType="java.time.Instant"/>
+      <arg column="createdAt" javaType="java.time.Instant"/>
+      <arg column="updatedAt" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="AssignmentMap" type="com.intavern.quota.persistence.QuotaAssignmentRow">
+    <constructor>
+      <arg column="assignmentId" javaType="java.lang.String"/>
+      <arg column="accountId" javaType="java.lang.String"/>
+      <arg column="quotaPlanRevisionId" javaType="java.lang.String"/>
+      <arg column="planCode" javaType="java.lang.String"/>
+      <arg column="planName" javaType="java.lang.String"/>
+      <arg column="revisionNo" javaType="_int"/>
+      <arg column="assignmentSource" javaType="java.lang.String"/>
+      <arg column="effectiveFrom" javaType="java.time.Instant"/>
+      <arg column="effectiveTo" javaType="java.time.Instant"/>
+      <arg column="assignedByAccountId" javaType="java.lang.String"/>
+      <arg column="createdAt" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insertPlanIfAbsent">
+    INSERT INTO "QuotaPlan" (
+      "id", "code", "name", "description", "dailyTurnLimit", "dailyTokenLimit",
+      "maxCharacterCount", "maxActiveSessionCount", "canUploadCustomWorld",
+      "canUsePremiumModels", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{code}, #{name}, 'Versioned quota governance plan', #{dailyTurnLimit},
+      #{dailyTokenLimit}, #{maxCharacterCount}, #{maxActiveAdventureCount},
+      #{canUploadCustomWorld}, false, #{now}, #{now}
+    )
+    ON CONFLICT ("code") DO NOTHING
+  </insert>
+
+  <select id="lockPlanByCode" resultType="java.lang.String">
+    SELECT "id" FROM "QuotaPlan" WHERE "code" = #{code} FOR UPDATE
+  </select>
+
+  <select id="lockPlanForRevision" resultType="java.lang.String">
+    SELECT plan."id"
+    FROM "QuotaPlan" plan
+    JOIN "QuotaPlanRevision" revision ON revision."quotaPlanId" = plan."id"
+    WHERE revision."id" = #{revisionId}
+    FOR UPDATE OF plan
+  </select>
+
+  <select id="nextRevisionNo" resultType="_int">
+    SELECT COALESCE(MAX("revisionNo"), 0) + 1
+    FROM "QuotaPlanRevision"
+    WHERE "quotaPlanId" = #{quotaPlanId}
+  </select>
+
+  <insert id="insertRevision">
+    INSERT INTO "QuotaPlanRevision" (
+      "id", "quotaPlanId", "revisionNo", "lifecycle", "dailyTurnLimit", "dailyTokenLimit",
+      "maxCharacterCount", "maxActiveAdventureCount", "canUploadCustomWorld",
+      "eligibleModelProfileCodesJson", "contentHash", "createdAt", "updatedAt"
+    ) VALUES (
+      #{revisionId}, #{quotaPlanId}, #{revisionNo}, 'DRAFT', #{dailyTurnLimit}, #{dailyTokenLimit},
+      #{maxCharacterCount}, #{maxActiveAdventureCount}, #{canUploadCustomWorld},
+      CAST(#{eligibleModelProfileCodesJson} AS jsonb), #{contentHash}, #{now}, #{now}
+    )
+  </insert>
+
+  <insert id="insertLimit">
+    INSERT INTO "QuotaPlanLimit" (
+      "id", "quotaPlanRevisionId", "metric", "windowUnit", "windowSize", "limitAmount", "createdAt"
+    ) VALUES (
+      #{id}, #{revisionId}, #{metric}, #{windowUnit}, #{windowSize}, #{limitAmount}, #{now}
+    )
+  </insert>
+
+  <sql id="revisionProjection">
+    SELECT revision."id" AS "revisionId", revision."quotaPlanId", plan."code" AS "planCode",
+      plan."name" AS "planName", revision."revisionNo", revision."lifecycle"::text AS "lifecycle",
+      revision."dailyTurnLimit", revision."dailyTokenLimit", revision."maxCharacterCount",
+      revision."maxActiveAdventureCount", revision."canUploadCustomWorld",
+      revision."eligibleModelProfileCodesJson"::text AS "eligibleModelProfileCodesJson",
+      revision."contentHash",
+      (SELECT COUNT(*) FROM "QuotaPlanAssignment" assignment
+       WHERE assignment."quotaPlanRevisionId" = revision."id") AS "assignmentCount",
+      revision."validatedAt", revision."activatedAt", revision."retiredAt",
+      revision."createdAt", revision."updatedAt"
+    FROM "QuotaPlanRevision" revision
+    JOIN "QuotaPlan" plan ON plan."id" = revision."quotaPlanId"
+  </sql>
+
+  <select id="findRevision" resultMap="RevisionMap">
+    <include refid="revisionProjection"/>
+    WHERE revision."id" = #{revisionId}
+  </select>
+
+  <select id="listRevisions" resultMap="RevisionMap">
+    <include refid="revisionProjection"/>
+    ORDER BY plan."code", revision."revisionNo" DESC
+  </select>
+
+  <select id="listRevisionLimits" resultType="com.intavern.quota.persistence.QuotaLimitRecord">
+    SELECT "metric", "windowUnit", "windowSize", "limitAmount"
+    FROM "QuotaPlanLimit"
+    WHERE "quotaPlanRevisionId" = #{revisionId}
+    ORDER BY "metric", "windowUnit", "windowSize"
+  </select>
+
+  <select id="countModelProfiles" resultType="_int">
+    SELECT COUNT(*) FROM "ModelProfile" WHERE "code" IN
+    <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+  </select>
+
+  <select id="findActiveSibling" resultMap="RevisionMap">
+    <include refid="revisionProjection"/>
+    WHERE revision."quotaPlanId" = #{quotaPlanId}
+      AND revision."id" &lt;&gt; #{excludeRevisionId}
+      AND revision."lifecycle" = 'ACTIVE'
+    LIMIT 1
+  </select>
+
+  <update id="transitionRevision">
+    UPDATE "QuotaPlanRevision"
+    SET "lifecycle" = CAST(#{next} AS "ConfigurationLifecycle"),
+      "validatedAt" = CASE WHEN #{next} = 'VALIDATED' THEN #{now} ELSE "validatedAt" END,
+      "activatedAt" = CASE WHEN #{next} = 'ACTIVE' THEN #{now} ELSE "activatedAt" END,
+      "retiredAt" = CASE WHEN #{next} = 'RETIRED' THEN #{now} ELSE "retiredAt" END,
+      "updatedAt" = #{now}
+    WHERE "id" = #{revisionId} AND "lifecycle" = CAST(#{expected} AS "ConfigurationLifecycle")
+  </update>
+
+  <select id="lockAccount" resultType="java.lang.String">
+    SELECT "id" FROM "User" WHERE "id" = #{accountId} FOR UPDATE
+  </select>
+
+  <sql id="assignmentProjection">
+    SELECT assignment."id" AS "assignmentId", assignment."userId" AS "accountId",
+      assignment."quotaPlanRevisionId", plan."code" AS "planCode", plan."name" AS "planName",
+      revision."revisionNo", assignment."assignmentSource"::text AS "assignmentSource",
+      assignment."effectiveFrom", assignment."effectiveTo",
+      assignment."assignedById" AS "assignedByAccountId", assignment."createdAt"
+    FROM "QuotaPlanAssignment" assignment
+    JOIN "QuotaPlanRevision" revision ON revision."id" = assignment."quotaPlanRevisionId"
+    JOIN "QuotaPlan" plan ON plan."id" = revision."quotaPlanId"
+  </sql>
+
+  <select id="listAssignments" resultMap="AssignmentMap">
+    <include refid="assignmentProjection"/>
+    WHERE assignment."userId" = #{accountId}
+    ORDER BY assignment."effectiveFrom" DESC, assignment."id"
+  </select>
+
+  <select id="findAssignmentAt" resultMap="AssignmentMap">
+    <include refid="assignmentProjection"/>
+    WHERE assignment."userId" = #{accountId}
+      AND assignment."effectiveFrom" &lt;= #{effectiveAt}
+      AND (assignment."effectiveTo" IS NULL OR assignment."effectiveTo" &gt; #{effectiveAt})
+    ORDER BY assignment."effectiveFrom" DESC, assignment."id"
+    LIMIT 1
+    FOR UPDATE OF assignment
+  </select>
+
+  <select id="countAssignmentsOverlapping" resultType="_int">
+    SELECT COUNT(*) FROM "QuotaPlanAssignment"
+    WHERE "userId" = #{accountId}
+      AND "effectiveFrom" &lt; COALESCE(#{effectiveTo}, 'infinity'::timestamp)
+      AND COALESCE("effectiveTo", 'infinity'::timestamp) &gt; #{effectiveFrom}
+  </select>
+
+  <select id="countAssignmentsStartingAtOrAfter" resultType="_int">
+    SELECT COUNT(*) FROM "QuotaPlanAssignment"
+    WHERE "userId" = #{accountId} AND "effectiveFrom" &gt;= #{effectiveFrom}
+  </select>
+
+  <update id="endAssignment">
+    UPDATE "QuotaPlanAssignment"
+    SET "effectiveTo" = #{effectiveTo}, "updatedAt" = #{now}
+    WHERE "id" = #{assignmentId}
+      AND "effectiveFrom" &lt; #{effectiveTo}
+      AND ("effectiveTo" IS NULL OR "effectiveTo" &gt; #{effectiveTo})
+  </update>
+
+  <insert id="insertAssignment">
+    INSERT INTO "QuotaPlanAssignment" (
+      "id", "userId", "quotaPlanId", "quotaPlanRevisionId", "assignedById",
+      "assignmentSource", "effectiveFrom", "effectiveTo", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{accountId}, #{quotaPlanId}, #{revisionId}, #{assignedByAccountId},
+      'ADMIN', #{effectiveFrom}, #{effectiveTo}, #{now}, #{now}
+    )
+  </insert>
+
+  <insert id="insertAudit">
+    INSERT INTO "AuditLog" (
+      "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
+    ) VALUES (
+      #{id}, #{actorAccountId}, #{action}, #{targetType}, #{targetId}, #{requestId},
+      CAST(#{detailJson} AS jsonb), #{createdAt}
+    )
+  </insert>
+</mapper>

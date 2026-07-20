@@ -1,11 +1,13 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAccounts, getTestConsoleStatus } from './api'
+import { getAccounts, getQuotaPlanRevisions, getTestConsoleStatus } from './api'
 import {
   accountsQueryOptions,
   adminQueryKeys,
   invalidateAccountQueries,
   invalidateTestConsoleQueries,
+  invalidateQuotaGovernanceQueries,
+  quotaPlanRevisionsQueryOptions,
   testConsoleQueryOptions,
 } from './queries'
 
@@ -37,6 +39,12 @@ vi.mock('./api', () => ({
   restoreAccount: vi.fn(),
   updateRole: vi.fn(),
   transitionConfiguration: vi.fn(),
+  getQuotaPlanRevisions: vi.fn(),
+  getQuotaAssignments: vi.fn(),
+  createQuotaPlanRevision: vi.fn(),
+  transitionQuotaPlanRevision: vi.fn(),
+  createQuotaAssignment: vi.fn(),
+  scheduleQuotaMigration: vi.fn(),
 }))
 
 describe('admin queries', () => {
@@ -76,5 +84,17 @@ describe('admin queries', () => {
 
     expect(queryClient.getQueryState(adminQueryKeys.testConsole)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(accountKey)?.isInvalidated).toBe(false)
+  })
+
+  it('keeps Quota Governance plans in an isolated cache boundary', async () => {
+    vi.mocked(getQuotaPlanRevisions).mockResolvedValue([])
+    await queryClient.fetchQuery(quotaPlanRevisionsQueryOptions())
+    const quotaSummaryKey = [...adminQueryKeys.quota, 'account-1'] as const
+    queryClient.setQueryData(quotaSummaryKey, { meters: [] })
+
+    await invalidateQuotaGovernanceQueries(queryClient)
+
+    expect(queryClient.getQueryState([...adminQueryKeys.quotaGovernance, 'plans'])?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(quotaSummaryKey)?.isInvalidated).toBe(false)
   })
 })

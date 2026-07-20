@@ -48,6 +48,15 @@ import {
   type WorldSafetyActionRequest,
   getAuditLogs,
   type AuditLogFilters,
+  getQuotaPlanRevisions,
+  createQuotaPlanRevision,
+  transitionQuotaPlanRevision,
+  getQuotaAssignments,
+  createQuotaAssignment,
+  scheduleQuotaMigration,
+  type CreateQuotaPlanRevisionRequest,
+  type CreateQuotaAssignmentRequest,
+  type ScheduleQuotaMigrationRequest,
 } from './api'
 
 export const adminQueryKeys = {
@@ -56,10 +65,77 @@ export const adminQueryKeys = {
   referenceData: ['admin', 'reference-data'] as const,
   testConsole: ['admin', 'test-console'] as const,
   quota: ['admin', 'quota'] as const,
+  quotaGovernance: ['admin', 'quota-governance'] as const,
   worldGovernance: ['admin', 'world-governance'] as const,
   auditLogs: ['admin', 'audit-logs'] as const,
   access: ['admin', 'access'] as const,
   features: ['admin', 'features'] as const,
+}
+
+export function quotaPlanRevisionsQueryOptions() {
+  return queryOptions({
+    queryKey: [...adminQueryKeys.quotaGovernance, 'plans'],
+    queryFn: getQuotaPlanRevisions,
+  })
+}
+
+export function quotaAssignmentsQueryOptions(accountId: string) {
+  return queryOptions({
+    queryKey: [...adminQueryKeys.quotaGovernance, 'assignments', accountId],
+    queryFn: () => getQuotaAssignments(accountId),
+    enabled: Boolean(accountId),
+  })
+}
+
+export function invalidateQuotaGovernanceQueries(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: adminQueryKeys.quotaGovernance })
+}
+
+export function useQuotaPlanRevisionsQuery() {
+  return useQuery(quotaPlanRevisionsQueryOptions())
+}
+
+export function useQuotaAssignmentsQuery(accountId: string, enabled = true) {
+  return useQuery({ ...quotaAssignmentsQueryOptions(accountId), enabled: enabled && Boolean(accountId) })
+}
+
+export function useCreateQuotaPlanRevisionMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ planCode, body }: { planCode: string; body: CreateQuotaPlanRevisionRequest }) =>
+      createQuotaPlanRevision(planCode, body),
+    onSuccess: () => invalidateQuotaGovernanceQueries(queryClient),
+  })
+}
+
+export function useTransitionQuotaPlanRevisionMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ revisionId, action, reason }: {
+      revisionId: string
+      action: 'validate' | 'activate' | 'retire' | 'reactivate'
+      reason: string
+    }) => transitionQuotaPlanRevision(revisionId, action, reason),
+    onSuccess: () => invalidateQuotaGovernanceQueries(queryClient),
+  })
+}
+
+export function useCreateQuotaAssignmentMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ accountId, body }: { accountId: string; body: CreateQuotaAssignmentRequest }) =>
+      createQuotaAssignment(accountId, body),
+    onSuccess: () => invalidateQuotaGovernanceQueries(queryClient),
+  })
+}
+
+export function useScheduleQuotaMigrationMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ accountId, body }: { accountId: string; body: ScheduleQuotaMigrationRequest }) =>
+      scheduleQuotaMigration(accountId, body),
+    onSuccess: () => invalidateQuotaGovernanceQueries(queryClient),
+  })
 }
 
 export function useAuditLogsQuery(filters: AuditLogFilters) {

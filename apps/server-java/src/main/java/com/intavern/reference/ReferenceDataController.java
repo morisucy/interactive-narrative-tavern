@@ -3,6 +3,8 @@ package com.intavern.reference;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
+import com.intavern.common.error.BusinessException;
+import com.intavern.common.error.ErrorCode;
 import com.intavern.common.web.TraceIdFilter;
 import com.intavern.reference.ReferenceDataService.ActiveReferenceDataBundle;
 import com.intavern.reference.persistence.ConfigurationRevisionRecord;
@@ -76,8 +78,9 @@ public class ReferenceDataController {
     @PathVariable String id,
     HttpServletRequest request
   ) {
+    ConfigurationKind configurationKind = mutableReferenceKind(kind);
     return responses.ok(
-      referenceDataService.validate(ConfigurationKind.parse(kind), id, CurrentUserContext.require().accountId(), traceId(request)),
+      referenceDataService.validate(configurationKind, id, CurrentUserContext.require().accountId(), traceId(request)),
       traceId(request)
     );
   }
@@ -89,9 +92,10 @@ public class ReferenceDataController {
     @PathVariable String id,
     HttpServletRequest request
   ) {
+    ConfigurationKind configurationKind = mutableReferenceKind(kind);
     privilegedActionGuard.requireRecentPasswordStepUp();
     return responses.ok(
-      referenceDataService.activate(ConfigurationKind.parse(kind), id, CurrentUserContext.require().accountId(), traceId(request)),
+      referenceDataService.activate(configurationKind, id, CurrentUserContext.require().accountId(), traceId(request)),
       traceId(request)
     );
   }
@@ -103,11 +107,20 @@ public class ReferenceDataController {
     @PathVariable String id,
     HttpServletRequest request
   ) {
+    ConfigurationKind configurationKind = mutableReferenceKind(kind);
     privilegedActionGuard.requireRecentPasswordStepUp();
     return responses.ok(
-      referenceDataService.retire(ConfigurationKind.parse(kind), id, CurrentUserContext.require().accountId(), traceId(request)),
+      referenceDataService.retire(configurationKind, id, CurrentUserContext.require().accountId(), traceId(request)),
       traceId(request)
     );
+  }
+
+  private ConfigurationKind mutableReferenceKind(String rawKind) {
+    ConfigurationKind kind = ConfigurationKind.parse(rawKind);
+    if (kind == ConfigurationKind.QUOTA_PLAN_REVISION) {
+      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+    }
+    return kind;
   }
 
   private String traceId(HttpServletRequest request) {

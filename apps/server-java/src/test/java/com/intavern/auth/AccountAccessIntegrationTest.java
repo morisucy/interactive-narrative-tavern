@@ -423,16 +423,18 @@ class AccountAccessIntegrationTest {
     assertThat(quota).isNotNull();
     String lifecycle = quota.path("lifecycle").asText();
     if ("DRAFT".equals(lifecycle)) {
-      assertThat(authorizedPost(
-        "/api/v1/admin/reference-data/revisions/quota-plan-revision/quota-free-r1/validate",
-        adminToken
+      assertThat(authorizedJsonPost(
+        "/api/v1/admin/quota-governance/revisions/quota-free-r1/validate",
+        adminToken,
+        "{\"reason\":\"prepare account access fixture\"}"
       ).statusCode()).isEqualTo(200);
       lifecycle = "VALIDATED";
     }
     if (!"ACTIVE".equals(lifecycle)) {
-      assertThat(authorizedPost(
-        "/api/v1/admin/reference-data/revisions/quota-plan-revision/quota-free-r1/activate",
-        adminToken
+      assertThat(authorizedJsonPost(
+        "/api/v1/admin/quota-governance/revisions/quota-free-r1/activate",
+        adminToken,
+        "{\"reason\":\"publish account access fixture\"}"
       ).statusCode()).isEqualTo(200);
     }
   }
@@ -441,6 +443,14 @@ class AccountAccessIntegrationTest {
     return send(HttpRequest.newBuilder(uri(path))
       .header("Authorization", "Bearer " + accessToken)
       .POST(HttpRequest.BodyPublishers.noBody())
+      .build());
+  }
+
+  private HttpResponse<String> authorizedJsonPost(String path, String accessToken, String body) throws Exception {
+    return send(HttpRequest.newBuilder(uri(path))
+      .header("Authorization", "Bearer " + accessToken)
+      .header("Content-Type", "application/json")
+      .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
       .build());
   }
 

@@ -388,6 +388,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/quota-governance/accounts/{accountId}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["assignments"];
+        put?: never;
+        post: operations["createAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quota-governance/accounts/{accountId}/migrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["migrate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quota-governance/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quota-governance/plans/{planCode}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quota-governance/revisions/{revisionId}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["activate_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quota-governance/revisions/{revisionId}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quota-governance/revisions/{revisionId}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retire_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quota-governance/revisions/{revisionId}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validate_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reference-data/active": {
         parameters: {
             query?: never;
@@ -1538,6 +1666,22 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseListQuotaAssignmentRow: {
+            code?: string;
+            data?: components["schemas"]["QuotaAssignmentRow"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseListQuotaPlanRevisionView: {
+            code?: string;
+            data?: components["schemas"]["QuotaPlanRevisionView"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseLogoutResponse: {
             code?: string;
             data?: components["schemas"]["LogoutResponse"];
@@ -1614,6 +1758,22 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseQuotaAssignmentRow: {
+            code?: string;
+            data?: components["schemas"]["QuotaAssignmentRow"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseQuotaPlanRevisionView: {
+            code?: string;
+            data?: components["schemas"]["QuotaPlanRevisionView"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseQuotaSummary: {
             code?: string;
             data?: components["schemas"]["QuotaSummary"];
@@ -1653,6 +1813,14 @@ export interface components {
             /** Format: int64 */
             timestamp?: number;
             traceId?: string;
+        };
+        AssignmentRequest: {
+            /** Format: date-time */
+            effectiveFrom: string;
+            /** Format: date-time */
+            effectiveTo?: string;
+            quotaPlanRevisionId: string;
+            reason: string;
         };
         AuthResponse: {
             accessToken?: string;
@@ -1756,6 +1924,21 @@ export interface components {
             commandId: string;
             modelProfileCode: string;
             worldRevisionId: string;
+        };
+        CreateRevisionRequest: {
+            canUploadCustomWorld?: boolean;
+            /** Format: int32 */
+            dailyTokenLimit?: number;
+            /** Format: int32 */
+            dailyTurnLimit?: number;
+            eligibleModelProfileCodes: string[];
+            limits: components["schemas"]["LimitRequest"][];
+            /** Format: int32 */
+            maxActiveAdventureCount?: number;
+            /** Format: int32 */
+            maxCharacterCount?: number;
+            planName: string;
+            reason: string;
         };
         CreateRoleRequest: {
             code: string;
@@ -1866,6 +2049,14 @@ export interface components {
         JsonNode: {
             [key: string]: unknown;
         };
+        LimitRequest: {
+            /** Format: int64 */
+            limitAmount?: number;
+            metric: string;
+            /** Format: int32 */
+            windowSize?: number;
+            windowUnit: string;
+        };
         LoginRequest: {
             email: string;
             password: string;
@@ -1889,6 +2080,12 @@ export interface components {
             path?: string;
             /** Format: int32 */
             sortNo?: number;
+        };
+        MigrationRequest: {
+            /** Format: date-time */
+            effectiveFrom: string;
+            quotaPlanRevisionId: string;
+            reason: string;
         };
         ModelProfileOptionPayload: {
             capabilityTier?: string;
@@ -1957,6 +2154,31 @@ export interface components {
             reason?: string;
             relatedAttemptId?: string;
         };
+        QuotaAssignmentRow: {
+            accountId?: string;
+            assignedByAccountId?: string;
+            assignmentId?: string;
+            assignmentSource?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            effectiveFrom?: string;
+            /** Format: date-time */
+            effectiveTo?: string;
+            planCode?: string;
+            planName?: string;
+            quotaPlanRevisionId?: string;
+            /** Format: int32 */
+            revisionNo?: number;
+        };
+        QuotaLimitRecord: {
+            /** Format: int64 */
+            limitAmount?: number;
+            metric?: string;
+            /** Format: int32 */
+            windowSize?: number;
+            windowUnit?: string;
+        };
         QuotaMeter: {
             /** Format: int64 */
             adjustment?: number;
@@ -2019,6 +2241,38 @@ export interface components {
             planName?: string;
             quotaPlanRevisionId?: string;
         };
+        QuotaPlanRevisionView: {
+            /** Format: date-time */
+            activatedAt?: string;
+            /** Format: int64 */
+            assignmentCount?: number;
+            canUploadCustomWorld?: boolean;
+            contentHash?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            dailyTokenLimit?: number;
+            /** Format: int32 */
+            dailyTurnLimit?: number;
+            eligibleModelProfileCodes?: string[];
+            lifecycle?: string;
+            limits?: components["schemas"]["QuotaLimitRecord"][];
+            /** Format: int32 */
+            maxActiveAdventureCount?: number;
+            /** Format: int32 */
+            maxCharacterCount?: number;
+            planCode?: string;
+            planName?: string;
+            /** Format: date-time */
+            retiredAt?: string;
+            revisionId?: string;
+            /** Format: int32 */
+            revisionNo?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: date-time */
+            validatedAt?: string;
+        };
         QuotaSummary: {
             /** Format: date-time */
             effectiveFrom?: string;
@@ -2028,6 +2282,9 @@ export interface components {
             planCode?: string;
             planName?: string;
             quotaPlanRevisionId?: string;
+        };
+        ReasonRequest: {
+            reason: string;
         };
         RegisterRequest: {
             email: string;
@@ -2769,6 +3026,230 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResponseAdminAuditLogPayload"];
+                };
+            };
+        };
+    };
+    assignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListQuotaAssignmentRow"];
+                };
+            };
+        };
+    };
+    createAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaAssignmentRow"];
+                };
+            };
+        };
+    };
+    migrate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MigrationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaAssignmentRow"];
+                };
+            };
+        };
+    };
+    plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListQuotaPlanRevisionView"];
+                };
+            };
+        };
+    };
+    createRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaPlanRevisionView"];
+                };
+            };
+        };
+    };
+    activate_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaPlanRevisionView"];
+                };
+            };
+        };
+    };
+    reactivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaPlanRevisionView"];
+                };
+            };
+        };
+    };
+    retire_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaPlanRevisionView"];
+                };
+            };
+        };
+    };
+    validate_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseQuotaPlanRevisionView"];
                 };
             };
         };

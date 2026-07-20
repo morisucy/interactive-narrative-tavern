@@ -197,7 +197,7 @@ A predefined, scoped, expiring combination of fixtures, fake behavior, controlle
 _Avoid_: Arbitrary script, manual SQL, production override
 
 **Configuration Revision Lifecycle（配置版本生命周期）**:
-The shared `DRAFT -> VALIDATED -> ACTIVE -> RETIRED` publication lifecycle for versioned product policy, in which only an explicit activation changes future behavior.
+The shared `DRAFT -> VALIDATED -> ACTIVE -> RETIRED` publication lifecycle for versioned product policy, in which only an explicit activation changes future behavior. `RETIRED` is the normal terminal state; a separately authorized, password-step-up-protected, audited reactivation may explicitly return an immutable revision to `ACTIVE` when a governance workflow defines that command.
 _Avoid_: Save-and-apply, in-place active edit, deployment lifecycle
 
 **Admin Console（管理端）**:
