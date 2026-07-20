@@ -183,6 +183,10 @@ class GenerationGovernanceIntegrationTest {
   @Test
   void governsCompatibleGenerationPolicyReleasesThroughDedicatedLifecycleCommands() throws Exception {
     String adminToken = login("admin@example.com", "Admin123456!");
+    assertThat(post(
+      "/api/v1/admin/test-console/fixtures/M1_ACTIVE", adminToken, ""
+    ).statusCode()).isEqualTo(200);
+    adminToken = login("admin@example.com", "Admin123456!");
     JsonNode draft = data(post(
       "/api/v1/admin/generation-governance/generation-policies/SAFETY_V2/releases",
       adminToken,

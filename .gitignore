@@ -19,6 +19,11 @@ apps/server-java/target/
 prisma/.env
 config/local-stack.env
 .runtime/
+.runtime-cutover/
+.qoder/
+.kiro/
+config/cutover-*.env
+exports_list.txt
 playwright-report/
 test-results/
 
