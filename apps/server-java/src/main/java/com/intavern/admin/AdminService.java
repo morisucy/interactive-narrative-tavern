@@ -13,6 +13,7 @@ import com.intavern.admin.persistence.AdminFeatureRow;
 import com.intavern.admin.persistence.AdminSessionRow;
 import com.intavern.admin.persistence.AdminTurnDiagnosticsRow;
 import com.intavern.auth.AccountVerificationMailService;
+import com.intavern.auth.MailDeliveryFailureClass;
 import com.intavern.auth.persistence.VerificationMailDeliveryRecord;
 import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
@@ -245,7 +246,7 @@ public class AdminService {
 
   private VerificationDeliveryPayload toPayload(VerificationMailDeliveryRecord delivery) {
     return new VerificationDeliveryPayload(
-      delivery.deliveryId(), delivery.status(), delivery.attemptCount(), delivery.lastAttemptAt(),
+      delivery.deliveryId(), delivery.status(), delivery.failureClass(), delivery.attemptCount(), delivery.lastAttemptAt(),
       delivery.lastErrorCode(), delivery.expiresAt(), delivery.createdAt(), delivery.updatedAt()
     );
   }
@@ -606,6 +607,7 @@ public class AdminService {
   public record VerificationDeliveryPayload(
     String deliveryId,
     String status,
+    MailDeliveryFailureClass failureClass,
     int attemptCount,
     Instant lastAttemptAt,
     String lastErrorCode,

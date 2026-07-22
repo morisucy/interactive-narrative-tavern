@@ -254,6 +254,9 @@ class AccountAccessIntegrationTest {
       ArgumentCaptor.forClass(AccountMailDeliveryCommand.class);
     verify(verificationDelivery, timeout(5_000)).deliver(commandCaptor.capture());
     AccountMailDeliveryCommand command = commandCaptor.getValue();
+    assertThat(command.accountId()).isEqualTo(jdbcTemplate.queryForObject(
+      "SELECT \"id\" FROM \"User\" WHERE \"email\" = ?", String.class, email
+    ));
     assertThat(command.purpose()).isEqualTo(MailDeliveryPurpose.EMAIL_VERIFICATION);
     assertThat(command.recipient()).isEqualTo(email);
     String verificationToken = command.rawToken();
@@ -296,7 +299,10 @@ class AccountAccessIntegrationTest {
   @Test
   void mailOutageLeavesThePendingAccountAndRetryableDeliveryState() throws Exception {
     String email = "mail-outage@example.com";
-    doThrow(new IllegalStateException("simulated mail outage"))
+    doThrow(new MailDeliveryFailure(
+      MailDeliveryFailureClass.TRANSIENT,
+      "SMTP_TRANSIENT_FAILURE"
+    ))
       .when(verificationDelivery).deliver(org.mockito.ArgumentMatchers.argThat(command ->
         command.purpose() == MailDeliveryPurpose.EMAIL_VERIFICATION && email.equals(command.recipient())
       ));
@@ -310,13 +316,14 @@ class AccountAccessIntegrationTest {
     )).isEqualTo("PENDING_VERIFICATION");
     await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
       assertThat(jdbcTemplate.queryForMap("""
-        SELECT "status", "attemptCount", "lastErrorCode"
+        SELECT "status", "failureClass", "attemptCount", "lastErrorCode"
         FROM "AccountMailDelivery"
         WHERE "userId" = (SELECT "id" FROM "User" WHERE "email" = ?)
         """, email))
         .containsEntry("status", "RETRYABLE_FAILED")
+        .containsEntry("failureClass", "TRANSIENT")
         .containsEntry("attemptCount", 1)
-        .containsEntry("lastErrorCode", "DELIVERY_UNAVAILABLE")
+        .containsEntry("lastErrorCode", "SMTP_TRANSIENT_FAILURE")
     );
   }
 

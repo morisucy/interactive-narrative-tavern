@@ -20,14 +20,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class PasswordResetRequestProcessor {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(PasswordResetRequestProcessor.class);
-  private static final String DELIVERY_UNAVAILABLE = "DELIVERY_UNAVAILABLE";
+  private static final String DELIVERY_STATE_UNCONFIRMED = "DELIVERY_STATE_UNCONFIRMED";
+  private static final String MAIL_DELIVERY_UNCLASSIFIED = "MAIL_DELIVERY_UNCLASSIFIED";
 
   private final PasswordResetMapper mapper;
   private final TokenService tokenService;
   private final Clock clock;
   private final PasswordResetProperties properties;
   private final AccountMailDelivery mailDelivery;
-  private final PasswordResetDeliveryStatusService deliveryStatus;
+  private final AccountMailDeliveryStatusService deliveryStatus;
 
   public PasswordResetRequestProcessor(
     PasswordResetMapper mapper,
@@ -35,7 +36,7 @@ public class PasswordResetRequestProcessor {
     Clock clock,
     PasswordResetProperties properties,
     AccountMailDelivery mailDelivery,
-    PasswordResetDeliveryStatusService deliveryStatus
+    AccountMailDeliveryStatusService deliveryStatus
   ) {
     this.mapper = mapper;
     this.tokenService = tokenService;
@@ -78,38 +79,79 @@ public class PasswordResetRequestProcessor {
     mapper.insertAudit(
       UUID.randomUUID().toString(), "ACCOUNT_PASSWORD_RESET_REQUESTED", account.id(), requestId, "QUEUED", now
     );
-    deliverAfterCommit(deliveryId, account.email(), rawToken, expiresAt);
+    deliverAfterCommit(deliveryId, account.id(), account.email(), rawToken, expiresAt);
   }
 
-  private void deliverAfterCommit(String deliveryId, String email, String rawToken, Instant expiresAt) {
+  private void deliverAfterCommit(
+    String deliveryId,
+    String accountId,
+    String email,
+    String rawToken,
+    Instant expiresAt
+  ) {
     TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
       @Override
       public void afterCommit() {
-        attemptDelivery(deliveryId, email, rawToken, expiresAt);
+        attemptDelivery(deliveryId, accountId, email, rawToken, expiresAt);
       }
     });
   }
 
-  private void attemptDelivery(String deliveryId, String email, String rawToken, Instant expiresAt) {
+  private void attemptDelivery(
+    String deliveryId,
+    String accountId,
+    String email,
+    String rawToken,
+    Instant expiresAt
+  ) {
     Instant attemptedAt = clock.instant();
     try {
       mailDelivery.deliver(new AccountMailDeliveryCommand(
-        deliveryId, MailDeliveryPurpose.PASSWORD_RESET, email, rawToken, expiresAt
+        deliveryId, accountId, MailDeliveryPurpose.PASSWORD_RESET, email, rawToken, expiresAt
       ));
+    } catch (MailDeliveryFailure failure) {
+      LOGGER.warn(
+        "Password reset mail delivery failed deliveryId={} failureClass={} errorCode={}",
+        deliveryId,
+        failure.failureClass(),
+        failure.errorCode()
+      );
+      markFailure(deliveryId, failure.failureClass(), failure.errorCode(), attemptedAt);
+      return;
     } catch (RuntimeException exception) {
-      LOGGER.warn("Password reset mail delivery failed deliveryId={}", deliveryId);
-      try {
-        deliveryStatus.markRetryableFailure(deliveryId, DELIVERY_UNAVAILABLE, attemptedAt);
-      } catch (RuntimeException statusException) {
-        LOGGER.error("Password reset mail failure status update failed deliveryId={}", deliveryId);
-      }
+      LOGGER.warn("Password reset mail delivery failed without a classification deliveryId={}", deliveryId);
+      markFailure(
+        deliveryId,
+        MailDeliveryFailureClass.INDETERMINATE,
+        MAIL_DELIVERY_UNCLASSIFIED,
+        attemptedAt
+      );
       return;
     }
     try {
       deliveryStatus.markSent(deliveryId, attemptedAt);
     } catch (RuntimeException exception) {
-      // A provider may have accepted the command; preserve PENDING as an unknown outcome.
+      // Sending succeeded, but persistence may or may not have committed the SENT decision.
       LOGGER.error("Password reset mail sent but status update failed deliveryId={}", deliveryId);
+      markFailure(
+        deliveryId,
+        MailDeliveryFailureClass.INDETERMINATE,
+        DELIVERY_STATE_UNCONFIRMED,
+        attemptedAt
+      );
+    }
+  }
+
+  private void markFailure(
+    String deliveryId,
+    MailDeliveryFailureClass failureClass,
+    String errorCode,
+    Instant attemptedAt
+  ) {
+    try {
+      deliveryStatus.markFailure(deliveryId, failureClass, errorCode, attemptedAt);
+    } catch (RuntimeException exception) {
+      LOGGER.error("Password reset mail failure status update failed deliveryId={}", deliveryId);
     }
   }
 }

@@ -102,7 +102,8 @@ public class AuthService {
     AccessTokenLoginState accessTokenLoginState,
     boolean emailVerificationBypass,
     long emailVerificationTokenTtlSeconds,
-    AccountMailDelivery mailDelivery
+    AccountMailDelivery mailDelivery,
+    AccountMailDeliveryStatusService deliveryStatusService
   ) {
     this(
       authMapper,
@@ -119,7 +120,8 @@ public class AuthService {
         clock,
         emailVerificationTokenTtlSeconds,
         60,
-        mailDelivery
+        mailDelivery,
+        deliveryStatusService
       ),
       true,
       null

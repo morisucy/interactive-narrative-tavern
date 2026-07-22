@@ -4,8 +4,12 @@ import com.intavern.auth.AccountMailDelivery;
 import com.intavern.auth.MailCapabilityHealth;
 import com.intavern.auth.SmtpAccountMailDelivery;
 import com.intavern.auth.UnavailableAccountMailDelivery;
+import com.intavern.testconsole.ScenarioAccountMailDelivery;
+import com.intavern.testconsole.TestConsoleAvailability;
+import com.intavern.testconsole.TestScenarioRegistry;
 import java.time.Clock;
 import java.util.Properties;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -57,9 +61,11 @@ public class MailDeliveryConfig {
     MailProperties properties,
     AppProperties appProperties,
     MailCapabilityHealth health,
-    Clock clock
+    Clock clock,
+    ObjectProvider<TestScenarioRegistry> scenarios,
+    ObjectProvider<TestConsoleAvailability> testConsoleAvailability
   ) {
-    return new SmtpAccountMailDelivery(
+    AccountMailDelivery delegate = new SmtpAccountMailDelivery(
       mailSender,
       appProperties.frontendUrl(),
       properties.fromAddress(),
@@ -67,6 +73,7 @@ public class MailDeliveryConfig {
       health,
       clock
     );
+    return withTestScenarios(delegate, scenarios, testConsoleAvailability, health, clock);
   }
 
   @Bean
@@ -76,7 +83,28 @@ public class MailDeliveryConfig {
     matchIfMissing = true
   )
   @ConditionalOnMissingBean(AccountMailDelivery.class)
-  AccountMailDelivery unavailableAccountMailDelivery(MailCapabilityHealth health, Clock clock) {
-    return new UnavailableAccountMailDelivery(health, clock);
+  AccountMailDelivery unavailableAccountMailDelivery(
+    MailCapabilityHealth health,
+    Clock clock,
+    ObjectProvider<TestScenarioRegistry> scenarios,
+    ObjectProvider<TestConsoleAvailability> testConsoleAvailability
+  ) {
+    AccountMailDelivery delegate = new UnavailableAccountMailDelivery(health, clock);
+    return withTestScenarios(delegate, scenarios, testConsoleAvailability, health, clock);
+  }
+
+  private AccountMailDelivery withTestScenarios(
+    AccountMailDelivery delegate,
+    ObjectProvider<TestScenarioRegistry> scenarios,
+    ObjectProvider<TestConsoleAvailability> testConsoleAvailability,
+    MailCapabilityHealth health,
+    Clock clock
+  ) {
+    TestScenarioRegistry registry = scenarios.getIfAvailable();
+    TestConsoleAvailability availability = testConsoleAvailability.getIfAvailable();
+    if (registry == null || availability == null || !availability.available()) {
+      return delegate;
+    }
+    return new ScenarioAccountMailDelivery(delegate, registry, availability, health, clock);
   }
 }

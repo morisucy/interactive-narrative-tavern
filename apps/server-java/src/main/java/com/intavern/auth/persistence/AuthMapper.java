@@ -49,17 +49,6 @@ public interface AuthMapper {
     @Param("createdAt") Instant createdAt
   );
 
-  int markVerificationMailDeliverySent(
-    @Param("deliveryId") String deliveryId,
-    @Param("attemptedAt") Instant attemptedAt
-  );
-
-  int markVerificationMailDeliveryFailed(
-    @Param("deliveryId") String deliveryId,
-    @Param("errorCode") String errorCode,
-    @Param("attemptedAt") Instant attemptedAt
-  );
-
   int invalidateUnusedVerificationTokens(
     @Param("accountId") String accountId,
     @Param("invalidatedAt") Instant invalidatedAt

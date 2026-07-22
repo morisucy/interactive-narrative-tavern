@@ -184,6 +184,7 @@
       "id" AS "deliveryId",
       "userId" AS "accountId",
       "status",
+      "failureClass",
       "attemptCount",
       "lastAttemptAt",
       "lastErrorCode",
@@ -202,6 +203,7 @@
       "id" AS "deliveryId",
       "userId" AS "accountId",
       "status",
+      "failureClass",
       "attemptCount",
       "lastAttemptAt",
       "lastErrorCode",
@@ -221,26 +223,6 @@
       jsonb_build_object('outcome', #{outcome}), #{createdAt}
     )
   </insert>
-
-  <update id="markVerificationMailDeliverySent">
-    UPDATE "AccountMailDelivery"
-    SET "status" = 'SENT',
-        "attemptCount" = "attemptCount" + 1,
-        "lastAttemptAt" = #{attemptedAt},
-        "lastErrorCode" = NULL,
-        "updatedAt" = #{attemptedAt}
-    WHERE "id" = #{deliveryId} AND "status" = 'PENDING'
-  </update>
-
-  <update id="markVerificationMailDeliveryFailed">
-    UPDATE "AccountMailDelivery"
-    SET "status" = 'RETRYABLE_FAILED',
-        "attemptCount" = "attemptCount" + 1,
-        "lastAttemptAt" = #{attemptedAt},
-        "lastErrorCode" = #{errorCode},
-        "updatedAt" = #{attemptedAt}
-    WHERE "id" = #{deliveryId} AND "status" = 'PENDING'
-  </update>
 
   <update id="invalidateUnusedVerificationTokens">
     UPDATE "AccountVerificationToken"

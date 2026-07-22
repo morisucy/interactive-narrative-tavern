@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Mail, RefreshCw } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAdminAuth } from '../components/LoginGate'
 import type { AdminAccount } from '../services/api'
@@ -12,6 +13,8 @@ import {
   useRevokeSessionMutation,
   useAccountFeaturesQuery,
   useAssignAccountFeatureMutation,
+  useAccountVerificationDeliveriesQuery,
+  useResendAccountVerificationMutation,
 } from '../services/queries'
 
 function formatDate(value?: string): string {
@@ -118,7 +121,62 @@ function AccountSessionsPanel({ accountId, label }: { accountId: string; label: 
   )
 }
 
-export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'features' }) {
+function AccountMailPanel({ accountId, label }: { accountId: string; label: string }) {
+  const query = useAccountVerificationDeliveriesQuery(accountId)
+  const deliveries = query.data ?? []
+
+  return (
+    <div className="mt-4 rounded-md border border-neutral-200 bg-white">
+      <div className="border-b border-neutral-200 px-4 py-3">
+        <h2 className="text-sm font-semibold text-neutral-800">邮件投递 · {label}</h2>
+        <p className="mt-1 text-xs text-neutral-400">仅展示验证邮件投递状态，不包含令牌或邮件正文。</p>
+      </div>
+      <div className="p-4">
+        {query.isError && <p role="alert" className="text-sm text-red-700">邮件投递记录加载失败</p>}
+        {query.isPending && <p className="text-sm text-neutral-500">正在加载邮件投递记录...</p>}
+        {query.isSuccess && deliveries.length === 0 && <p className="text-sm text-neutral-400">该账号暂无验证邮件投递记录</p>}
+        {query.isSuccess && deliveries.length > 0 && (
+          <ul className="space-y-2">
+            {deliveries.map(delivery => (
+              <li key={delivery.deliveryId} className="rounded border border-neutral-200 p-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                    {delivery.status ?? '-'}
+                  </span>
+                  <span className="min-w-0 break-all font-mono text-xs text-neutral-400">{delivery.deliveryId}</span>
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-xs sm:grid-cols-3">
+                  <div className="min-w-0">
+                    <dt className="text-neutral-400">失败分类</dt>
+                    <dd className="mt-0.5 break-all font-medium text-neutral-700">{delivery.failureClass ?? '-'}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-neutral-400">错误代码</dt>
+                    <dd className="mt-0.5 break-all font-mono text-neutral-700">{delivery.lastErrorCode ?? '-'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-neutral-400">尝试次数</dt>
+                    <dd className="mt-0.5 font-medium text-neutral-700">{delivery.attemptCount ?? 0}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-neutral-400">最后尝试</dt>
+                    <dd className="mt-0.5 text-neutral-700">{formatDateTime(delivery.lastAttemptAt)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-neutral-400">过期时间</dt>
+                    <dd className="mt-0.5 text-neutral-700">{formatDateTime(delivery.expiresAt)}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'features' | 'mail' }) {
   const { hasPermission } = useAdminAuth()
   const navigate = useNavigate()
   const { accountId: selectedAccountId = '' } = useParams()
@@ -131,8 +189,10 @@ export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'fe
   const revokeRoleMutation = useRevokeAccountRoleMutation()
   const disableAccountMutation = useDisableAccountMutation()
   const restoreAccountMutation = useRestoreAccountMutation()
+  const resendVerificationMutation = useResendAccountVerificationMutation()
   const sessionsAccountId = diagnostic === 'sessions' ? selectedAccountId : ''
   const featuresAccountId = diagnostic === 'features' ? selectedAccountId : ''
+  const mailAccountId = diagnostic === 'mail' ? selectedAccountId : ''
   const accounts = accountsQuery.data?.items ?? []
   const activeMutation = assignRoleMutation.isPending ? assignRoleMutation : revokeRoleMutation
   const busy = activeMutation.isPending
@@ -140,6 +200,9 @@ export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'fe
     : ''
   const supportMutation = disableAccountMutation.isPending ? disableAccountMutation : restoreAccountMutation
   const supportBusy = supportMutation.isPending ? supportMutation.variables?.accountId ?? '' : ''
+  const resendBusy = resendVerificationMutation.isPending
+    ? resendVerificationMutation.variables?.accountId ?? ''
+    : ''
   const error = accountsQuery.isError
     ? '账号列表加载失败'
     : assignRoleMutation.isError
@@ -150,6 +213,8 @@ export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'fe
           ? '禁用账号失败（不能禁用自己或最后一名管理员）'
           : restoreAccountMutation.isError
             ? '恢复账号失败'
+            : resendVerificationMutation.isError
+              ? '重发验证邮件失败'
             : ''
 
   const assignRole = (accountId: string) => {
@@ -184,6 +249,12 @@ export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'fe
     restoreAccountMutation.mutate({ accountId, reason })
   }
 
+  const onResendVerification = (accountId: string) => {
+    const reason = window.prompt('请输入重发验证邮件的原因（将记录到审计日志）')?.trim()
+    if (!reason) return
+    resendVerificationMutation.mutate({ accountId, reason })
+  }
+
   const supportButton = (account: AdminAccount) => {
     const accountId = account.accountId ?? ''
     const isDisabled = account.status === 'DISABLED'
@@ -212,6 +283,27 @@ export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'fe
             >
               {sessionsAccountId === accountId ? '收起认证会话' : '认证会话'}
             </button>
+            <button
+              type="button"
+              onClick={() => navigate(mailAccountId === accountId
+                ? '/player-support/accounts'
+                : `/player-support/accounts/${accountId}/mail-deliveries`)}
+              className="inline-flex items-center gap-1.5 rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50"
+            >
+              <Mail aria-hidden="true" className="h-4 w-4" />
+              {mailAccountId === accountId ? '收起邮件投递' : '邮件投递'}
+            </button>
+            {account.status === 'PENDING_VERIFICATION' && (
+              <button
+                type="button"
+                disabled={resendBusy === accountId}
+                onClick={() => onResendVerification(accountId)}
+                className="inline-flex items-center gap-1.5 rounded border border-emerald-300 px-3 py-1.5 text-sm text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
+              >
+                <RefreshCw aria-hidden="true" className={`h-4 w-4 ${resendBusy === accountId ? 'animate-spin' : ''}`} />
+                重发验证邮件
+              </button>
+            )}
           </>
         )}
         {canManageFeatures && (
@@ -349,6 +441,12 @@ export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'fe
             <AccountFeaturesPanel
               accountId={featuresAccountId}
               label={accounts.find(account => account.accountId === featuresAccountId)?.email ?? featuresAccountId}
+            />
+          )}
+          {canManageSupport && mailAccountId && (
+            <AccountMailPanel
+              accountId={mailAccountId}
+              label={accounts.find(account => account.accountId === mailAccountId)?.email ?? mailAccountId}
             />
           )}
         </>

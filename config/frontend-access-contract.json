@@ -32,7 +32,8 @@
       "routes": [
         { "path": "/player-support/accounts", "permissions": ["account.read"] },
         { "path": "/player-support/accounts/:accountId/sessions", "permissions": ["account.support.manage"] },
-        { "path": "/player-support/accounts/:accountId/features", "permissions": ["feature.manage"] }
+        { "path": "/player-support/accounts/:accountId/features", "permissions": ["feature.manage"] },
+        { "path": "/player-support/accounts/:accountId/mail-deliveries", "permissions": ["account.read", "account.support.manage"], "mode": "all" }
       ],
       "permissions": ["account.read", "access.role.assign", "account.support.manage", "feature.manage"],
       "sources": ["apps/admin/src/pages/Accounts.tsx", "apps/admin/src/services/api.ts"],
@@ -41,7 +42,8 @@
         "^(PUT|DELETE) /api/v1/admin/accounts/\\{accountId\\}/roles/\\{roleCode\\}$",
         "^POST /api/v1/admin/accounts/\\{accountId\\}/(disable|restore)$",
         "^(GET|POST) /api/v1/admin/accounts/\\{accountId\\}/sessions(?:$|/.*)",
-        "^(GET|PUT) /api/v1/admin/accounts/\\{accountId\\}/features(?:$|/.*)"
+        "^(GET|PUT) /api/v1/admin/accounts/\\{accountId\\}/features(?:$|/.*)",
+        "^(GET|POST) /api/v1/admin/accounts/\\{accountId\\}/verification-deliveries$"
       ]
     },
     {

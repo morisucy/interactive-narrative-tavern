@@ -7,6 +7,7 @@ import com.intavern.config.ControllableClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -98,6 +99,78 @@ class TestScenarioRegistryTest {
       .isEqualTo(TestScenarioCode.FAKE_LLM_SUCCESS);
     assertThat(registry.activeFakeModelScenario("attempt:other").code())
       .isEqualTo(TestScenarioCode.FAKE_LLM_FAILURE);
+  }
+
+  @Test
+  void mailFailureScenariosAreMutuallyExclusiveWithinOneScope() {
+    TestScenarioRegistry registry = new TestScenarioRegistry(
+      300,
+      Instant::now,
+      new ControllableClock(ZoneOffset.UTC)
+    );
+
+    registry.activate(TestScenarioCode.MAIL_TRANSIENT_FAILURE, "account:account-1", 60, Map.of());
+    registry.activate(TestScenarioCode.MAIL_PERMANENT_FAILURE, "account:account-1", 60, Map.of());
+    registry.activate(TestScenarioCode.MAIL_INDETERMINATE, "account:account-2", 60, Map.of());
+
+    assertThat(registry.active())
+      .extracting(TestScenarioActivation::code)
+      .containsExactlyInAnyOrder(
+        TestScenarioCode.MAIL_PERMANENT_FAILURE,
+        TestScenarioCode.MAIL_INDETERMINATE
+      );
+    assertThat(registry.catalog().stream()
+      .filter(definition -> definition.code().isMailFailureScenario())
+      .toList())
+      .hasSize(3)
+      .allSatisfy(definition -> {
+        assertThat(definition.category()).isEqualTo("Mail");
+        assertThat(definition.parameters()).isEmpty();
+      });
+  }
+
+  @Test
+  void mailFailureScenariosAcceptOnlyGlobalOrOneAccountScope() {
+    TestScenarioRegistry registry = new TestScenarioRegistry(
+      300,
+      Instant::now,
+      new ControllableClock(ZoneOffset.UTC)
+    );
+
+    for (String valid : List.of("global", "account:fixture-user-1", "account:123_ABC")) {
+      registry.activate(TestScenarioCode.MAIL_TRANSIENT_FAILURE, valid, 60, Map.of());
+    }
+    for (String invalid : List.of("account:", "account:nested:value", "adventure:one", "global:one")) {
+      assertThatThrownBy(() -> registry.activate(
+        TestScenarioCode.MAIL_TRANSIENT_FAILURE,
+        invalid,
+        60,
+        Map.of()
+      )).isInstanceOf(IllegalArgumentException.class);
+    }
+    assertThatThrownBy(() -> registry.activate(
+      TestScenarioCode.MAIL_TRANSIENT_FAILURE,
+      "global",
+      60,
+      Map.of("failure", "arbitrary")
+    )).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void mailFailureConsumptionPrefersExactScopeAndFallsBackToGlobalOnce() {
+    TestScenarioRegistry registry = new TestScenarioRegistry(
+      300,
+      Instant::now,
+      new ControllableClock(ZoneOffset.UTC)
+    );
+    registry.activate(TestScenarioCode.MAIL_TRANSIENT_FAILURE, "global", 60, Map.of());
+    registry.activate(TestScenarioCode.MAIL_PERMANENT_FAILURE, "account:account-1", 60, Map.of());
+
+    assertThat(registry.consumeMailFailureActivation("account:account-1").code())
+      .isEqualTo(TestScenarioCode.MAIL_PERMANENT_FAILURE);
+    assertThat(registry.consumeMailFailureActivation("account:account-1").code())
+      .isEqualTo(TestScenarioCode.MAIL_TRANSIENT_FAILURE);
+    assertThat(registry.consumeMailFailureActivation("account:account-1")).isNull();
   }
 
   private static final class MutableSystemTime implements SystemTimeSource {

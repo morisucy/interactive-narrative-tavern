@@ -26,6 +26,8 @@ export type AdminAdventurePage = components['schemas']['PageResponseAdminAdventu
 export type AdminAttemptDiagnostics = components['schemas']['AdminAttemptDiagnosticsPayload']
 export type AdminTurnDiagnostics = components['schemas']['AdminTurnDiagnosticsPayload']
 export type AdminSession = components['schemas']['AdminSessionPayload']
+export type VerificationDeliveryPayload = components['schemas']['VerificationDeliveryPayload']
+export type VerificationDeliveryCommandPayload = components['schemas']['VerificationDeliveryCommandPayload']
 export type AccessCatalog = components['schemas']['AccessCatalogPayload']
 export type AdminRole = components['schemas']['AdminRolePayload']
 export type AdminPermission = components['schemas']['AdminPermissionPayload']
@@ -203,6 +205,22 @@ export function getAccountSessions(accountId: string): Promise<AdminSession[]> {
 export function revokeAccountSession(accountId: string, sessionId: string, reason: string): Promise<AdminSession> {
   return requestWithRefresh(() => javaApi.POST('/api/v1/admin/accounts/{accountId}/sessions/{sessionId}/revoke', {
     params: { path: { accountId, sessionId } },
+    body: { reason },
+  }))
+}
+
+export function getAccountVerificationDeliveries(accountId: string): Promise<VerificationDeliveryPayload[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/accounts/{accountId}/verification-deliveries', {
+    params: { path: { accountId } },
+  }))
+}
+
+export function resendAccountVerification(
+  accountId: string,
+  reason: string,
+): Promise<VerificationDeliveryCommandPayload> {
+  return requestWithRefresh(() => javaApi.POST('/api/v1/admin/accounts/{accountId}/verification-deliveries', {
+    params: { path: { accountId } },
     body: { reason },
   }))
 }

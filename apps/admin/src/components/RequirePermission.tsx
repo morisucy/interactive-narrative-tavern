@@ -1,11 +1,18 @@
 import type { ReactNode } from 'react'
 import { useAdminAuth } from './LoginGate'
 
-export default function RequirePermission({ permission, children }: { permission: string | string[]; children: ReactNode }) {
+type RequirePermissionProps = {
+  permission: string | string[]
+  mode?: 'any' | 'all'
+  children: ReactNode
+}
+
+export default function RequirePermission({ permission, mode = 'any', children }: RequirePermissionProps) {
   const { hasPermission } = useAdminAuth()
-  const allowed = Array.isArray(permission)
-    ? permission.some(candidate => hasPermission(candidate))
-    : hasPermission(permission)
+  const permissions = Array.isArray(permission) ? permission : [permission]
+  const allowed = mode === 'all'
+    ? permissions.every(candidate => hasPermission(candidate))
+    : permissions.some(candidate => hasPermission(candidate))
 
   if (!allowed) {
     return (

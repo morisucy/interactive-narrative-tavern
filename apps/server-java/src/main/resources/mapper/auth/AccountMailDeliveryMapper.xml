@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.auth.persistence.AccountMailDeliveryMapper">
+
+  <update id="markSent">
+    UPDATE "AccountMailDelivery"
+    SET "status" = 'SENT',
+        "attemptCount" = "attemptCount" + 1,
+        "lastAttemptAt" = #{attemptedAt},
+        "failureClass" = NULL,
+        "lastErrorCode" = NULL,
+        "updatedAt" = #{attemptedAt}
+    WHERE "id" = #{deliveryId} AND "status" = 'PENDING'
+  </update>
+
+  <update id="markFailure">
+    UPDATE "AccountMailDelivery"
+    SET "status" = #{status},
+        "attemptCount" = "attemptCount" + 1,
+        "lastAttemptAt" = #{attemptedAt},
+        "failureClass" = #{failureClass},
+        "lastErrorCode" = #{errorCode},
+        "updatedAt" = #{attemptedAt}
+    WHERE "id" = #{deliveryId} AND "status" = 'PENDING'
+  </update>
+
+  <select id="findById" resultType="com.intavern.auth.persistence.VerificationMailDeliveryRecord">
+    SELECT
+      "id" AS "deliveryId",
+      "userId" AS "accountId",
+      "status",
+      "failureClass",
+      "attemptCount",
+      "lastAttemptAt",
+      "lastErrorCode",
+      "expiresAt",
+      "createdAt",
+      "updatedAt"
+    FROM "AccountMailDelivery"
+    WHERE "id" = #{deliveryId}
+  </select>
+</mapper>

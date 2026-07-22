@@ -33,6 +33,14 @@ export default function App() {
               element={<RequirePermission permission="feature.manage"><Accounts diagnostic="features" /></RequirePermission>}
             />
             <Route
+              path="player-support/accounts/:accountId/mail-deliveries"
+              element={(
+                <RequirePermission permission={['account.read', 'account.support.manage']} mode="all">
+                  <Accounts diagnostic="mail" />
+                </RequirePermission>
+              )}
+            />
+            <Route
               path="reference-data"
               element={<RequirePermission permission="reference.config.read"><ReferenceData /></RequirePermission>}
             />

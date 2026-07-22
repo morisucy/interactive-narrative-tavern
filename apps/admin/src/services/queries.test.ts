@@ -1,9 +1,18 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAccounts, getGenerationGovernanceWorkspace, getQuotaPlanRevisions, getTestConsoleStatus } from './api'
 import {
+  getAccounts,
+  getAccountVerificationDeliveries,
+  getGenerationGovernanceWorkspace,
+  getQuotaPlanRevisions,
+  getTestConsoleStatus,
+} from './api'
+import {
+  accountVerificationDeliveriesQueryOptions,
+  accountVerificationDeliveriesRefetchInterval,
   accountsQueryOptions,
   adminQueryKeys,
+  invalidateAccountVerificationDeliveries,
   invalidateAccountQueries,
   invalidateTestConsoleQueries,
   invalidateQuotaGovernanceQueries,
@@ -25,6 +34,7 @@ vi.mock('./api', () => ({
   getAccessCatalog: vi.fn(),
   getAccountFeatures: vi.fn(),
   getAccountSessions: vi.fn(),
+  getAccountVerificationDeliveries: vi.fn(),
   getAdventureAttempts: vi.fn(),
   getAdventureTurns: vi.fn(),
   getReferenceDataRevisions: vi.fn(),
@@ -39,6 +49,7 @@ vi.mock('./api', () => ({
   revokeAccountSession: vi.fn(),
   disableAccount: vi.fn(),
   restoreAccount: vi.fn(),
+  resendAccountVerification: vi.fn(),
   updateRole: vi.fn(),
   transitionConfiguration: vi.fn(),
   getQuotaPlanRevisions: vi.fn(),
@@ -80,6 +91,31 @@ describe('admin queries', () => {
 
     expect(queryClient.getQueryState(accountKey)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(adventureKey)?.isInvalidated).toBe(false)
+  })
+
+  it('keeps verification deliveries scoped to the selected account', async () => {
+    vi.mocked(getAccountVerificationDeliveries).mockResolvedValue([])
+
+    await queryClient.fetchQuery(accountVerificationDeliveriesQueryOptions('account-1'))
+    const otherAccountKey = [...adminQueryKeys.accounts, 'verification-deliveries', 'account-2'] as const
+    queryClient.setQueryData(otherAccountKey, [])
+
+    await invalidateAccountVerificationDeliveries(queryClient, 'account-1')
+
+    expect(queryClient.getQueryState(
+      [...adminQueryKeys.accounts, 'verification-deliveries', 'account-1'],
+    )?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(otherAccountKey)?.isInvalidated).toBe(false)
+  })
+
+  it('polls verification delivery only while an asynchronous attempt is pending', () => {
+    expect(accountVerificationDeliveriesRefetchInterval([
+      { deliveryId: 'delivery-1', status: 'PENDING' },
+    ])).toBe(2_000)
+    expect(accountVerificationDeliveriesRefetchInterval([
+      { deliveryId: 'delivery-1', status: 'SENT' },
+    ])).toBe(false)
+    expect(accountVerificationDeliveriesRefetchInterval(undefined)).toBe(false)
   })
 
   it('keeps Test Console data in its own query boundary', async () => {

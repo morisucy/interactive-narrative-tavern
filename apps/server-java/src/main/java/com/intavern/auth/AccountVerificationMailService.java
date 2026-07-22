@@ -28,7 +28,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class AccountVerificationMailService {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(AccountVerificationMailService.class);
-  private static final String DELIVERY_UNAVAILABLE = "DELIVERY_UNAVAILABLE";
+  private static final String DELIVERY_QUEUE_REJECTED = "DELIVERY_QUEUE_REJECTED";
+  private static final String DELIVERY_STATE_UNCONFIRMED = "DELIVERY_STATE_UNCONFIRMED";
+  private static final String MAIL_DELIVERY_UNCLASSIFIED = "MAIL_DELIVERY_UNCLASSIFIED";
 
   private final AuthMapper authMapper;
   private final TokenService tokenService;
@@ -36,7 +38,7 @@ public class AccountVerificationMailService {
   private final long tokenTtlSeconds;
   private final long resendCooldownSeconds;
   private final AccountMailDelivery mailDelivery;
-  private final VerificationDeliveryStatusService deliveryStatusService;
+  private final AccountMailDeliveryStatusService deliveryStatusService;
   private final TaskExecutor deliveryExecutor;
 
   @Autowired
@@ -46,7 +48,7 @@ public class AccountVerificationMailService {
     Clock clock,
     EmailVerificationProperties properties,
     AccountMailDelivery mailDelivery,
-    VerificationDeliveryStatusService deliveryStatusService,
+    AccountMailDeliveryStatusService deliveryStatusService,
     @Qualifier("verificationDeliveryExecutor") TaskExecutor deliveryExecutor
   ) {
     this(
@@ -67,11 +69,12 @@ public class AccountVerificationMailService {
     Clock clock,
     long tokenTtlSeconds,
     long resendCooldownSeconds,
-    AccountMailDelivery mailDelivery
+    AccountMailDelivery mailDelivery,
+    AccountMailDeliveryStatusService deliveryStatusService
   ) {
     this(
       authMapper, tokenService, clock, tokenTtlSeconds, resendCooldownSeconds,
-      mailDelivery, new VerificationDeliveryStatusService(authMapper), new SyncTaskExecutor()
+      mailDelivery, deliveryStatusService, new SyncTaskExecutor()
     );
   }
 
@@ -82,7 +85,7 @@ public class AccountVerificationMailService {
     long tokenTtlSeconds,
     long resendCooldownSeconds,
     AccountMailDelivery mailDelivery,
-    VerificationDeliveryStatusService deliveryStatusService,
+    AccountMailDeliveryStatusService deliveryStatusService,
     TaskExecutor deliveryExecutor
   ) {
     this.authMapper = authMapper;
@@ -146,14 +149,20 @@ public class AccountVerificationMailService {
       expiresAt,
       createdAt
     ));
-    deliverAfterCommit(deliveryId, email, verificationToken, expiresAt);
+    deliverAfterCommit(deliveryId, accountId, email, verificationToken, expiresAt);
     return new VerificationMailDeliveryRecord(
-      deliveryId, accountId, "PENDING", 0, null, null, expiresAt, createdAt, createdAt
+      deliveryId, accountId, "PENDING", null, 0, null, null, expiresAt, createdAt, createdAt
     );
   }
 
-  private void deliverAfterCommit(String deliveryId, String email, String token, Instant expiresAt) {
-    Runnable submit = () -> submitDelivery(deliveryId, email, token, expiresAt);
+  private void deliverAfterCommit(
+    String deliveryId,
+    String accountId,
+    String email,
+    String token,
+    Instant expiresAt
+  ) {
+    Runnable submit = () -> submitDelivery(deliveryId, accountId, email, token, expiresAt);
     if (!TransactionSynchronizationManager.isSynchronizationActive()) {
       submit.run();
       return;
@@ -166,37 +175,79 @@ public class AccountVerificationMailService {
     });
   }
 
-  private void submitDelivery(String deliveryId, String email, String token, Instant expiresAt) {
+  private void submitDelivery(
+    String deliveryId,
+    String accountId,
+    String email,
+    String token,
+    Instant expiresAt
+  ) {
     try {
-      deliveryExecutor.execute(() -> attemptDelivery(deliveryId, email, token, expiresAt));
+      deliveryExecutor.execute(() -> attemptDelivery(deliveryId, accountId, email, token, expiresAt));
     } catch (RuntimeException exception) {
       LOGGER.error("Verification mail delivery queue rejected deliveryId={}", deliveryId);
-      markRetryableFailure(deliveryId, clock.instant());
+      markFailure(
+        deliveryId,
+        MailDeliveryFailureClass.TRANSIENT,
+        DELIVERY_QUEUE_REJECTED,
+        clock.instant()
+      );
     }
   }
 
-  private void attemptDelivery(String deliveryId, String email, String token, Instant expiresAt) {
+  private void attemptDelivery(
+    String deliveryId,
+    String accountId,
+    String email,
+    String token,
+    Instant expiresAt
+  ) {
     Instant attemptedAt = clock.instant();
     try {
       mailDelivery.deliver(new AccountMailDeliveryCommand(
-        deliveryId, MailDeliveryPurpose.EMAIL_VERIFICATION, email, token, expiresAt
+        deliveryId, accountId, MailDeliveryPurpose.EMAIL_VERIFICATION, email, token, expiresAt
       ));
+    } catch (MailDeliveryFailure failure) {
+      LOGGER.warn(
+        "Verification mail delivery failed deliveryId={} failureClass={} errorCode={}",
+        deliveryId,
+        failure.failureClass(),
+        failure.errorCode()
+      );
+      markFailure(deliveryId, failure.failureClass(), failure.errorCode(), attemptedAt);
+      return;
     } catch (RuntimeException exception) {
-      LOGGER.warn("Verification mail delivery failed deliveryId={}", deliveryId);
-      markRetryableFailure(deliveryId, attemptedAt);
+      LOGGER.warn("Verification mail delivery failed without a classification deliveryId={}", deliveryId);
+      markFailure(
+        deliveryId,
+        MailDeliveryFailureClass.INDETERMINATE,
+        MAIL_DELIVERY_UNCLASSIFIED,
+        attemptedAt
+      );
       return;
     }
     try {
       deliveryStatusService.markSent(deliveryId, attemptedAt);
     } catch (RuntimeException exception) {
-      // The committed PENDING row preserves uncertainty for support inspection.
+      // Sending succeeded, but persistence may or may not have committed the SENT decision.
       LOGGER.error("Verification mail sent but status update failed deliveryId={}", deliveryId);
+      markFailure(
+        deliveryId,
+        MailDeliveryFailureClass.INDETERMINATE,
+        DELIVERY_STATE_UNCONFIRMED,
+        attemptedAt
+      );
     }
   }
 
-  private void markRetryableFailure(String deliveryId, Instant attemptedAt) {
+  private void markFailure(
+    String deliveryId,
+    MailDeliveryFailureClass failureClass,
+    String errorCode,
+    Instant attemptedAt
+  ) {
     try {
-      deliveryStatusService.markRetryableFailure(deliveryId, DELIVERY_UNAVAILABLE, attemptedAt);
+      deliveryStatusService.markFailure(deliveryId, failureClass, errorCode, attemptedAt);
     } catch (RuntimeException exception) {
       LOGGER.error("Verification mail failure status update failed deliveryId={}", deliveryId);
     }

@@ -222,14 +222,15 @@ class AccountSupportAdminIntegrationTest {
       "SELECT \"status\"::text FROM \"User\" WHERE \"id\" = ?", String.class, accountId
     )).isEqualTo("PENDING_VERIFICATION");
 
-    awaitDeliveryStatus(accountId, "RETRYABLE_FAILED");
+    awaitDeliveryStatus(accountId, "PERMANENT_FAILED");
     HttpResponse<String> deliveries = get(
       "/api/v1/admin/accounts/" + accountId + "/verification-deliveries",
       adminToken
     );
     assertThat(deliveries.statusCode()).as(deliveries.body()).isEqualTo(200);
-    assertThat(data(deliveries).get(0).path("status").asText()).isEqualTo("RETRYABLE_FAILED");
-    assertThat(data(deliveries).get(0).path("lastErrorCode").asText()).isEqualTo("DELIVERY_UNAVAILABLE");
+    assertThat(data(deliveries).get(0).path("status").asText()).isEqualTo("PERMANENT_FAILED");
+    assertThat(data(deliveries).get(0).path("failureClass").asText()).isEqualTo("PERMANENT");
+    assertThat(data(deliveries).get(0).path("lastErrorCode").asText()).isEqualTo("MAIL_NOT_CONFIGURED");
     assertThat(jdbcTemplate.queryForObject(
       "SELECT COUNT(*) FROM \"AuditLog\" WHERE \"action\" = 'ACCOUNT_VERIFICATION_DELIVERY_RESENT' " +
         "AND \"targetId\" = ?",

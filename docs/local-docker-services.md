@@ -68,6 +68,15 @@ automatically. Open `http://127.0.0.1:8025` to inspect captured messages; no
 mail leaves the local machine. Keep `INTAVERN_MAIL_SMTP_AUTH=false` and
 `INTAVERN_MAIL_SMTP_STARTTLS=false` for Mailpit.
 
+To test delivery failure handling, activate `MAIL_TRANSIENT_FAILURE`,
+`MAIL_PERMANENT_FAILURE`, or `MAIL_INDETERMINATE` in the Admin Test Console.
+Use an `account:<id>` scope for one Account or `global` as a fallback. An exact
+Account activation wins over global, is consumed after one matching delivery,
+and otherwise expires at its TTL. These scenarios require both a local/test
+profile and the Test Console enablement switch and are unavailable in
+production. Mailpit remains the separate local mail sink and is not started or
+stopped by a Test Console scenario.
+
 ## Stop services
 
 ```bash

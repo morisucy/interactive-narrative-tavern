@@ -20,6 +20,9 @@ public enum TestScenarioCode {
   GENERATION_CRASH_BEFORE_CALL("Job Runner", Set.of()),
   GENERATION_CRASH_AFTER_PROVIDER_START("Job Runner", Set.of()),
   GENERATION_CRASH_AFTER_RESPONSE("Job Runner", Set.of()),
+  MAIL_TRANSIENT_FAILURE("Mail", Set.of()),
+  MAIL_PERMANENT_FAILURE("Mail", Set.of()),
+  MAIL_INDETERMINATE("Mail", Set.of()),
   BROWSER_OLLAMA("Model", Set.of("baseUrl", "model")),
   BROWSER_LM_STUDIO("Model", Set.of("baseUrl", "model"));
 
@@ -45,5 +48,11 @@ public enum TestScenarioCode {
 
   public boolean isBrowserModelScenario() {
     return this == BROWSER_OLLAMA || this == BROWSER_LM_STUDIO;
+  }
+
+  public boolean isMailFailureScenario() {
+    return this == MAIL_TRANSIENT_FAILURE
+      || this == MAIL_PERMANENT_FAILURE
+      || this == MAIL_INDETERMINATE;
   }
 }

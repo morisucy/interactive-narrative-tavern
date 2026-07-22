@@ -7,7 +7,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
-import org.springframework.mail.MailException;
 
 class UnavailableAccountMailDeliveryTest {
 
@@ -23,13 +22,17 @@ class UnavailableAccountMailDeliveryTest {
 
     assertThatThrownBy(() -> delivery.deliver(new AccountMailDeliveryCommand(
       "delivery-1",
+      "account-1",
       MailDeliveryPurpose.EMAIL_VERIFICATION,
       recipient,
       token,
       now.plusSeconds(1_800)
     )))
-      .isInstanceOf(MailException.class)
-      .hasMessage("Account mail delivery is not configured")
+      .isInstanceOfSatisfying(MailDeliveryFailure.class, failure -> {
+        assertThat(failure.failureClass()).isEqualTo(MailDeliveryFailureClass.PERMANENT);
+        assertThat(failure.errorCode()).isEqualTo("MAIL_NOT_CONFIGURED");
+      })
+      .hasMessage("Account mail delivery failed")
       .hasNoCause()
       .hasMessageNotContainingAny(recipient, token);
 

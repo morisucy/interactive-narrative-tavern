@@ -23,8 +23,6 @@ public interface PasswordResetMapper {
 
   void insertDelivery(PasswordResetDeliveryInsert delivery);
 
-  Optional<VerificationMailDeliveryRecord> findDeliveryById(@Param("deliveryId") String deliveryId);
-
   Optional<PasswordResetTokenRecord> findToken(@Param("tokenHash") String tokenHash);
 
   Optional<PasswordResetTokenRecord> findTokenForUpdate(@Param("tokenHash") String tokenHash);
@@ -38,14 +36,6 @@ public interface PasswordResetMapper {
   );
 
   int revokeActiveSessions(@Param("accountId") String accountId, @Param("revokedAt") Instant revokedAt);
-
-  int markDeliverySent(@Param("deliveryId") String deliveryId, @Param("attemptedAt") Instant attemptedAt);
-
-  int markDeliveryFailed(
-    @Param("deliveryId") String deliveryId,
-    @Param("errorCode") String errorCode,
-    @Param("attemptedAt") Instant attemptedAt
-  );
 
   void insertAudit(
     @Param("id") String id,

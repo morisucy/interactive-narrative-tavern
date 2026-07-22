@@ -93,6 +93,12 @@ INTAVERN_EMAIL_VERIFICATION_BYPASS=false
 可在 `http://127.0.0.1:8025` 打开链接。默认仍关闭 SMTP 并启用本地验证绕过；
 生产环境不包含 Mailpit，必须显式配置真实 SMTP 和 HTTPS `FRONTEND_URL`。
 
+需要验证失败处理时，可在 Admin Test Console 激活 `MAIL_TRANSIENT_FAILURE`、
+`MAIL_PERMANENT_FAILURE` 或 `MAIL_INDETERMINATE`，scope 使用 `account:<id>`
+或 `global`。精确 Account scope 优先于 global；匹配后只生效一次，未命中的场景
+会在 TTL 到期后自动失效。这些场景受 local/test profile 和 Test Console 开关双重
+门禁，生产环境不可用。Mailpit 仍独立负责捕获本地邮件，不由 Test Console 启停。
+
 ## 日常开发
 
 只开发 Player Web：

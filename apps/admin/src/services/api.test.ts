@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
   put: vi.fn(),
   delete: vi.fn(),
 }))
 
 vi.mock('../../../../packages/api-client/src', () => ({
   createJavaApiClient: () => ({
-    GET: vi.fn(),
+    GET: mocks.get,
     PUT: mocks.put,
-    POST: vi.fn(),
+    POST: mocks.post,
     DELETE: mocks.delete,
   }),
   createMemoryAccessTokenStore: () => ({
@@ -19,7 +21,12 @@ vi.mock('../../../../packages/api-client/src', () => ({
   }),
 }))
 
-import { configureEphemeralProvider, disableEphemeralProvider } from './api'
+import {
+  configureEphemeralProvider,
+  disableEphemeralProvider,
+  getAccountVerificationDeliveries,
+  resendAccountVerification,
+} from './api'
 
 function success<T>(data: T) {
   return Promise.resolve({
@@ -56,6 +63,33 @@ describe('ephemeral provider API', () => {
 
     expect(mocks.delete).toHaveBeenCalledWith('/api/v1/admin/test-console/ephemeral-provider', {
       params: { query: { scope: 'account:player-1', revisionId: 'revision-1' } },
+    })
+  })
+})
+
+describe('account verification delivery API', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('loads verification deliveries for the selected account', async () => {
+    mocks.get.mockReturnValue(success([]))
+
+    await getAccountVerificationDeliveries('account-1')
+
+    expect(mocks.get).toHaveBeenCalledWith('/api/v1/admin/accounts/{accountId}/verification-deliveries', {
+      params: { path: { accountId: 'account-1' } },
+    })
+  })
+
+  it('sends the audit reason when resending account verification', async () => {
+    mocks.post.mockReturnValue(success({ deliveryId: 'delivery-2', status: 'QUEUED' }))
+
+    await resendAccountVerification('account-1', 'owner requested a new link')
+
+    expect(mocks.post).toHaveBeenCalledWith('/api/v1/admin/accounts/{accountId}/verification-deliveries', {
+      params: { path: { accountId: 'account-1' } },
+      body: { reason: 'owner requested a new link' },
     })
   })
 })

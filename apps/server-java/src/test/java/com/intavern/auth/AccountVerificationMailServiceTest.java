@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.intavern.auth.persistence.AuthAccountRecord;
+import com.intavern.auth.persistence.AccountMailDeliveryMapper;
 import com.intavern.auth.persistence.AuthMapper;
 import com.intavern.auth.persistence.VerificationMailDeliveryInsert;
 import com.intavern.auth.persistence.VerificationMailDeliveryRecord;
@@ -33,12 +34,16 @@ class AccountVerificationMailServiceTest {
   private static final Instant NOW = Instant.parse("2026-07-22T04:00:00Z");
 
   private AuthMapper authMapper;
+  private AccountMailDeliveryMapper deliveryMapper;
   private AccountMailDelivery verificationDelivery;
   private AccountVerificationMailService service;
 
   @BeforeEach
   void setUp() {
     authMapper = Mockito.mock(AuthMapper.class);
+    deliveryMapper = Mockito.mock(AccountMailDeliveryMapper.class);
+    when(deliveryMapper.markSent(any(), any())).thenReturn(1);
+    when(deliveryMapper.markFailure(any(), any(), any(), any(), any())).thenReturn(1);
     verificationDelivery = Mockito.mock(AccountMailDelivery.class);
     service = new AccountVerificationMailService(
       authMapper,
@@ -46,12 +51,13 @@ class AccountVerificationMailServiceTest {
       Clock.fixed(NOW, ZoneOffset.UTC),
       1_800,
       60,
-      verificationDelivery
+      verificationDelivery,
+      new AccountMailDeliveryStatusService(deliveryMapper)
     );
   }
 
   @Test
-  void deliveryFailureLeavesADurableRetryableStatus() {
+  void unclassifiedDeliveryFailureLeavesADurableIndeterminateStatus() {
     doThrow(new IllegalStateException("mail offline"))
       .when(verificationDelivery).deliver(any());
 
@@ -60,10 +66,14 @@ class AccountVerificationMailServiceTest {
     ArgumentCaptor<VerificationMailDeliveryInsert> queued =
       ArgumentCaptor.forClass(VerificationMailDeliveryInsert.class);
     verify(authMapper).insertVerificationMailDelivery(queued.capture());
-    verify(authMapper).markVerificationMailDeliveryFailed(
-      queued.getValue().id(), "DELIVERY_UNAVAILABLE", NOW
+    verify(deliveryMapper).markFailure(
+      queued.getValue().id(),
+      "DELIVERY_INDETERMINATE",
+      "INDETERMINATE",
+      "MAIL_DELIVERY_UNCLASSIFIED",
+      NOW
     );
-    verify(authMapper, never()).markVerificationMailDeliverySent(any(), any());
+    verify(deliveryMapper, never()).markSent(any(), any());
   }
 
   @Test
@@ -76,7 +86,7 @@ class AccountVerificationMailServiceTest {
       1_800,
       60,
       verificationDelivery,
-      new VerificationDeliveryStatusService(authMapper),
+      new AccountMailDeliveryStatusService(deliveryMapper),
       queued::add
     );
 
@@ -87,9 +97,59 @@ class AccountVerificationMailServiceTest {
     queued.get(0).run();
     verify(verificationDelivery).deliver(org.mockito.ArgumentMatchers.argThat(command ->
       command.purpose() == MailDeliveryPurpose.EMAIL_VERIFICATION
+        && "account-pending".equals(command.accountId())
         && "pending@example.com".equals(command.recipient())
         && NOW.plusSeconds(1_800).equals(command.expiresAt())
     ));
+  }
+
+  @Test
+  void executorRejectionIsPersistedAsATransientQueueFailure() {
+    service = new AccountVerificationMailService(
+      authMapper,
+      new TokenService(),
+      Clock.fixed(NOW, ZoneOffset.UTC),
+      1_800,
+      60,
+      verificationDelivery,
+      new AccountMailDeliveryStatusService(deliveryMapper),
+      task -> {
+        throw new IllegalStateException("executor saturated");
+      }
+    );
+
+    service.queueInitial("account-pending", "pending@example.com", NOW);
+
+    ArgumentCaptor<VerificationMailDeliveryInsert> queued =
+      ArgumentCaptor.forClass(VerificationMailDeliveryInsert.class);
+    verify(authMapper).insertVerificationMailDelivery(queued.capture());
+    verify(deliveryMapper).markFailure(
+      queued.getValue().id(),
+      "RETRYABLE_FAILED",
+      "TRANSIENT",
+      "DELIVERY_QUEUE_REJECTED",
+      NOW
+    );
+    verifyNoInteractions(verificationDelivery);
+  }
+
+  @Test
+  void sentProviderResultWithAnUnconfirmedStateBecomesIndeterminate() {
+    doThrow(new IllegalStateException("database response lost"))
+      .when(deliveryMapper).markSent(any(), any());
+
+    service.queueInitial("account-pending", "pending@example.com", NOW);
+
+    ArgumentCaptor<VerificationMailDeliveryInsert> queued =
+      ArgumentCaptor.forClass(VerificationMailDeliveryInsert.class);
+    verify(authMapper).insertVerificationMailDelivery(queued.capture());
+    verify(deliveryMapper).markFailure(
+      queued.getValue().id(),
+      "DELIVERY_INDETERMINATE",
+      "INDETERMINATE",
+      "DELIVERY_STATE_UNCONFIRMED",
+      NOW
+    );
   }
 
   @Test
@@ -122,10 +182,11 @@ class AccountVerificationMailServiceTest {
     verify(authMapper).invalidateUnusedVerificationTokens("account-pending", NOW);
     verify(verificationDelivery).deliver(org.mockito.ArgumentMatchers.argThat(command ->
       command.purpose() == MailDeliveryPurpose.EMAIL_VERIFICATION
+        && "account-pending".equals(command.accountId())
         && "pending@example.com".equals(command.recipient())
         && NOW.plusSeconds(1_800).equals(command.expiresAt())
     ));
-    verify(authMapper).markVerificationMailDeliverySent(result.deliveryId(), NOW);
+    verify(deliveryMapper).markSent(result.deliveryId(), NOW);
   }
 
   @Test
@@ -153,7 +214,7 @@ class AccountVerificationMailServiceTest {
 
   private VerificationMailDeliveryRecord delivery(String id, Instant createdAt) {
     return new VerificationMailDeliveryRecord(
-      id, "account-pending", "SENT", 1, createdAt, null,
+      id, "account-pending", "SENT", null, 1, createdAt, null,
       createdAt.plusSeconds(1_800), createdAt, createdAt
     );
   }

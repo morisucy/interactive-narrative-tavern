@@ -1,6 +1,7 @@
 package com.intavern.db;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.intavern.security.PermissionCatalog;
 import java.nio.charset.StandardCharsets;
@@ -66,10 +67,102 @@ class FlywaySchemaTest {
       migrationSql("db/migration/V20__adventure_legacy.sql"),
       migrationSql("db/migration/V21__m1_fast_local_model_profile.sql"),
       migrationSql("db/migration/V33__account_verification_mail_delivery.sql"),
-      migrationSql("db/migration/V34__account_password_reset.sql")
+      migrationSql("db/migration/V34__account_password_reset.sql"),
+      migrationSql("db/migration/V35__classify_account_mail_delivery_failures.sql")
     );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");
+    }
+  }
+
+  @Test
+  void v35BackfillsFailureClassAndEnforcesTerminalDecisionShape() throws Exception {
+    try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+      postgres.start();
+
+      Flyway.configure()
+        .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+        .locations("classpath:db/migration")
+        .target("34")
+        .load()
+        .migrate();
+
+      try (Connection connection = DriverManager.getConnection(
+        postgres.getJdbcUrl(),
+        postgres.getUsername(),
+        postgres.getPassword()
+      ); Statement statement = connection.createStatement()) {
+        statement.executeUpdate("""
+          INSERT INTO "User" ("id", "nickname", "updatedAt")
+          VALUES ('v35-mail-user', 'V35 mail fixture', CURRENT_TIMESTAMP)
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "AccountVerificationToken" (
+            "id", "userId", "tokenHash", "expiresAt", "createdAt"
+          ) VALUES (
+            'v35-mail-token', 'v35-mail-user', 'v35-mail-token-hash',
+            CURRENT_TIMESTAMP + INTERVAL '1 hour', CURRENT_TIMESTAMP
+          )
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "AccountMailDelivery" (
+            "id", "userId", "verificationTokenId", "tokenReferenceId", "kind", "status",
+            "attemptCount", "lastAttemptAt", "lastErrorCode", "expiresAt", "createdAt", "updatedAt"
+          ) VALUES (
+            'v35-mail-delivery', 'v35-mail-user', 'v35-mail-token', 'v35-mail-token',
+            'EMAIL_VERIFICATION', 'RETRYABLE_FAILED', 1, CURRENT_TIMESTAMP, NULL,
+            CURRENT_TIMESTAMP + INTERVAL '1 hour', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+          )
+          """);
+      }
+
+      Flyway.configure()
+        .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+        .locations("classpath:db/migration")
+        .target("35")
+        .load()
+        .migrate();
+
+      try (Connection connection = DriverManager.getConnection(
+        postgres.getJdbcUrl(),
+        postgres.getUsername(),
+        postgres.getPassword()
+      ); Statement statement = connection.createStatement()) {
+        assertThat(queryString(connection, """
+          SELECT "status" || ':' || "failureClass" || ':' || "lastErrorCode"
+          FROM "AccountMailDelivery"
+          WHERE "id" = 'v35-mail-delivery'
+          """))
+          .isEqualTo("RETRYABLE_FAILED:TRANSIENT:DELIVERY_UNAVAILABLE");
+        assertThat(queryString(connection, """
+          SELECT pg_get_constraintdef(oid)
+          FROM pg_constraint
+          WHERE conrelid = '"AccountMailDelivery"'::regclass
+            AND conname = 'AccountMailDelivery_status_check'
+          """))
+          .contains("PERMANENT_FAILED")
+          .contains("DELIVERY_INDETERMINATE");
+        assertThatThrownBy(() -> statement.executeUpdate("""
+          UPDATE "AccountMailDelivery"
+          SET "status" = 'PERMANENT_FAILED',
+              "failureClass" = 'TRANSIENT',
+              "lastErrorCode" = 'SMTP_PERMANENT_FAILURE'
+          WHERE "id" = 'v35-mail-delivery'
+          """))
+          .hasMessageContaining("AccountMailDelivery_failure_state_check");
+        assertThatThrownBy(() -> statement.executeUpdate("""
+          UPDATE "AccountMailDelivery"
+          SET "lastErrorCode" = 'smtp provider message'
+          WHERE "id" = 'v35-mail-delivery'
+          """))
+          .hasMessageContaining("AccountMailDelivery_failure_state_check");
+        assertThatThrownBy(() -> statement.executeUpdate("""
+          UPDATE "AccountMailDelivery"
+          SET "lastErrorCode" = NULL
+          WHERE "id" = 'v35-mail-delivery'
+          """))
+          .hasMessageContaining("AccountMailDelivery_failure_state_check");
+      }
     }
   }
 

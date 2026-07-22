@@ -45,6 +45,9 @@ const scenarioNames: Record<string, string> = {
   FAKE_LLM_TIMEOUT: 'Fake LLM 超时',
   FAKE_LLM_SLOW: 'Fake LLM 慢响应',
   GENERATION_CANCEL_PENDING: '生成取消竞争',
+  MAIL_TRANSIENT_FAILURE: '邮件临时故障',
+  MAIL_PERMANENT_FAILURE: '邮件永久失败',
+  MAIL_INDETERMINATE: '邮件投递结果不确定',
   BROWSER_OLLAMA: '浏览器 Ollama',
   BROWSER_LM_STUDIO: '浏览器 LM Studio',
 }

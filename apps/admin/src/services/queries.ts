@@ -17,6 +17,8 @@ import {
   restoreAccount,
   getAccountSessions,
   revokeAccountSession,
+  getAccountVerificationDeliveries,
+  resendAccountVerification,
   getAccessCatalog,
   createRole,
   updateRole,
@@ -66,6 +68,7 @@ import {
   transitionGenerationPolicyRelease,
   type CreateModelProfileRequest,
   type CreateGenerationPolicyRequest,
+  type VerificationDeliveryPayload,
 } from './api'
 
 export const adminQueryKeys = {
@@ -321,6 +324,27 @@ export function invalidateAccountQueries(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: adminQueryKeys.accounts })
 }
 
+export function accountVerificationDeliveriesQueryOptions(accountId: string) {
+  return queryOptions({
+    queryKey: [...adminQueryKeys.accounts, 'verification-deliveries', accountId],
+    queryFn: () => getAccountVerificationDeliveries(accountId),
+    enabled: Boolean(accountId),
+    refetchInterval: query => accountVerificationDeliveriesRefetchInterval(query.state.data),
+  })
+}
+
+export function accountVerificationDeliveriesRefetchInterval(
+  deliveries: VerificationDeliveryPayload[] | undefined,
+): number | false {
+  return deliveries?.some(delivery => delivery.status === 'PENDING') ? 2_000 : false
+}
+
+export function invalidateAccountVerificationDeliveries(queryClient: QueryClient, accountId: string) {
+  return queryClient.invalidateQueries({
+    queryKey: [...adminQueryKeys.accounts, 'verification-deliveries', accountId],
+  })
+}
+
 export function useAccountsQuery(page = 1, limit = 20) {
   return useQuery(accountsQueryOptions(page, limit))
 }
@@ -544,6 +568,20 @@ export function useAccountSessionsQuery(accountId: string) {
     queryKey: [...adminQueryKeys.accounts, 'sessions', accountId],
     queryFn: () => getAccountSessions(accountId),
     enabled: Boolean(accountId),
+  })
+}
+
+export function useAccountVerificationDeliveriesQuery(accountId: string) {
+  return useQuery(accountVerificationDeliveriesQueryOptions(accountId))
+}
+
+export function useResendAccountVerificationMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ accountId, reason }: { accountId: string; reason: string }) =>
+      resendAccountVerification(accountId, reason),
+    onSuccess: (_result, variables) =>
+      invalidateAccountVerificationDeliveries(queryClient, variables.accountId),
   })
 }
 

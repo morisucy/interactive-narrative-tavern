@@ -2,7 +2,6 @@ package com.intavern.auth;
 
 import java.time.Clock;
 import java.util.Objects;
-import org.springframework.mail.MailSendException;
 
 /** Fail-closed adapter used when Account mail has not been configured. */
 public class UnavailableAccountMailDelivery implements AccountMailDelivery {
@@ -18,6 +17,9 @@ public class UnavailableAccountMailDelivery implements AccountMailDelivery {
   @Override
   public void deliver(AccountMailDeliveryCommand command) {
     health.recordNotConfigured(clock.instant());
-    throw new MailSendException("Account mail delivery is not configured");
+    throw new MailDeliveryFailure(
+      MailDeliveryFailureClass.PERMANENT,
+      "MAIL_NOT_CONFIGURED"
+    );
   }
 }

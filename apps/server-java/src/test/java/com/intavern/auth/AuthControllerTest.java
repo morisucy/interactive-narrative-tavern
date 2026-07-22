@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.intavern.auth.persistence.ClientMenuRecord;
+import com.intavern.auth.persistence.AccountMailDeliveryMapper;
 import com.intavern.auth.persistence.AccountVerificationTokenInsert;
 import com.intavern.auth.persistence.AccountVerificationTokenRecord;
 import com.intavern.auth.persistence.AuthMapper;
@@ -38,6 +39,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -54,6 +56,8 @@ class AuthControllerTest {
     authMapper = new InMemoryAuthMapper();
     Clock clock = Clock.fixed(Instant.parse("2026-07-09T12:00:00Z"), ZoneOffset.UTC);
     ApiResponseFactory responses = new ApiResponseFactory(clock);
+    AccountMailDeliveryMapper deliveryMapper = Mockito.mock(AccountMailDeliveryMapper.class);
+    Mockito.when(deliveryMapper.markSent(Mockito.anyString(), Mockito.any())).thenReturn(1);
     AuthService authService = new AuthService(
       authMapper,
       new PasswordHasher(),
@@ -64,7 +68,8 @@ class AuthControllerTest {
       new TestAccessTokenLoginState(),
       true,
       1_800,
-      command -> { }
+      command -> { },
+      new AccountMailDeliveryStatusService(deliveryMapper)
     );
     mockMvc = MockMvcBuilders
       .standaloneSetup(new AuthController(authService, false, responses))
@@ -284,16 +289,6 @@ class AuthControllerTest {
       String outcome,
       Instant createdAt
     ) {
-    }
-
-    @Override
-    public int markVerificationMailDeliverySent(String deliveryId, Instant attemptedAt) {
-      return 1;
-    }
-
-    @Override
-    public int markVerificationMailDeliveryFailed(String deliveryId, String errorCode, Instant attemptedAt) {
-      return 1;
     }
 
     @Override

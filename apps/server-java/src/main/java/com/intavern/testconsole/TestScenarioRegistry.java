@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 public class TestScenarioRegistry {
 
   private static final Pattern SCOPE = Pattern.compile("[A-Za-z0-9:_-]{1,128}");
+  private static final Pattern ACCOUNT_SCOPE = Pattern.compile("account:[A-Za-z0-9_-]{1,120}");
 
   private final long maxTtlSeconds;
   private final SystemTimeSource systemTime;
@@ -67,6 +68,11 @@ public class TestScenarioRegistry {
     if (code.isFakeModelScenario()) {
       EnumSet.allOf(TestScenarioCode.class).stream()
         .filter(TestScenarioCode::isFakeModelScenario)
+        .forEach(other -> activations.remove(new ScenarioKey(other, scope)));
+    }
+    if (code.isMailFailureScenario()) {
+      EnumSet.allOf(TestScenarioCode.class).stream()
+        .filter(TestScenarioCode::isMailFailureScenario)
         .forEach(other -> activations.remove(new ScenarioKey(other, scope)));
     }
     if (code.isBrowserModelScenario()) {
@@ -137,6 +143,12 @@ public class TestScenarioRegistry {
     return activations.remove(new ScenarioKey(code, "global"));
   }
 
+  public synchronized TestScenarioActivation consumeMailFailureActivation(String accountScope) {
+    purgeExpired();
+    TestScenarioActivation exact = removeMailFailureActivation(accountScope);
+    return exact != null ? exact : removeMailFailureActivation("global");
+  }
+
   public synchronized List<TestScenarioActivation> active() {
     purgeExpired();
     return activations.values().stream()
@@ -195,9 +207,25 @@ public class TestScenarioRegistry {
     } else if (code == TestScenarioCode.BROWSER_LM_STUDIO) {
       requireBrowserModelParameters(parameters);
       endpointPolicy.requireBrowserLoopback(parameters.get("baseUrl"), BrowserModelProvider.LM_STUDIO);
+    } else if (code.isMailFailureScenario()) {
+      if (!("global".equals(scope) || ACCOUNT_SCOPE.matcher(scope).matches())) {
+        throw new IllegalArgumentException("Mail failure scenario scope must be global or one Account");
+      }
+      if (!parameters.isEmpty()) {
+        throw new IllegalArgumentException("Mail failure scenarios do not accept parameters");
+      }
     } else if (!parameters.isEmpty()) {
       throw new IllegalArgumentException("This Test Scenario does not accept parameters");
     }
+  }
+
+  private TestScenarioActivation removeMailFailureActivation(String scope) {
+    return EnumSet.allOf(TestScenarioCode.class).stream()
+      .filter(TestScenarioCode::isMailFailureScenario)
+      .map(code -> activations.remove(new ScenarioKey(code, scope)))
+      .filter(Objects::nonNull)
+      .findFirst()
+      .orElse(null);
   }
 
   private void requireBrowserModelParameters(Map<String, String> parameters) {

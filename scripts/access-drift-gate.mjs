@@ -29,6 +29,9 @@ export async function runAccessDriftGate(root = ROOT) {
       if (!catalog.has(permission)) failures.push(`${surface.id} declares unknown Permission ${permission}`)
     }
     for (const route of surface.routes) {
+      if (route.mode !== undefined && route.mode !== 'any' && route.mode !== 'all') {
+        failures.push(`${surface.id} route ${route.path} has invalid Permission mode ${route.mode}`)
+      }
       for (const permission of route.permissions) {
         if (!declared.has(permission)) failures.push(`${surface.id} route ${route.path} uses undeclared Permission ${permission}`)
       }
@@ -215,12 +218,17 @@ function checkAdminRoutes(contract, source, failures) {
     const permissions = guard[1]
       ? [guard[1]]
       : [...guard[2].matchAll(/["']([^"']+)["']/g)].map(item => item[1])
-    actualRoutes.set(`/${routePath.replace(/^\//, '')}`, permissions)
+    const mode = routeElement[1].match(/\bmode=["'](any|all)["']/)?.[1] ?? 'any'
+    actualRoutes.set(`/${routePath.replace(/^\//, '')}`, { permissions, mode })
   }
   for (const route of adminRoutes) {
     const actual = actualRoutes.get(route.path)
     if (!actual) failures.push(`${route.surface} route ${route.path} is absent from Admin App`)
-    else if (!sameSet(actual, route.permissions)) failures.push(`${route.surface} route ${route.path} guard is [${actual}] instead of [${route.permissions}]`)
+    else if (!sameSet(actual.permissions, route.permissions)) {
+      failures.push(`${route.surface} route ${route.path} guard is [${actual.permissions}] instead of [${route.permissions}]`)
+    } else if (actual.mode !== (route.mode ?? 'any')) {
+      failures.push(`${route.surface} route ${route.path} guard mode is ${actual.mode} instead of ${route.mode ?? 'any'}`)
+    }
   }
   const declaredPaths = new Set(adminRoutes.map(route => route.path))
   for (const routePath of actualRoutes.keys()) {

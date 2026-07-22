@@ -31,6 +31,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -65,7 +67,7 @@ class PasswordResetIntegrationTest {
   private TokenService tokenService;
 
   @Autowired
-  private PasswordResetDeliveryStatusService deliveryStatusService;
+  private AccountMailDeliveryStatusService deliveryStatusService;
 
   @MockBean
   private AccountMailDelivery mailDelivery;
@@ -106,6 +108,7 @@ class PasswordResetIntegrationTest {
       .isEqualTo(OBJECT_MAPPER.readTree(unknown.body()).path("data"));
 
     AccountMailDeliveryCommand command = awaitDelivery();
+    assertThat(command.accountId()).isEqualTo(accountId);
     assertThat(command.purpose()).isEqualTo(MailDeliveryPurpose.PASSWORD_RESET);
     assertThat(command.recipient()).isEqualTo(email);
     String rawToken = command.rawToken();
@@ -218,25 +221,57 @@ class PasswordResetIntegrationTest {
     }
   }
 
-  @Test
-  void providerFailureBecomesRetryableWithoutLeakingThePublicFailure() throws Exception {
-    String email = uniqueEmail("delivery-failure");
+  @ParameterizedTest
+  @EnumSource(MailDeliveryFailureClass.class)
+  void classifiedProviderFailurePersistsItsStableTerminalDecision(
+    MailDeliveryFailureClass failureClass
+  ) throws Exception {
+    String email = uniqueEmail("delivery-" + failureClass.name().toLowerCase());
     String accountId = insertAccount(email, "OldPassword123!");
     reset(mailDelivery);
-    doThrow(new IllegalStateException("provider unavailable")).when(mailDelivery).deliver(any());
+    String errorCode = "TEST_MAIL_" + failureClass.name();
+    doThrow(new MailDeliveryFailure(failureClass, errorCode)).when(mailDelivery).deliver(any());
+    String expectedStatus = switch (failureClass) {
+      case TRANSIENT -> "RETRYABLE_FAILED";
+      case PERMANENT -> "PERMANENT_FAILED";
+      case INDETERMINATE -> "DELIVERY_INDETERMINATE";
+    };
 
     HttpResponse<String> response = requestReset(email);
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(OBJECT_MAPPER.readTree(response.body()).at("/data/accepted").asBoolean()).isTrue();
     await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
       assertThat(jdbcTemplate.queryForMap("""
-        SELECT "status", "attemptCount", "lastErrorCode"
+        SELECT "status", "failureClass", "attemptCount", "lastErrorCode"
         FROM "AccountMailDelivery"
         WHERE "userId" = ? AND "kind" = 'PASSWORD_RESET'
         """, accountId))
-        .containsEntry("status", "RETRYABLE_FAILED")
+        .containsEntry("status", expectedStatus)
+        .containsEntry("failureClass", failureClass.name())
         .containsEntry("attemptCount", 1)
-        .containsEntry("lastErrorCode", "DELIVERY_UNAVAILABLE")
+        .containsEntry("lastErrorCode", errorCode)
+    );
+  }
+
+  @Test
+  void unclassifiedProviderFailureIsPersistedAsDeliveryIndeterminate() throws Exception {
+    String email = uniqueEmail("delivery-unclassified");
+    String accountId = insertAccount(email, "OldPassword123!");
+    reset(mailDelivery);
+    doThrow(new IllegalStateException("provider unavailable")).when(mailDelivery).deliver(any());
+
+    HttpResponse<String> response = requestReset(email);
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+      assertThat(jdbcTemplate.queryForMap("""
+        SELECT "status", "failureClass", "lastErrorCode"
+        FROM "AccountMailDelivery"
+        WHERE "userId" = ? AND "kind" = 'PASSWORD_RESET'
+        """, accountId))
+        .containsEntry("status", "DELIVERY_INDETERMINATE")
+        .containsEntry("failureClass", "INDETERMINATE")
+        .containsEntry("lastErrorCode", "MAIL_DELIVERY_UNCLASSIFIED")
     );
   }
 
@@ -255,8 +290,11 @@ class PasswordResetIntegrationTest {
       )).isEqualTo("SENT")
     );
     deliveryStatusService.markSent(command.deliveryId(), Instant.now());
-    assertThatThrownBy(() -> deliveryStatusService.markRetryableFailure(
-      command.deliveryId(), "DELIVERY_UNAVAILABLE", Instant.now()
+    assertThatThrownBy(() -> deliveryStatusService.markFailure(
+      command.deliveryId(),
+      MailDeliveryFailureClass.TRANSIENT,
+      "DELIVERY_UNAVAILABLE",
+      Instant.now()
     )).isInstanceOf(IllegalStateException.class);
     assertThat(jdbcTemplate.queryForObject(
       "SELECT \"attemptCount\" FROM \"AccountMailDelivery\" WHERE \"id\" = ?",

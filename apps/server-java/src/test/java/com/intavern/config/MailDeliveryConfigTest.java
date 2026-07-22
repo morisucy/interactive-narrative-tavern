@@ -1,10 +1,15 @@
 package com.intavern.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.intavern.auth.AccountMailDelivery;
 import com.intavern.auth.SmtpAccountMailDelivery;
 import com.intavern.auth.UnavailableAccountMailDelivery;
+import com.intavern.testconsole.ScenarioAccountMailDelivery;
+import com.intavern.testconsole.TestConsoleAvailability;
+import com.intavern.testconsole.TestScenarioRegistry;
 import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -67,6 +72,18 @@ class MailDeliveryConfigTest {
         .isInstanceOf(UnavailableAccountMailDelivery.class);
       assertThat(context).doesNotHaveBean(JavaMailSender.class);
     });
+  }
+
+  @Test
+  void availableTestConsoleWrapsTheConfiguredAdapter() {
+    TestConsoleAvailability availability = mock(TestConsoleAvailability.class);
+    when(availability.available()).thenReturn(true);
+
+    contextRunner(false)
+      .withBean(TestScenarioRegistry.class, () -> mock(TestScenarioRegistry.class))
+      .withBean(TestConsoleAvailability.class, () -> availability)
+      .run(context -> assertThat(context.getBean(AccountMailDelivery.class))
+        .isInstanceOf(ScenarioAccountMailDelivery.class));
   }
 
   private ApplicationContextRunner contextRunner(boolean enabled) {

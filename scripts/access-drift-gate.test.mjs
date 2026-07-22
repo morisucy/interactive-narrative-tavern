@@ -51,6 +51,17 @@ test('an undeclared protected Admin route fails closed', async (t) => {
   await assert.rejects(() => runAccessDriftGate(root), /protected Admin route \/hidden is absent/)
 })
 
+test('an Admin route cannot weaken an all-Permissions guard to any', async (t) => {
+  const root = await copyInputs(t)
+  const appPath = path.join(root, 'apps/admin/src/App.tsx')
+  const source = await readFile(appPath, 'utf8')
+  await writeFile(appPath, source.replace(
+    `permission={['account.read', 'account.support.manage']} mode="all"`,
+    `permission={['account.read', 'account.support.manage']}`,
+  ))
+  await assert.rejects(() => runAccessDriftGate(root), /guard mode is any instead of all/)
+})
+
 test('Player routes must pass through the explicit resolver', async (t) => {
   const root = await copyInputs(t)
   const appPath = path.join(root, 'apps/web/src/App.tsx')
