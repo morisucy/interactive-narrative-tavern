@@ -9,10 +9,15 @@ import { CustomWorldUploadView } from './components/CustomWorldUploadView';
 import { FLUID_BACKGROUND_PRESET_OPTIONS, FluidBackground, type FluidBackgroundPreset } from './components/FluidBackground';
 import { LoginView } from './components/LoginView';
 import { EmailVerificationView } from './components/EmailVerificationView';
+import { PasswordResetView } from './components/PasswordResetView';
 import {
   clearCapturedEmailVerificationToken,
   readCapturedEmailVerificationToken,
 } from './services/emailVerification';
+import {
+  clearCapturedPasswordResetToken,
+  readCapturedPasswordResetToken,
+} from './services/passwordReset';
 import { usePlayerAuth } from './components/PlayerAuthProvider';
 import { generatePrivateWorld } from './services/worldClient';
 import { projectPlayerMenus, resolvePlayerRoute, type PlayerMenuItem } from './services/playerQueries';
@@ -99,9 +104,11 @@ function App() {
   const [openingInitialOptions, setOpeningInitialOptions] = useState<LLMResponsePayload['next_options']>([]);
   const [activePath, setActivePath] = useState(() => window.location.pathname || '/');
   const isEmailVerificationRoute = activePath === '/verify-email';
+  const isPasswordResetRoute = activePath === '/reset-password';
   const [emailVerificationToken, setEmailVerificationToken] = useState(
     readCapturedEmailVerificationToken,
   );
+  const [passwordResetToken, setPasswordResetToken] = useState(readCapturedPasswordResetToken);
   const [openingDraft, setOpeningDraft] = useState<PlayerAdventure | null>(null);
   const [creationWorldRules, setCreationWorldRules] = useState<{
     attributes: AdventureAttributeOption[];
@@ -230,6 +237,16 @@ function App() {
   const leaveEmailVerification = () => {
     clearCapturedEmailVerificationToken();
     setEmailVerificationToken(null);
+    navigate('/', true);
+  };
+
+  const consumePasswordResetToken = () => {
+    clearCapturedPasswordResetToken();
+    setPasswordResetToken(null);
+  };
+
+  const leavePasswordReset = () => {
+    consumePasswordResetToken();
     navigate('/', true);
   };
 
@@ -672,6 +689,12 @@ function App() {
               token={emailVerificationToken}
               onVerified={leaveEmailVerification}
               onReturn={leaveEmailVerification}
+            />
+          ) : isPasswordResetRoute ? (
+            <PasswordResetView
+              token={passwordResetToken}
+              onTokenConsumed={consumePasswordResetToken}
+              onReturn={leavePasswordReset}
             />
           ) : isBackgroundPreview ? null : !isAuthReady ? (
             <div className="min-h-screen w-full flex items-center justify-center">

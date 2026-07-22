@@ -4,10 +4,12 @@ import type { AuthMeResponse } from '../types';
 import { useGameStore } from '../store/useGameStore';
 import {
   clearPlayerAuthentication,
+  confirmPlayerPasswordReset,
   loginPlayer,
   logoutPlayer,
   playerAuthQueryKey,
   registerPlayer,
+  requestPlayerPasswordReset,
   resendPlayerVerificationEmail,
   restorePlayerAuthentication,
   resetPlayerAccountQueries,
@@ -26,6 +28,9 @@ type PlayerAuthContextValue = {
   registerUser: (email: string, password: string, nickname: string) => Promise<RegistrationOutcome>;
   verifyEmail: (token: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<boolean>;
+  confirmPasswordReset: (token: string, newPassword: string) => Promise<void>;
+  clearCredentialError: () => void;
   logout: () => Promise<void>;
 };
 
@@ -71,17 +76,28 @@ export function PlayerAuthProvider({
   const resendVerificationMutation = useMutation({
     mutationFn: resendPlayerVerificationEmail,
   });
+  const passwordResetRequestMutation = useMutation({
+    mutationFn: requestPlayerPasswordReset,
+  });
+  const passwordResetConfirmationMutation = useMutation({
+    mutationFn: ({ token, newPassword }: { token: string; newPassword: string }) =>
+      confirmPlayerPasswordReset(token, newPassword),
+    onSuccess: async () => {
+      await resetPlayerAccountQueries(queryClient);
+      resetForLogout();
+    },
+  });
   const logoutMutation = useMutation({
     mutationFn: logoutPlayer,
   });
 
   const value = useMemo<PlayerAuthContextValue>(() => ({
     authentication: authenticationQuery.data ?? null,
-    isReady: !authenticationQuery.isPending,
+    isReady: !restoreEnabled || !authenticationQuery.isPending,
     isLoading: loginMutation.isPending || registrationMutation.isPending || verificationMutation.isPending
-      || resendVerificationMutation.isPending || logoutMutation.isPending,
-    error: errorMessage(loginMutation.error ?? registrationMutation.error ?? verificationMutation.error
-      ?? resendVerificationMutation.error ?? logoutMutation.error),
+      || resendVerificationMutation.isPending || passwordResetRequestMutation.isPending
+      || passwordResetConfirmationMutation.isPending || logoutMutation.isPending,
+    error: errorMessage(loginMutation.error ?? registrationMutation.error),
     loginWithPassword: async (email, password) => {
       try {
         await loginMutation.mutateAsync({ email, password });
@@ -104,6 +120,21 @@ export function PlayerAuthProvider({
     resendVerificationEmail: async () => {
       await resendVerificationMutation.mutateAsync();
     },
+    requestPasswordReset: async (email) => {
+      try {
+        await passwordResetRequestMutation.mutateAsync(email);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    confirmPasswordReset: async (token, newPassword) => {
+      await passwordResetConfirmationMutation.mutateAsync({ token, newPassword });
+    },
+    clearCredentialError: () => {
+      loginMutation.reset();
+      registrationMutation.reset();
+    },
     logout: async () => {
       try {
         await logoutMutation.mutateAsync();
@@ -117,9 +148,12 @@ export function PlayerAuthProvider({
     authenticationQuery.isPending,
     loginMutation,
     logoutMutation,
+    passwordResetConfirmationMutation,
+    passwordResetRequestMutation,
     queryClient,
     registrationMutation,
     resendVerificationMutation,
+    restoreEnabled,
     resetForLogout,
     verificationMutation,
   ]);

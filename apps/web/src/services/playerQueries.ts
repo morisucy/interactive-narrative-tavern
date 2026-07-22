@@ -2,10 +2,12 @@ import { QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from
 import type { AdventureRecord, AuthMeResponse, AuthResponse, UserCapabilities } from '../types';
 import {
   fetchAuthMe,
+  confirmPasswordResetToken,
   loginWithPassword,
   logoutCurrentSession,
   refreshAuthSession,
   registerUser,
+  requestPasswordResetEmail,
   resendOwnVerificationEmail,
   verifyEmailToken,
 } from './authClient';
@@ -217,6 +219,14 @@ export async function verifyPlayerEmail(token: string): Promise<AuthMeResponse> 
 
 export async function resendPlayerVerificationEmail(): Promise<void> {
   await resendOwnVerificationEmail();
+}
+
+export async function requestPlayerPasswordReset(email: string): Promise<void> {
+  await requestPasswordResetEmail(email);
+}
+
+export async function confirmPlayerPasswordReset(token: string, newPassword: string): Promise<void> {
+  await confirmPasswordResetToken(token, newPassword);
 }
 
 export async function logoutPlayer(): Promise<void> {

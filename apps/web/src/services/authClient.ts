@@ -165,6 +165,19 @@ export async function resendOwnVerificationEmail(): Promise<void> {
   unwrap(await javaApi.POST('/api/v1/auth/email-verification-resends'));
 }
 
+export async function requestPasswordResetEmail(email: string): Promise<void> {
+  unwrap(await javaApi.POST('/api/v1/auth/password-reset-requests', {
+    body: { email },
+  }));
+}
+
+export async function confirmPasswordResetToken(token: string, newPassword: string): Promise<void> {
+  unwrap(await javaApi.POST('/api/v1/auth/password-reset-confirmations', {
+    body: { token, newPassword },
+  }));
+  clearStoredAuthTokens();
+}
+
 export async function refreshAuthSession() {
   const response = authentication(unwrap(await javaApi.POST('/api/v1/auth/refresh')));
   persistAuthTokens(response.accessToken);
