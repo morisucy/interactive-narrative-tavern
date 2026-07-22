@@ -1,5 +1,7 @@
 package com.intavern.config;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.Set;
 import org.springframework.boot.ApplicationArguments;
@@ -22,19 +24,22 @@ public class ProductionSafetyValidator implements ApplicationRunner {
   private final EmailVerificationProperties emailVerification;
   private final LocalFixtureProperties fixtures;
   private final TestConsoleProperties testConsole;
+  private final MailProperties mail;
 
   public ProductionSafetyValidator(
     Environment environment,
     AppProperties appProperties,
     EmailVerificationProperties emailVerification,
     LocalFixtureProperties fixtures,
-    TestConsoleProperties testConsole
+    TestConsoleProperties testConsole,
+    MailProperties mail
   ) {
     this.environment = environment;
     this.appProperties = appProperties;
     this.emailVerification = emailVerification;
     this.fixtures = fixtures;
     this.testConsole = testConsole;
+    this.mail = mail;
   }
 
   @Override
@@ -73,6 +78,37 @@ public class ProductionSafetyValidator implements ApplicationRunner {
       throw new IllegalStateException(
         "Production-like profile requires access tokens to expire within 15 minutes"
       );
+    }
+    if (productionLike && mail.enabled() && !isHttpsOrigin(appProperties.frontendUrl())) {
+      throw new IllegalStateException(
+        "Production-like mail delivery requires FRONTEND_URL to be an HTTPS origin"
+      );
+    }
+    if (productionLike && mail.enabled() && (mail.smtp() == null || !mail.smtp().starttls())) {
+      throw new IllegalStateException(
+        "Production-like mail delivery requires SMTP STARTTLS"
+      );
+    }
+  }
+
+  private static boolean isHttpsOrigin(String value) {
+    if (value == null || value.isBlank() || !value.equals(value.trim())) {
+      return false;
+    }
+    try {
+      URI uri = new URI(value).parseServerAuthority();
+      String rawPath = uri.getRawPath();
+      return !uri.isOpaque()
+        && "https".equalsIgnoreCase(uri.getScheme())
+        && uri.getHost() != null
+        && !uri.getHost().isBlank()
+        && uri.getRawUserInfo() == null
+        && uri.getRawQuery() == null
+        && uri.getRawFragment() == null
+        && (rawPath == null || rawPath.isEmpty() || "/".equals(rawPath))
+        && uri.getPort() <= 65_535;
+    } catch (URISyntaxException exception) {
+      return false;
     }
   }
 }

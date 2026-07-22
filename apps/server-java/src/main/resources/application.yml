@@ -10,6 +10,11 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
   metrics:
     tags:
       application: ${spring.application.name}
@@ -101,6 +106,20 @@ intavern:
     email-limit: ${INTAVERN_PASSWORD_RESET_EMAIL_LIMIT:5}
     ip-limit: ${INTAVERN_PASSWORD_RESET_IP_LIMIT:100}
     rate-window-seconds: ${INTAVERN_PASSWORD_RESET_RATE_WINDOW_SECONDS:900}
+  mail:
+    enabled: ${INTAVERN_MAIL_ENABLED:false}
+    from-address: ${INTAVERN_MAIL_FROM_ADDRESS:}
+    from-name: ${INTAVERN_MAIL_FROM_NAME:Interactive Narrative Tavern}
+    smtp:
+      host: ${INTAVERN_MAIL_SMTP_HOST:}
+      port: ${INTAVERN_MAIL_SMTP_PORT:1025}
+      username: ${INTAVERN_MAIL_SMTP_USERNAME:}
+      password: ${INTAVERN_MAIL_SMTP_PASSWORD:}
+      auth: ${INTAVERN_MAIL_SMTP_AUTH:false}
+      starttls: ${INTAVERN_MAIL_SMTP_STARTTLS:false}
+      connection-timeout-ms: ${INTAVERN_MAIL_SMTP_CONNECTION_TIMEOUT_MS:5000}
+      read-timeout-ms: ${INTAVERN_MAIL_SMTP_READ_TIMEOUT_MS:5000}
+      write-timeout-ms: ${INTAVERN_MAIL_SMTP_WRITE_TIMEOUT_MS:5000}
   reference-data:
     import-enabled: ${INTAVERN_REFERENCE_DATA_IMPORT_ENABLED:true}
     official-world-manifests: ${INTAVERN_OFFICIAL_WORLD_MANIFESTS:${INTAVERN_OFFICIAL_WORLD_MANIFEST:classpath:reference/worlds/emberfall-v1.json,classpath:reference/worlds/neon-abyss-v1.json,classpath:reference/worlds/ashen-wastes-v1.json,classpath:reference/worlds/orbital-frontier-v1.json,classpath:reference/worlds/last-haven-v1.json,classpath:reference/worlds/veiled-city-v1.json,classpath:reference/worlds/brass-skies-v1.json,classpath:reference/worlds/drowned-bell-v1.json,classpath:reference/worlds/red-dust-frontier-v1.json,classpath:reference/worlds/rain-noir-v1.json}}

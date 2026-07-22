@@ -1968,6 +1968,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseLiveness: {
+            code?: string;
+            data?: components["schemas"]["Liveness"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseLogoutResponse: {
             code?: string;
             data?: components["schemas"]["LogoutResponse"];
@@ -1980,16 +1988,6 @@ export interface components {
             code?: string;
             data?: {
                 [key: string]: boolean;
-            };
-            message?: string;
-            /** Format: int64 */
-            timestamp?: number;
-            traceId?: string;
-        };
-        ApiResponseMapStringObject: {
-            code?: string;
-            data?: {
-                [key: string]: Record<string, never>;
             };
             message?: string;
             /** Format: int64 */
@@ -2087,6 +2085,14 @@ export interface components {
         ApiResponseQuotaSummary: {
             code?: string;
             data?: components["schemas"]["QuotaSummary"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseReadiness: {
+            code?: string;
+            data?: components["schemas"]["Readiness"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -2309,6 +2315,10 @@ export interface components {
             worldId?: string;
             worldRevisionId?: string;
         };
+        Dependency: {
+            reasonCode?: string;
+            status?: string;
+        };
         EmailVerificationResendResponse: {
             accepted?: boolean;
         };
@@ -2472,12 +2482,24 @@ export interface components {
             windowSize?: number;
             windowUnit: string;
         };
+        Liveness: {
+            service?: string;
+            status?: string;
+        };
         LoginRequest: {
             email: string;
             password: string;
         };
         LogoutResponse: {
             ok?: boolean;
+        };
+        MailHealthSnapshot: {
+            /** Format: date-time */
+            observedAt?: string;
+            /** @enum {string} */
+            reason?: "NOT_OBSERVED" | "NOT_CONFIGURED" | "DELIVERY_SUCCEEDED" | "DELIVERY_FAILED";
+            /** @enum {string} */
+            status?: "UNKNOWN" | "UP" | "DEGRADED";
         };
         MeResponse: {
             account?: components["schemas"]["AccountPayload"];
@@ -2794,6 +2816,14 @@ export interface components {
             planName?: string;
             quotaPlanRevisionId?: string;
         };
+        Readiness: {
+            database?: components["schemas"]["Dependency"];
+            mail?: components["schemas"]["MailHealthSnapshot"];
+            minio?: components["schemas"]["Dependency"];
+            redis?: components["schemas"]["Dependency"];
+            service?: string;
+            status?: string;
+        };
         ReasonRequest: {
             reason: string;
         };
@@ -2967,7 +2997,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseMapStringObject"];
+                    "*/*": components["schemas"]["ApiResponseLiveness"];
                 };
             };
         };
@@ -2987,7 +3017,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseMapStringObject"];
+                    "*/*": components["schemas"]["ApiResponseReadiness"];
+                };
+            };
+            /** @description PostgreSQL readiness dependency is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseReadiness"];
                 };
             };
         };

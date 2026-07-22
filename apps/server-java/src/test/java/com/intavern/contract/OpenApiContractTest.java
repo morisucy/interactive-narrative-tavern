@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.TreeSet;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -79,6 +80,22 @@ class OpenApiContractTest {
     assertThat(actualContract.at("/components/schemas/UserPayload").isMissingNode()).isTrue();
     assertThat(actualContract.at("/components/schemas/AdminUserRecord").isMissingNode()).isTrue();
     assertThat(actualContract.at("/paths/~1api~1health/get").isMissingNode()).isFalse();
+    assertThat(actualContract.at(
+      "/paths/~1api~1health/get/responses/200/content/*~1*/schema/$ref"
+    ).asText()).isEqualTo("#/components/schemas/ApiResponseLiveness");
+    assertThat(actualContract.at(
+      "/paths/~1api~1ready/get/responses/200/content/*~1*/schema/$ref"
+    ).asText()).isEqualTo("#/components/schemas/ApiResponseReadiness");
+    assertThat(actualContract.at(
+      "/paths/~1api~1ready/get/responses/503/content/*~1*/schema/$ref"
+    ).asText()).isEqualTo("#/components/schemas/ApiResponseReadiness");
+    assertThat(actualContract.at(
+      "/components/schemas/MailHealthSnapshot/properties/observedAt/format"
+    ).asText()).isEqualTo("date-time");
+    assertThat(StreamSupport.stream(actualContract.at(
+      "/components/schemas/MailHealthSnapshot/properties/status/enum"
+    ).spliterator(), false).map(JsonNode::asText).toList())
+      .containsExactly("UNKNOWN", "UP", "DEGRADED");
 
     String canonicalContract = canonicalJson(actualContract);
     Path serverProject = Path.of(System.getProperty("intavern.project.basedir"));

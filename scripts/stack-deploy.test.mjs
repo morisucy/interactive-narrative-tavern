@@ -23,6 +23,13 @@ function writeExecutable(path, contents) {
   chmodSync(path, 0o755)
 }
 
+test('Mailpit publishes SMTP and UI only on IPv4 loopback', () => {
+  const compose = readFileSync(join(root, 'infra', 'docker-compose.yml'), 'utf8')
+  assert.match(compose, /^\s+- "127\.0\.0\.1:1025:1025"$/m)
+  assert.match(compose, /^\s+- "127\.0\.0\.1:8025:8025"$/m)
+  assert.doesNotMatch(compose, /^\s+- "(?:0\.0\.0\.0:)?(?:1025:1025|8025:8025)"$/m)
+})
+
 async function run(command, args, { timeoutMs = 0, ...options }) {
   const child = spawn(command, args, options)
   let stdout = ''
@@ -70,6 +77,7 @@ echo 'unit-gate' >> "$EVENT_LOG"
 `)
   writeExecutable(join(fakeBin, 'docker'), `#!/usr/bin/env bash
 echo 'docker' >> "$EVENT_LOG"
+echo "docker-command:$*" >> "$EVENT_LOG"
 `)
   writeExecutable(join(fakeBin, 'lsof'), '#!/usr/bin/env bash\nexit 1\n')
   writeExecutable(join(fakeBin, 'kill'), `#!/usr/bin/env bash
@@ -118,6 +126,7 @@ STACK_RUNTIME_DIR=${runtimeDir}
 STACK_LOG_DIR=${join(runtimeDir, 'logs')}
 API_RUNTIME=java
 ENABLE_PGADMIN=false
+ENABLE_MAILPIT=true
 POSTGRES_HOST=127.0.0.1
 POSTGRES_PORT=${postgresPort}
 MINIO_HOST=127.0.0.1
@@ -160,12 +169,46 @@ RUN_P0_SMOKE=true
     const p0Index = events.indexOf('p0-smoke')
     assert.equal(events[0], 'health:200')
     assert.ok(events.indexOf('unit-gate') < events.indexOf('docker'), `unexpected event order: ${events.join(', ')}`)
+    assert.ok(
+      events.some(event => event.includes('--profile mail up -d mailpit')),
+      `Mailpit profile was not started: ${events.join(', ')}`,
+    )
     assert.deepEqual(events.filter(event => event.startsWith('readiness:')), [
       'readiness:1',
       'readiness:2',
       'readiness:3',
     ])
     assert.ok(p0Index > events.indexOf('readiness:3'), `unexpected event order: ${events.join(', ')}`)
+
+    writeFileSync(
+      configFile,
+      readFileSync(configFile, 'utf8').replace('ENABLE_MAILPIT=true', 'ENABLE_MAILPIT=false'),
+    )
+    writeFileSync(eventLog, '')
+    const disabledResult = await run(
+      '/bin/bash',
+      [join(fixtureRoot, 'scripts', 'stack-deploy.sh'), configFile],
+      {
+        cwd: fixtureRoot,
+        env: {
+          ...process.env,
+          PATH: `${fakeBin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+          EVENT_LOG: eventLog,
+          READINESS_COUNT: readinessCount,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    )
+    assert.equal(disabledResult.status, 0, `${disabledResult.stdout}\n${disabledResult.stderr}`)
+    const disabledEvents = readFileSync(eventLog, 'utf8').trim().split('\n')
+    assert.ok(
+      disabledEvents.some(event => event.includes('--profile mail stop mailpit')),
+      `Mailpit profile was not stopped: ${disabledEvents.join(', ')}`,
+    )
+    assert.ok(
+      !disabledEvents.some(event => event.includes('--profile mail up -d mailpit')),
+      `Mailpit was unexpectedly restarted: ${disabledEvents.join(', ')}`,
+    )
   } finally {
     tcpServer.close()
     for (const socket of sockets) socket.destroy()
@@ -334,7 +377,7 @@ test('infra startup renders local service env before invoking Compose', async ()
   mkdirSync(join(fixtureRoot, 'infra'))
   copyFileSync(join(root, 'scripts', 'dev-up.sh'), join(fixtureRoot, 'scripts', 'dev-up.sh'))
   writeFileSync(join(fixtureRoot, 'infra', 'docker-compose.yml'), 'services: {}\n')
-  writeFileSync(configFile, 'STACK_NAME=test\n')
+  writeFileSync(configFile, 'STACK_NAME=test\nENABLE_MAILPIT=true\n')
   writeExecutable(join(fixtureRoot, 'scripts', 'render-stack-config.sh'), `#!/usr/bin/env bash
 echo "render:$*" >> "$EVENT_LOG"
 `)
@@ -356,8 +399,75 @@ echo "docker:$*" >> "$EVENT_LOG"
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
     assert.deepEqual(readFileSync(eventLog, 'utf8').trim().split('\n'), [
       `render:${configFile}`,
-      `docker:compose -f ${join(fixtureRoot, 'infra', 'docker-compose.yml')} up -d --wait --profile tools`,
+      `docker:compose -f ${join(fixtureRoot, 'infra', 'docker-compose.yml')} --profile tools --profile mail up -d --wait`,
     ])
+
+    writeFileSync(configFile, 'STACK_NAME=test\nENABLE_MAILPIT=false\n')
+    writeFileSync(eventLog, '')
+    const disabledResult = await run('/bin/bash', [
+      join(fixtureRoot, 'scripts', 'dev-up.sh'),
+      '--profile',
+      'tools',
+    ], {
+      env: {
+        ...process.env,
+        PATH: `${fakeBin}:${process.env.PATH}`,
+        LOCAL_STACK_CONFIG: configFile,
+        EVENT_LOG: eventLog,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    assert.equal(disabledResult.status, 0, `${disabledResult.stdout}\n${disabledResult.stderr}`)
+    assert.deepEqual(readFileSync(eventLog, 'utf8').trim().split('\n'), [
+      `render:${configFile}`,
+      `docker:compose -f ${join(fixtureRoot, 'infra', 'docker-compose.yml')} --profile mail stop mailpit`,
+      `docker:compose -f ${join(fixtureRoot, 'infra', 'docker-compose.yml')} --profile tools up -d --wait`,
+    ])
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true })
+  }
+})
+
+test('stack config preserves SMTP values that require shell escaping', async () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'intavern-render-mail-'))
+  const configFile = join(fixtureRoot, 'local-stack.env')
+  const runtimeDir = join(fixtureRoot, 'runtime')
+  const serverEnv = join(fixtureRoot, 'apps', 'server-java', '.env')
+  mkdirSync(join(fixtureRoot, 'scripts'))
+  mkdirSync(join(fixtureRoot, 'apps', 'server-java'), { recursive: true })
+  copyFileSync(
+    join(root, 'scripts', 'render-stack-config.sh'),
+    join(fixtureRoot, 'scripts', 'render-stack-config.sh'),
+  )
+  writeFileSync(configFile, `${readFileSync(join(root, 'config', 'local-stack.env.example'), 'utf8')}
+STACK_PROJECT_ROOT=${fixtureRoot}
+STACK_RUNTIME_DIR=${runtimeDir}
+INTAVERN_MAIL_FROM_NAME='Tavern QA Team'
+INTAVERN_MAIL_SMTP_PASSWORD='smtp pass$word;[]'
+`)
+
+  try {
+    const rendered = await run('/bin/bash', [
+      join(fixtureRoot, 'scripts', 'render-stack-config.sh'),
+      configFile,
+    ], { stdio: ['ignore', 'pipe', 'pipe'] })
+    assert.equal(rendered.status, 0, `${rendered.stdout}\n${rendered.stderr}`)
+
+    const sourced = await run('/bin/bash', [
+      '-c',
+      'source "$1"; printf "%s\\n%s\\n" "$INTAVERN_MAIL_FROM_NAME" "$INTAVERN_MAIL_SMTP_PASSWORD"',
+      'bash',
+      serverEnv,
+    ], { stdio: ['ignore', 'pipe', 'pipe'] })
+    assert.equal(sourced.status, 0, sourced.stderr)
+    assert.deepEqual(sourced.stdout.trim().split('\n'), [
+      'Tavern QA Team',
+      'smtp pass$word;[]',
+    ])
+    assert.match(
+      readFileSync(join(runtimeDir, 'stack.meta.env'), 'utf8'),
+      /^ENABLE_MAILPIT=false$/m,
+    )
   } finally {
     rmSync(fixtureRoot, { recursive: true, force: true })
   }

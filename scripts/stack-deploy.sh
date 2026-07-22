@@ -53,6 +53,12 @@ else
   docker compose -f "$COMPOSE_FILE" up -d postgres redis minio
 fi
 
+if [[ "${ENABLE_MAILPIT:-false}" == "true" ]]; then
+  docker compose -f "$COMPOSE_FILE" --profile mail up -d mailpit
+else
+  docker compose -f "$COMPOSE_FILE" --profile mail stop mailpit
+fi
+
 docker compose -f "$COMPOSE_FILE" up -d create-bucket
 
 wait_for_http() {
@@ -94,6 +100,9 @@ wait_for_tcp() {
 
 wait_for_tcp "$POSTGRES_HOST" "$POSTGRES_PORT"
 wait_for_http "http://$MINIO_HOST:$MINIO_PORT/minio/health/live"
+if [[ "${ENABLE_MAILPIT:-false}" == "true" ]]; then
+  wait_for_http "http://127.0.0.1:8025/"
+fi
 
 if [[ ! -d "$ROOT_DIR/node_modules" ]]; then
   npm install --prefix "$ROOT_DIR"
@@ -164,4 +173,7 @@ echo "Config: $CONFIG_FILE"
 echo "Frontend: ${WEB_BASE_URL}"
 echo "API (${API_RUNTIME}): ${API_BASE_URL}"
 echo "Admin: ${ADMIN_BASE_URL:-http://127.0.0.1:5174}"
+if [[ "${ENABLE_MAILPIT:-false}" == "true" ]]; then
+  echo "Mailpit: http://127.0.0.1:8025"
+fi
 echo "Logs: $LOG_DIR"

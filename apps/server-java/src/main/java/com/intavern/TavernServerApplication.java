@@ -3,6 +3,7 @@ package com.intavern;
 import com.intavern.config.AppProperties;
 import com.intavern.config.AdminBootstrapProperties;
 import com.intavern.config.LocalFixtureProperties;
+import com.intavern.config.MailProperties;
 import com.intavern.config.EmailVerificationProperties;
 import com.intavern.config.PasswordResetProperties;
 import com.intavern.config.ReferenceDataProperties;
@@ -21,6 +22,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
   LocalFixtureProperties.class,
   AdminBootstrapProperties.class,
   EmailVerificationProperties.class,
+  MailProperties.class,
   PasswordResetProperties.class,
   ReferenceDataProperties.class,
   GenerationGovernanceProperties.class,

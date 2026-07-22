@@ -23,6 +23,6 @@ for pid_file in "$RUNTIME_DIR/api.pid" "$RUNTIME_DIR/web.pid" "$RUNTIME_DIR/admi
   fi
 done
 
-docker compose -f "$COMPOSE_FILE" --profile tools down
+docker compose -f "$COMPOSE_FILE" --profile tools --profile mail down
 
 echo "Stack stopped."

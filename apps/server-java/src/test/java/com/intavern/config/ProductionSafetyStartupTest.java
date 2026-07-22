@@ -1,13 +1,19 @@
 package com.intavern.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.intavern.TavernServerApplication;
 import com.intavern.generation.NarrativeModelClient;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.mock.env.MockEnvironment;
 
 class ProductionSafetyStartupTest {
 
@@ -141,6 +147,100 @@ class ProductionSafetyStartupTest {
       .close())
       .isInstanceOf(IllegalStateException.class)
       .hasMessage("Email verification bypass and local fixtures require a local or test profile");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    "http://play.example.com",
+    "https://user@play.example.com",
+    "https://play.example.com/worlds",
+    "https://play.example.com?source=mail",
+    "https://play.example.com#fragment"
+  })
+  void productionLikeMailRejectsFrontendUrlsThatAreNotHttpsOrigins(String frontendUrl) {
+    ProductionSafetyValidator validator = productionMailValidator(frontendUrl, true);
+
+    assertThatThrownBy(() -> validator.run(new DefaultApplicationArguments()))
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessage("Production-like mail delivery requires FRONTEND_URL to be an HTTPS origin");
+  }
+
+  @Test
+  void productionLikeMailRequiresStartTls() {
+    ProductionSafetyValidator validator = productionMailValidator(
+      "https://play.example.com",
+      false
+    );
+
+    assertThatThrownBy(() -> validator.run(new DefaultApplicationArguments()))
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessage("Production-like mail delivery requires SMTP STARTTLS");
+  }
+
+  @Test
+  void productionLikeMailAcceptsSecureRootOriginsWithStartTls() {
+    for (String frontendUrl : List.of("https://play.example.com", "https://play.example.com/")) {
+      ProductionSafetyValidator validator = productionMailValidator(frontendUrl, true);
+
+      assertThatCode(() -> validator.run(new DefaultApplicationArguments()))
+        .doesNotThrowAnyException();
+    }
+  }
+
+  private ProductionSafetyValidator productionMailValidator(String frontendUrl, boolean starttls) {
+    MockEnvironment environment = new MockEnvironment();
+    environment.setActiveProfiles("production");
+    return new ProductionSafetyValidator(
+      environment,
+      appProperties(frontendUrl),
+      new EmailVerificationProperties(false, 1_800, 60),
+      new LocalFixtureProperties(false, "", "", ""),
+      new TestConsoleProperties(false, 3_600, 3_600, List.of("api.example.com")),
+      mailProperties(starttls)
+    );
+  }
+
+  private AppProperties appProperties(String frontendUrl) {
+    return new AppProperties(
+      frontendUrl,
+      "https://admin.example.com",
+      new AppProperties.MinioProperties(
+        "https://storage.example.com",
+        "access-key",
+        "secret-key",
+        "bucket"
+      ),
+      new AppProperties.AuthProperties(900, 604_800, 5, 900, 900, 5, 100, 900),
+      new AppProperties.CookieProperties(true),
+      new AppProperties.DevUserProperties("player@example.com", "Player"),
+      new AppProperties.LlmProperties(
+        "https://llm.example.com",
+        "test-key",
+        "test-model",
+        1,
+        5_000,
+        "http://localhost:11434"
+      )
+    );
+  }
+
+  private MailProperties mailProperties(boolean starttls) {
+    return new MailProperties(
+      true,
+      "no-reply@example.com",
+      "Interactive Tavern",
+      new MailProperties.Smtp(
+        "smtp.example.com",
+        587,
+        "smtp-user",
+        "smtp-password",
+        true,
+        starttls,
+        2_000,
+        3_000,
+        4_000
+      )
+    );
   }
 
 }

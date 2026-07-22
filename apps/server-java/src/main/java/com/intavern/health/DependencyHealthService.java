@@ -1,74 +1,63 @@
 package com.intavern.health;
 
-import com.intavern.config.AppProperties;
-import io.minio.BucketExistsArgs;
-import io.minio.MinioClient;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import org.springframework.data.redis.connection.RedisConnection;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import com.intavern.auth.MailCapabilityHealth;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
 public class DependencyHealthService {
 
+  private static final String SERVICE = "interactive-narrative-tavern-java-api";
+  private static final HealthPayloads.Dependency NOT_OBSERVED =
+    new HealthPayloads.Dependency("UNKNOWN", "NOT_OBSERVED");
+
   private final JdbcTemplate jdbcTemplate;
-  private final StringRedisTemplate stringRedisTemplate;
-  private final MinioClient minioClient;
-  private final AppProperties appProperties;
+  private final MailCapabilityHealth mailCapabilityHealth;
 
   public DependencyHealthService(
     JdbcTemplate jdbcTemplate,
-    StringRedisTemplate stringRedisTemplate,
-    MinioClient minioClient,
-    AppProperties appProperties
+    MailCapabilityHealth mailCapabilityHealth
   ) {
     this.jdbcTemplate = jdbcTemplate;
-    this.stringRedisTemplate = stringRedisTemplate;
-    this.minioClient = minioClient;
-    this.appProperties = appProperties;
+    this.mailCapabilityHealth = mailCapabilityHealth;
   }
 
-  public Map<String, Object> health() {
-    Map<String, Object> result = new LinkedHashMap<>();
-    result.put("status", "ok");
-    result.put("service", "interactive-narrative-tavern-java-api");
-    result.put("database", checkDatabase());
-    return result;
+  public HealthPayloads.Liveness liveness() {
+    return new HealthPayloads.Liveness("UP", SERVICE);
   }
 
-  public Map<String, Object> ready() {
-    Map<String, Object> result = new LinkedHashMap<>();
-    result.put("status", "ready");
-    result.put("database", checkDatabase());
-    result.put("redis", checkRedis());
-    result.put("minio", checkMinio());
-    return result;
+  public HealthPayloads.Readiness readiness() {
+    HealthPayloads.Dependency database = checkDatabase();
+    return new HealthPayloads.Readiness(
+      "UP".equals(database.status()) ? "READY" : "NOT_READY",
+      SERVICE,
+      database,
+      NOT_OBSERVED,
+      NOT_OBSERVED,
+      mailSnapshot()
+    );
   }
 
-  private String checkDatabase() {
-    Integer value = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
-    return Integer.valueOf(1).equals(value) ? "connected" : "unhealthy";
-  }
-
-  private String checkRedis() {
-    try (RedisConnection connection = stringRedisTemplate.getConnectionFactory().getConnection()) {
-      String pong = connection.ping();
-      return "PONG".equalsIgnoreCase(pong) ? "connected" : "unhealthy";
-    } catch (Exception exception) {
-      return "unhealthy";
+  private HealthPayloads.Dependency checkDatabase() {
+    try {
+      Integer value = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+      return Integer.valueOf(1).equals(value)
+        ? new HealthPayloads.Dependency("UP", null)
+        : new HealthPayloads.Dependency("DOWN", "UNEXPECTED_RESULT");
+    } catch (RuntimeException exception) {
+      return new HealthPayloads.Dependency("DOWN", "CONNECTION_FAILED");
     }
   }
 
-  private String checkMinio() {
+  private MailCapabilityHealth.MailHealthSnapshot mailSnapshot() {
     try {
-      boolean exists = minioClient.bucketExists(
-        BucketExistsArgs.builder().bucket(appProperties.minio().bucket()).build()
+      return mailCapabilityHealth.snapshot();
+    } catch (RuntimeException exception) {
+      return new MailCapabilityHealth.MailHealthSnapshot(
+        MailCapabilityHealth.Status.UNKNOWN,
+        MailCapabilityHealth.Reason.NOT_OBSERVED,
+        null
       );
-      return exists ? "connected" : "bucket_missing";
-    } catch (Exception exception) {
-      return "unhealthy";
     }
   }
 }

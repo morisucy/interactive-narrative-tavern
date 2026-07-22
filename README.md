@@ -40,7 +40,7 @@ npm run stack:deploy
 
 1. 从 `config/local-stack.env` 渲染 Java、基础设施和 runtime 配置；Web 代理在启动时注入，Admin 使用其 Vite 代理配置。
 2. 运行约两至三秒的 P0 脚本门禁，先拦截部署、smoke、DeepSeek runner 和 legacy replay 的已知回归。
-3. 启动 PostgreSQL、Redis、MinIO 和可选 pgAdmin。
+3. 启动 PostgreSQL、Redis、MinIO，以及按配置启用的 pgAdmin/Mailpit。
 4. 执行一次 MinIO bucket 初始化。
 5. 打包并启动 Java API、Player Web 和 Admin Console。
 6. 等待 `/actuator/health/readiness`，确保 Flyway、官方 World 导入和本地 fixture 已完成。
@@ -69,6 +69,7 @@ npm run infra:logs
 | Java readiness | `http://127.0.0.1:3000/actuator/health/readiness` |
 | MinIO API / Console | `http://127.0.0.1:9000` / `http://127.0.0.1:9001` |
 | pgAdmin | `http://127.0.0.1:5050` |
+| Mailpit（可选） | `http://127.0.0.1:8025`，SMTP `127.0.0.1:1025` |
 
 本地 fixture 账号：
 
@@ -79,6 +80,18 @@ npm run infra:logs
 | 普通玩家 | `user@example.com` | `User123456!` |
 
 这些凭据仅用于 local/test fixture，不是生产凭据。pgAdmin 默认密码是另一套本地工具凭据，详见 [本地开发审计](docs/analysis/2026-07-20-local-development-audit.md)。
+
+本地验证真实邮件流程时，在忽略提交的 `config/local-stack.env` 中设置：
+
+```dotenv
+ENABLE_MAILPIT=true
+INTAVERN_MAIL_ENABLED=true
+INTAVERN_EMAIL_VERIFICATION_BYPASS=false
+```
+
+重新执行 `npm run stack:deploy` 后，注册验证和密码重置邮件会进入 Mailpit，
+可在 `http://127.0.0.1:8025` 打开链接。默认仍关闭 SMTP 并启用本地验证绕过；
+生产环境不包含 Mailpit，必须显式配置真实 SMTP 和 HTTPS `FRONTEND_URL`。
 
 ## 日常开发
 

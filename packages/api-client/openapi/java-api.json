@@ -1623,6 +1623,27 @@
         },
         "type" : "object"
       },
+      "ApiResponseLiveness" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/Liveness"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseLogoutResponse" : {
         "properties" : {
           "code" : {
@@ -1652,30 +1673,6 @@
           "data" : {
             "additionalProperties" : {
               "type" : "boolean"
-            },
-            "type" : "object"
-          },
-          "message" : {
-            "type" : "string"
-          },
-          "timestamp" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "traceId" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "ApiResponseMapStringObject" : {
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "data" : {
-            "additionalProperties" : {
-              "type" : "object"
             },
             "type" : "object"
           },
@@ -1930,6 +1927,27 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/QuotaSummary"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseReadiness" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/Readiness"
           },
           "message" : {
             "type" : "string"
@@ -2642,6 +2660,17 @@
         },
         "type" : "object"
       },
+      "Dependency" : {
+        "properties" : {
+          "reasonCode" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "EmailVerificationResendResponse" : {
         "properties" : {
           "accepted" : {
@@ -3056,6 +3085,17 @@
         "required" : [ "metric", "windowUnit" ],
         "type" : "object"
       },
+      "Liveness" : {
+        "properties" : {
+          "service" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "LoginRequest" : {
         "properties" : {
           "email" : {
@@ -3072,6 +3112,23 @@
         "properties" : {
           "ok" : {
             "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "MailHealthSnapshot" : {
+        "properties" : {
+          "observedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "NOT_OBSERVED", "NOT_CONFIGURED", "DELIVERY_SUCCEEDED", "DELIVERY_FAILED" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "UNKNOWN", "UP", "DEGRADED" ],
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -3858,6 +3915,29 @@
         },
         "type" : "object"
       },
+      "Readiness" : {
+        "properties" : {
+          "database" : {
+            "$ref" : "#/components/schemas/Dependency"
+          },
+          "mail" : {
+            "$ref" : "#/components/schemas/MailHealthSnapshot"
+          },
+          "minio" : {
+            "$ref" : "#/components/schemas/Dependency"
+          },
+          "redis" : {
+            "$ref" : "#/components/schemas/Dependency"
+          },
+          "service" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ReasonRequest" : {
         "properties" : {
           "reason" : {
@@ -4343,7 +4423,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseMapStringObject"
+                  "$ref" : "#/components/schemas/ApiResponseLiveness"
                 }
               }
             },
@@ -4361,11 +4441,21 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseMapStringObject"
+                  "$ref" : "#/components/schemas/ApiResponseReadiness"
                 }
               }
             },
             "description" : "OK"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReadiness"
+                }
+              }
+            },
+            "description" : "PostgreSQL readiness dependency is unavailable"
           }
         },
         "tags" : [ "health-controller" ]

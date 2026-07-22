@@ -5,7 +5,8 @@ import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,14 +23,21 @@ public class HealthController {
 
   @GetMapping("/api/health")
   @PublicEndpoint
-  public ApiResponse<Map<String, Object>> health(HttpServletRequest request) {
-    return responses.ok(dependencyHealthService.health(), traceId(request));
+  public ApiResponse<HealthPayloads.Liveness> health(HttpServletRequest request) {
+    return responses.ok(dependencyHealthService.liveness(), traceId(request));
   }
 
   @GetMapping("/api/ready")
   @PublicEndpoint
-  public ApiResponse<Map<String, Object>> ready(HttpServletRequest request) {
-    return responses.ok(dependencyHealthService.ready(), traceId(request));
+  public ResponseEntity<ApiResponse<HealthPayloads.Readiness>> ready(HttpServletRequest request) {
+    HealthPayloads.Readiness readiness = dependencyHealthService.readiness();
+    String traceId = traceId(request);
+    if ("READY".equals(readiness.status())) {
+      return ResponseEntity.ok(responses.ok(readiness, traceId));
+    }
+    return ResponseEntity
+      .status(HttpStatus.SERVICE_UNAVAILABLE)
+      .body(responses.failure("NOT_READY", "核心就绪依赖不可用", readiness, traceId));
   }
 
   private String traceId(HttpServletRequest request) {

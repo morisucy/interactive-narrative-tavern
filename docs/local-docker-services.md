@@ -9,6 +9,8 @@ This project includes a local infrastructure stack for Java development. The can
 - MinIO API: `http://localhost:9000`
 - MinIO Console: `http://localhost:9001`
 - pgAdmin: `http://localhost:5050` using the `tools` profile
+- Mailpit SMTP: `localhost:1025` using the `mail` profile
+- Mailpit UI: `http://localhost:8025` using the `mail` profile
 
 ## Default local credentials
 
@@ -51,6 +53,21 @@ Base stack plus pgAdmin:
 bash scripts/dev-up.sh --profile tools
 ```
 
+To exercise real registration verification and password-reset delivery locally,
+set these values in the ignored `config/local-stack.env` before starting the
+stack:
+
+```dotenv
+ENABLE_MAILPIT=true
+INTAVERN_MAIL_ENABLED=true
+INTAVERN_EMAIL_VERIFICATION_BYPASS=false
+```
+
+`scripts/dev-up.sh` and `npm run stack:deploy` then start the `mail` profile
+automatically. Open `http://127.0.0.1:8025` to inspect captured messages; no
+mail leaves the local machine. Keep `INTAVERN_MAIL_SMTP_AUTH=false` and
+`INTAVERN_MAIL_SMTP_STARTTLS=false` for Mailpit.
+
 ## Stop services
 
 ```bash
@@ -86,5 +103,6 @@ http://localhost:9000
 ## Notes
 
 - `pgAdmin` is optional and is behind the `tools` profile.
+- `Mailpit` is optional and is behind the `mail` profile. It is disabled by default.
 - The MinIO bucket is created automatically by the `create-bucket` init service.
 - These services are infrastructure only. Start the Java API, Player Web, and Admin Console with `npm run stack:deploy`, or use the separate development commands documented in the root README.
