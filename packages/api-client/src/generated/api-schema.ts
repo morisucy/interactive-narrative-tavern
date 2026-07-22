@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{accountId}/verification-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["verificationDeliveries"];
+        put?: never;
+        post: operations["resendVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/adventures": {
         parameters: {
             query?: never;
@@ -1888,6 +1904,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseListVerificationDeliveryPayload: {
+            code?: string;
+            data?: components["schemas"]["VerificationDeliveryPayload"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseLogoutResponse: {
             code?: string;
             data?: components["schemas"]["LogoutResponse"];
@@ -2023,6 +2047,14 @@ export interface components {
         ApiResponseUsagePayload: {
             code?: string;
             data?: components["schemas"]["UsagePayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseVerificationDeliveryCommandPayload: {
+            code?: string;
+            data?: components["schemas"]["VerificationDeliveryCommandPayload"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -2779,6 +2811,25 @@ export interface components {
             /** Format: int32 */
             turnCount?: number;
         };
+        VerificationDeliveryCommandPayload: {
+            deliveryId?: string;
+            status?: string;
+        };
+        VerificationDeliveryPayload: {
+            /** Format: int32 */
+            attemptCount?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            deliveryId?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            lastAttemptAt?: string;
+            lastErrorCode?: string;
+            status?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
         VerifyEmailRequest: {
             token: string;
         };
@@ -3278,6 +3329,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseAdminSessionPayload"];
+                };
+            };
+        };
+    };
+    verificationDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListVerificationDeliveryPayload"];
+                };
+            };
+        };
+    };
+    resendVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountSupportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVerificationDeliveryCommandPayload"];
                 };
             };
         };

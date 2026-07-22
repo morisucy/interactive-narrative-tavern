@@ -22,6 +22,7 @@ class FlywaySchemaTest {
   private static final List<String> REQUIRED_TABLES = List.of(
     "User",
     "AuthSession",
+    "AccountMailDelivery",
     "Permission",
     "RoleDefinition",
     "RoleTemplate",
@@ -62,7 +63,8 @@ class FlywaySchemaTest {
       migrationSql("db/migration/V17__custom_world_generation_attempts.sql"),
       migrationSql("db/migration/V19__world_publication_review_and_safety_blocks.sql"),
       migrationSql("db/migration/V20__adventure_legacy.sql"),
-      migrationSql("db/migration/V21__m1_fast_local_model_profile.sql")
+      migrationSql("db/migration/V21__m1_fast_local_model_profile.sql"),
+      migrationSql("db/migration/V33__account_verification_mail_delivery.sql")
     );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");

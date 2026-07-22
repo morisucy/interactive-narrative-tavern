@@ -7,6 +7,8 @@ import com.intavern.admin.AdminService.AdminAuditLogPayload;
 import com.intavern.admin.AdminService.AccessCatalogPayload;
 import com.intavern.admin.AdminService.AdminSessionPayload;
 import com.intavern.admin.AdminService.AdminTurnDiagnosticsPayload;
+import com.intavern.admin.AdminService.VerificationDeliveryPayload;
+import com.intavern.admin.AdminService.VerificationDeliveryCommandPayload;
 import com.intavern.admin.AdminService.AdminRolePayload;
 import com.intavern.admin.AdminService.AdminFeaturePayload;
 import com.intavern.admin.persistence.AdminAdventureRecord;
@@ -142,6 +144,28 @@ public class AdminController {
   ) {
     return responses.ok(
       adminService.restoreAccount(principal(), accountId, body.reason(), traceId(request)),
+      traceId(request)
+    );
+  }
+
+  @GetMapping("/accounts/{accountId}/verification-deliveries")
+  @SaCheckPermission(PermissionCatalog.ACCOUNT_SUPPORT_MANAGE)
+  public ApiResponse<List<VerificationDeliveryPayload>> verificationDeliveries(
+    @PathVariable String accountId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(adminService.listVerificationDeliveries(principal(), accountId), traceId(request));
+  }
+
+  @PostMapping("/accounts/{accountId}/verification-deliveries")
+  @SaCheckPermission(PermissionCatalog.ACCOUNT_SUPPORT_MANAGE)
+  public ApiResponse<VerificationDeliveryCommandPayload> resendVerification(
+    @PathVariable String accountId,
+    @Valid @RequestBody AccountSupportRequest body,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      adminService.resendVerification(principal(), accountId, body.reason(), traceId(request)),
       traceId(request)
     );
   }

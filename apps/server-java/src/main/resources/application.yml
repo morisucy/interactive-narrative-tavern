@@ -94,6 +94,7 @@ intavern:
   email-verification:
     bypass-enabled: ${INTAVERN_EMAIL_VERIFICATION_BYPASS:false}
     token-ttl-seconds: ${INTAVERN_EMAIL_VERIFICATION_TOKEN_TTL_SECONDS:1800}
+    resend-cooldown-seconds: ${INTAVERN_EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS:60}
   reference-data:
     import-enabled: ${INTAVERN_REFERENCE_DATA_IMPORT_ENABLED:true}
     official-world-manifests: ${INTAVERN_OFFICIAL_WORLD_MANIFESTS:${INTAVERN_OFFICIAL_WORLD_MANIFEST:classpath:reference/worlds/emberfall-v1.json,classpath:reference/worlds/neon-abyss-v1.json,classpath:reference/worlds/ashen-wastes-v1.json,classpath:reference/worlds/orbital-frontier-v1.json,classpath:reference/worlds/last-haven-v1.json,classpath:reference/worlds/veiled-city-v1.json,classpath:reference/worlds/brass-skies-v1.json,classpath:reference/worlds/drowned-bell-v1.json,classpath:reference/worlds/red-dust-frontier-v1.json,classpath:reference/worlds/rain-noir-v1.json}}

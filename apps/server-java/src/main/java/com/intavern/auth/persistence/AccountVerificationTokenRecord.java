@@ -6,6 +6,7 @@ public record AccountVerificationTokenRecord(
   String id,
   String accountId,
   Instant expiresAt,
-  Instant usedAt
+  Instant usedAt,
+  Instant invalidatedAt
 ) {
 }

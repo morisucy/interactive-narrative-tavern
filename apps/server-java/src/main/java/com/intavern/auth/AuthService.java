@@ -14,7 +14,6 @@ import com.intavern.auth.model.AuthPayloads.SessionPayload;
 import com.intavern.auth.model.AuthPayloads.AccountPayload;
 import com.intavern.auth.model.AuthPayloads.RegistrationResponse;
 import com.intavern.auth.persistence.ClientMenuRecord;
-import com.intavern.auth.persistence.AccountVerificationTokenInsert;
 import com.intavern.auth.persistence.AccountVerificationTokenRecord;
 import com.intavern.auth.persistence.AuthMapper;
 import com.intavern.auth.persistence.AuthRegistrationInsert;
@@ -27,7 +26,6 @@ import com.intavern.auth.persistence.QuotaPlanRecord;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.config.AppProperties;
-import com.intavern.config.EmailVerificationProperties;
 import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.security.AccessTokenLoginState;
 import com.intavern.security.PasswordHasher;
@@ -59,8 +57,7 @@ public class AuthService {
   private final AccessTokenLoginState accessTokenLoginState;
   private final BooleanSupplier emailVerificationBypass;
   private final boolean testConsoleAvailable;
-  private final long emailVerificationTokenTtlSeconds;
-  private final VerificationDelivery verificationDelivery;
+  private final AccountVerificationMailService verificationMailService;
   private final long accessTokenTtlSeconds;
   private final long refreshTokenTtlSeconds;
   private final QuotaService quotaService;
@@ -74,8 +71,7 @@ public class AuthService {
     AppProperties appProperties,
     Clock clock,
     AccessTokenLoginState accessTokenLoginState,
-    EmailVerificationProperties emailVerificationProperties,
-    VerificationDelivery verificationDelivery,
+    AccountVerificationMailService verificationMailService,
     TestScenarioRegistry testScenarios,
     TestConsoleAvailability testConsoleAvailability,
     QuotaService quotaService
@@ -89,8 +85,7 @@ public class AuthService {
       clock,
       accessTokenLoginState,
       () -> testScenarios.isActive(TestScenarioCode.EMAIL_VERIFICATION_BYPASS, "global"),
-      emailVerificationProperties.tokenTtlSeconds(),
-      verificationDelivery,
+      verificationMailService,
       testConsoleAvailability.available(),
       quotaService
     );
@@ -117,8 +112,14 @@ public class AuthService {
       clock,
       accessTokenLoginState,
       () -> emailVerificationBypass,
-      emailVerificationTokenTtlSeconds,
-      verificationDelivery,
+      new AccountVerificationMailService(
+        authMapper,
+        tokenService,
+        clock,
+        emailVerificationTokenTtlSeconds,
+        60,
+        verificationDelivery
+      ),
       true,
       null
     );
@@ -133,8 +134,7 @@ public class AuthService {
     Clock clock,
     AccessTokenLoginState accessTokenLoginState,
     BooleanSupplier emailVerificationBypass,
-    long emailVerificationTokenTtlSeconds,
-    VerificationDelivery verificationDelivery,
+    AccountVerificationMailService verificationMailService,
     boolean testConsoleAvailable,
     QuotaService quotaService
   ) {
@@ -145,8 +145,7 @@ public class AuthService {
     this.accessTokenLoginState = accessTokenLoginState;
     this.emailVerificationBypass = emailVerificationBypass;
     this.testConsoleAvailable = testConsoleAvailable;
-    this.emailVerificationTokenTtlSeconds = emailVerificationTokenTtlSeconds;
-    this.verificationDelivery = verificationDelivery;
+    this.verificationMailService = verificationMailService;
     this.accessTokenTtlSeconds = accessTokenTtlSeconds;
     this.refreshTokenTtlSeconds = refreshTokenTtlSeconds;
     this.quotaService = quotaService;
@@ -201,16 +200,7 @@ public class AuthService {
     if (emailVerificationBypass) {
       assignBaselineAccess(accountId, registeredAt);
     } else {
-      String verificationToken = tokenService.newRefreshToken();
-      Instant expiresAt = registeredAt.plusSeconds(emailVerificationTokenTtlSeconds);
-      authMapper.insertVerificationToken(new AccountVerificationTokenInsert(
-        UUID.randomUUID().toString(),
-        accountId,
-        tokenService.sha256Hex(verificationToken),
-        expiresAt,
-        registeredAt
-      ));
-      verificationDelivery.deliver(email, verificationToken, expiresAt);
+      verificationMailService.queueInitial(accountId, email, registeredAt);
     }
 
     AuthAccountRecord account = authMapper.findAccountById(accountId)
@@ -231,7 +221,7 @@ public class AuthService {
     AccountVerificationTokenRecord token = authMapper
       .findVerificationTokenForUpdate(tokenService.sha256Hex(verificationToken))
       .orElseThrow(() -> new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID));
-    if (token.usedAt() != null || !token.expiresAt().isAfter(verifiedAt)) {
+    if (token.usedAt() != null || token.invalidatedAt() != null || !token.expiresAt().isAfter(verifiedAt)) {
       throw new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID);
     }
     AuthAccountRecord pendingAccount = authMapper

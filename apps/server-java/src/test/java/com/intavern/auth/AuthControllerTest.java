@@ -20,6 +20,8 @@ import com.intavern.auth.persistence.AuthSessionRotate;
 import com.intavern.auth.persistence.AuthAccountRecord;
 import com.intavern.auth.persistence.FeatureFlagRecord;
 import com.intavern.auth.persistence.QuotaPlanRecord;
+import com.intavern.auth.persistence.VerificationMailDeliveryInsert;
+import com.intavern.auth.persistence.VerificationMailDeliveryRecord;
 import com.intavern.common.error.GlobalExceptionHandler;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
@@ -196,6 +198,11 @@ class AuthControllerTest {
     }
 
     @Override
+    public Optional<AuthAccountRecord> findAccountByIdForUpdate(String accountId) {
+      return findAccountById(accountId);
+    }
+
+    @Override
     public int insertRegisteredAccount(AuthRegistrationInsert registration) {
       accountsById.put(registration.id(), new AuthAccountRecord(
         registration.id(),
@@ -246,6 +253,40 @@ class AuthControllerTest {
 
     @Override
     public void insertVerificationToken(AccountVerificationTokenInsert token) {
+    }
+
+    @Override
+    public void insertVerificationMailDelivery(VerificationMailDeliveryInsert delivery) {
+    }
+
+    @Override
+    public Optional<VerificationMailDeliveryRecord> findLatestVerificationMailDelivery(String accountId) {
+      return Optional.empty();
+    }
+
+    @Override
+    public List<VerificationMailDeliveryRecord> listVerificationMailDeliveries(String accountId) {
+      return List.of();
+    }
+
+    @Override
+    public int markVerificationMailDeliverySent(String deliveryId, Instant attemptedAt) {
+      return 1;
+    }
+
+    @Override
+    public int markVerificationMailDeliveryFailed(String deliveryId, String errorCode, Instant attemptedAt) {
+      return 1;
+    }
+
+    @Override
+    public int invalidateUnusedVerificationTokens(String accountId, Instant invalidatedAt) {
+      return 0;
+    }
+
+    @Override
+    public List<String> lockUnusedVerificationTokens(String accountId) {
+      return List.of();
     }
 
     @Override

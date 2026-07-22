@@ -14,10 +14,9 @@ public class VerificationDeliveryConfig {
   @Bean
   @ConditionalOnMissingBean(VerificationDelivery.class)
   VerificationDelivery deferredVerificationDelivery() {
-    return (email, verificationToken, expiresAt) -> LOGGER.warn(
-      "Email verification delivery is unavailable email={} expiresAt={}",
-      email,
-      expiresAt
-    );
+    return (email, verificationToken, expiresAt) -> {
+      LOGGER.warn("Email verification delivery is unavailable expiresAt={}", expiresAt);
+      throw new IllegalStateException("Email verification delivery is unavailable");
+    };
   }
 }

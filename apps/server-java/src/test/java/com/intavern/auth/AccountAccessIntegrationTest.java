@@ -1,7 +1,10 @@
 package com.intavern.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import cn.dev33.satoken.stp.StpUtil;
@@ -12,6 +15,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -198,8 +202,19 @@ class AccountAccessIntegrationTest {
       .build());
 
     ArgumentCaptor<String> tokenCaptor = ArgumentCaptor.forClass(String.class);
-    verify(verificationDelivery).deliver(eq(email), tokenCaptor.capture(), org.mockito.ArgumentMatchers.any(Instant.class));
+    verify(verificationDelivery, timeout(5_000))
+      .deliver(eq(email), tokenCaptor.capture(), org.mockito.ArgumentMatchers.any(Instant.class));
     String verificationToken = tokenCaptor.getValue();
+    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+      assertThat(jdbcTemplate.queryForMap("""
+        SELECT "status", "attemptCount", "lastErrorCode"
+        FROM "AccountMailDelivery"
+        WHERE "userId" = (SELECT "id" FROM "User" WHERE "email" = ?)
+        """, email))
+        .containsEntry("status", "SENT")
+        .containsEntry("attemptCount", 1)
+        .containsEntry("lastErrorCode", null)
+    );
 
     HttpResponse<String> verified = send(HttpRequest.newBuilder(uri("/api/v1/auth/verify-email"))
       .header("Content-Type", "application/json")
@@ -224,6 +239,31 @@ class AccountAccessIntegrationTest {
     assertThat(reused.statusCode()).isEqualTo(400);
     assertThat(OBJECT_MAPPER.readTree(reused.body()).at("/code").asText())
       .isEqualTo("VERIFICATION_TOKEN_INVALID");
+  }
+
+  @Test
+  void mailOutageLeavesThePendingAccountAndRetryableDeliveryState() throws Exception {
+    String email = "mail-outage@example.com";
+    doThrow(new IllegalStateException("simulated mail outage"))
+      .when(verificationDelivery).deliver(eq(email), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+
+    HttpResponse<String> registration = register(email, "MailOutage123456!", "mail-outage");
+
+    assertThat(registration.statusCode()).as(registration.body()).isEqualTo(200);
+    assertThat(OBJECT_MAPPER.readTree(registration.body()).at("/data/verificationRequired").asBoolean()).isTrue();
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"status\"::text FROM \"User\" WHERE \"email\" = ?", String.class, email
+    )).isEqualTo("PENDING_VERIFICATION");
+    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+      assertThat(jdbcTemplate.queryForMap("""
+        SELECT "status", "attemptCount", "lastErrorCode"
+        FROM "AccountMailDelivery"
+        WHERE "userId" = (SELECT "id" FROM "User" WHERE "email" = ?)
+        """, email))
+        .containsEntry("status", "RETRYABLE_FAILED")
+        .containsEntry("attemptCount", 1)
+        .containsEntry("lastErrorCode", "DELIVERY_UNAVAILABLE")
+    );
   }
 
   @Test

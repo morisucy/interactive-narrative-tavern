@@ -186,6 +186,10 @@ _Avoid_: Reused Character, reopened Adventure, client cycle state
 A revocable period of authenticated access for one Account; it is unrelated to an Adventure.
 _Avoid_: Session, game session
 
+**Verification Delivery（验证投递）**:
+A durable record of one attempt to deliver an expiring Account email-verification token, including its retryable outcome without storing the raw token.
+_Avoid_: Email log, verified Account, Authentication Session
+
 ## Operations
 
 **Test Console（测试控制台）**:

@@ -12,6 +12,8 @@ import com.intavern.admin.persistence.AdminMenuRow;
 import com.intavern.admin.persistence.AdminFeatureRow;
 import com.intavern.admin.persistence.AdminSessionRow;
 import com.intavern.admin.persistence.AdminTurnDiagnosticsRow;
+import com.intavern.auth.AccountVerificationMailService;
+import com.intavern.auth.persistence.VerificationMailDeliveryRecord;
 import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -32,10 +35,21 @@ public class AdminService {
 
   private final AdminMapper adminMapper;
   private final Clock clock;
+  private final AccountVerificationMailService verificationMailService;
 
-  public AdminService(AdminMapper adminMapper, Clock clock) {
+  @Autowired
+  public AdminService(
+    AdminMapper adminMapper,
+    Clock clock,
+    AccountVerificationMailService verificationMailService
+  ) {
     this.adminMapper = adminMapper;
     this.clock = clock;
+    this.verificationMailService = verificationMailService;
+  }
+
+  AdminService(AdminMapper adminMapper, Clock clock) {
+    this(adminMapper, clock, null);
   }
 
   public PageResponse<AdminAccountPayload> listAccounts(AuthenticatedPrincipal principal, int page, int limit) {
@@ -205,6 +219,35 @@ public class AdminService {
       principal.accountId(), accountId, "ACCOUNT_RESTORED", reason, "ACTIVE", requestId, changedAt
     );
     return toPayload(adminMapper.findAccountById(accountId));
+  }
+
+  @Transactional
+  public VerificationDeliveryCommandPayload resendVerification(
+    AuthenticatedPrincipal principal,
+    String accountId,
+    String reason,
+    String requestId
+  ) {
+    VerificationMailDeliveryRecord delivery = verificationMailService.resend(accountId);
+    auditSupport(
+      principal.accountId(), accountId, "ACCOUNT_VERIFICATION_DELIVERY_RESENT", reason,
+      "QUEUED;deliveryId=" + delivery.deliveryId(), requestId, clock.instant()
+    );
+    return new VerificationDeliveryCommandPayload(delivery.deliveryId(), "QUEUED");
+  }
+
+  public List<VerificationDeliveryPayload> listVerificationDeliveries(
+    AuthenticatedPrincipal principal,
+    String accountId
+  ) {
+    return verificationMailService.list(accountId).stream().map(this::toPayload).toList();
+  }
+
+  private VerificationDeliveryPayload toPayload(VerificationMailDeliveryRecord delivery) {
+    return new VerificationDeliveryPayload(
+      delivery.deliveryId(), delivery.status(), delivery.attemptCount(), delivery.lastAttemptAt(),
+      delivery.lastErrorCode(), delivery.expiresAt(), delivery.createdAt(), delivery.updatedAt()
+    );
   }
 
   private void auditSupport(
@@ -558,6 +601,21 @@ public class AdminService {
     Instant createdAt,
     Instant lastLoginAt
   ) {
+  }
+
+  public record VerificationDeliveryPayload(
+    String deliveryId,
+    String status,
+    int attemptCount,
+    Instant lastAttemptAt,
+    String lastErrorCode,
+    Instant expiresAt,
+    Instant createdAt,
+    Instant updatedAt
+  ) {
+  }
+
+  public record VerificationDeliveryCommandPayload(String deliveryId, String status) {
   }
 
   public record AdminAttemptDiagnosticsPayload(

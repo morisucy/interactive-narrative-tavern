@@ -17,6 +17,8 @@ Expand the Test Console and persisted Job Runner for all M2 capabilities. Add pr
 - [ ] Test Scenario catalog covers SSE disconnect/late chunk, upload failure, World validation/review, mail failure, Redis/MinIO/Jenkins degradation, Job pause, lease expiry, crash boundaries, and duplicate delivery.
 - [ ] Every scenario declares scope, TTL, expected capability effect, cleanup, and visible active status and resets automatically.
 - [ ] Job Runner can be enabled/disabled by runtime role, claims PostgreSQL leases exclusively, renews or expires them safely, and exposes backlog/retry/dead-letter diagnostics.
+- [ ] On startup and during polling, the Job Runner reclaims stranded verification deliveries left in `PENDING` after commit or process exit and dispatches them from a protected recoverable payload, or atomically replaces the expired/unrecoverable verification token before dispatch.
+- [ ] Verification delivery handlers make terminal transitions idempotently: duplicate claims or redelivery cannot send or record more than one successful decision for the same delivery, and stale workers cannot overwrite a terminal state.
 - [ ] Replaying any handler is idempotent and cannot duplicate Turn, Usage, mail decision, World Revision, review decision, or Audit event.
 - [ ] Named fixtures create scenarios through domain services or disposable environment rebuild and never execute arbitrary SQL.
 - [ ] Test Console cannot change Permission, ownership, quota facts, Adventure Rules, host time, deployment, or backup state.

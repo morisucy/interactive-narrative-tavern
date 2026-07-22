@@ -94,6 +94,12 @@
     WHERE u."id" = #{accountId}
   </select>
 
+  <select id="findAccountByIdForUpdate" resultMap="AuthAccountRecordMap">
+    <include refid="AuthAccountSelect"/>
+    WHERE u."id" = #{accountId}
+    FOR UPDATE OF u
+  </select>
+
   <insert id="insertRegisteredAccount">
     INSERT INTO "User" (
       "id", "email", "nickname", "passwordHash", "role", "status", "registerSource",
@@ -156,12 +162,92 @@
     )
   </insert>
 
+  <insert id="insertVerificationMailDelivery">
+    INSERT INTO "AccountMailDelivery" (
+      "id", "userId", "verificationTokenId", "kind", "status",
+      "attemptCount", "expiresAt", "createdAt", "updatedAt"
+    ) VALUES (
+      #{id}, #{accountId}, #{verificationTokenId}, 'EMAIL_VERIFICATION', 'PENDING',
+      0, #{expiresAt}, #{createdAt}, #{createdAt}
+    )
+  </insert>
+
+  <select id="findLatestVerificationMailDelivery"
+          resultType="com.intavern.auth.persistence.VerificationMailDeliveryRecord">
+    SELECT
+      "id" AS "deliveryId",
+      "userId" AS "accountId",
+      "status",
+      "attemptCount",
+      "lastAttemptAt",
+      "lastErrorCode",
+      "expiresAt",
+      "createdAt",
+      "updatedAt"
+    FROM "AccountMailDelivery"
+    WHERE "userId" = #{accountId} AND "kind" = 'EMAIL_VERIFICATION'
+    ORDER BY "createdAt" DESC, "id" DESC
+    LIMIT 1
+  </select>
+
+  <select id="listVerificationMailDeliveries"
+          resultType="com.intavern.auth.persistence.VerificationMailDeliveryRecord">
+    SELECT
+      "id" AS "deliveryId",
+      "userId" AS "accountId",
+      "status",
+      "attemptCount",
+      "lastAttemptAt",
+      "lastErrorCode",
+      "expiresAt",
+      "createdAt",
+      "updatedAt"
+    FROM "AccountMailDelivery"
+    WHERE "userId" = #{accountId} AND "kind" = 'EMAIL_VERIFICATION'
+    ORDER BY "createdAt" DESC, "id" DESC
+  </select>
+
+  <update id="markVerificationMailDeliverySent">
+    UPDATE "AccountMailDelivery"
+    SET "status" = 'SENT',
+        "attemptCount" = "attemptCount" + 1,
+        "lastAttemptAt" = #{attemptedAt},
+        "lastErrorCode" = NULL,
+        "updatedAt" = #{attemptedAt}
+    WHERE "id" = #{deliveryId} AND "status" = 'PENDING'
+  </update>
+
+  <update id="markVerificationMailDeliveryFailed">
+    UPDATE "AccountMailDelivery"
+    SET "status" = 'RETRYABLE_FAILED',
+        "attemptCount" = "attemptCount" + 1,
+        "lastAttemptAt" = #{attemptedAt},
+        "lastErrorCode" = #{errorCode},
+        "updatedAt" = #{attemptedAt}
+    WHERE "id" = #{deliveryId} AND "status" = 'PENDING'
+  </update>
+
+  <update id="invalidateUnusedVerificationTokens">
+    UPDATE "AccountVerificationToken"
+    SET "invalidatedAt" = #{invalidatedAt}
+    WHERE "userId" = #{accountId} AND "usedAt" IS NULL AND "invalidatedAt" IS NULL
+  </update>
+
+  <select id="lockUnusedVerificationTokens" resultType="string">
+    SELECT "id"
+    FROM "AccountVerificationToken"
+    WHERE "userId" = #{accountId} AND "usedAt" IS NULL AND "invalidatedAt" IS NULL
+    ORDER BY "createdAt", "id"
+    FOR UPDATE
+  </select>
+
   <select id="findVerificationTokenForUpdate" resultType="com.intavern.auth.persistence.AccountVerificationTokenRecord">
     SELECT
       "id",
       "userId" AS "accountId",
       "expiresAt",
-      "usedAt"
+      "usedAt",
+      "invalidatedAt"
     FROM "AccountVerificationToken"
     WHERE "tokenHash" = #{tokenHash}
     FOR UPDATE

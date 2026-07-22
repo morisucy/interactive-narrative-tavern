@@ -13,6 +13,8 @@ public interface AuthMapper {
 
   Optional<AuthAccountRecord> findAccountById(@Param("accountId") String accountId);
 
+  Optional<AuthAccountRecord> findAccountByIdForUpdate(@Param("accountId") String accountId);
+
   int insertRegisteredAccount(AuthRegistrationInsert registration);
 
   void insertRegisteredProfile(AuthRegistrationInsert registration);
@@ -26,6 +28,32 @@ public interface AuthMapper {
   void assignRegisteredDefaultFeatures(@Param("accountId") String accountId, @Param("assignedAt") Instant assignedAt);
 
   void insertVerificationToken(AccountVerificationTokenInsert token);
+
+  void insertVerificationMailDelivery(VerificationMailDeliveryInsert delivery);
+
+  Optional<VerificationMailDeliveryRecord> findLatestVerificationMailDelivery(
+    @Param("accountId") String accountId
+  );
+
+  List<VerificationMailDeliveryRecord> listVerificationMailDeliveries(@Param("accountId") String accountId);
+
+  int markVerificationMailDeliverySent(
+    @Param("deliveryId") String deliveryId,
+    @Param("attemptedAt") Instant attemptedAt
+  );
+
+  int markVerificationMailDeliveryFailed(
+    @Param("deliveryId") String deliveryId,
+    @Param("errorCode") String errorCode,
+    @Param("attemptedAt") Instant attemptedAt
+  );
+
+  int invalidateUnusedVerificationTokens(
+    @Param("accountId") String accountId,
+    @Param("invalidatedAt") Instant invalidatedAt
+  );
+
+  List<String> lockUnusedVerificationTokens(@Param("accountId") String accountId);
 
   Optional<AccountVerificationTokenRecord> findVerificationTokenForUpdate(@Param("tokenHash") String tokenHash);
 

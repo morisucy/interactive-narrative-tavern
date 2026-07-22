@@ -185,6 +185,75 @@ class AccountSupportAdminIntegrationTest {
     ).statusCode()).isEqualTo(409);
   }
 
+  @Test
+  void supportCanInspectAndResendVerificationWithoutForcingAccountActivation() throws Exception {
+    String email = "support-resend@example.com";
+    HttpResponse<String> registration = post(
+      "/api/v1/auth/register",
+      null,
+      "{\"email\":\"" + email + "\",\"password\":\"SupportResend123456!\",\"nickname\":\"resend\"}"
+    );
+    assertThat(registration.statusCode()).as(registration.body()).isEqualTo(200);
+    String accountId = accountIdByEmail(email);
+    jdbcTemplate.update(
+      "UPDATE \"AccountMailDelivery\" SET \"createdAt\" = CURRENT_TIMESTAMP - INTERVAL '2 minutes' " +
+        "WHERE \"userId\" = ?",
+      accountId
+    );
+
+    String adminToken = login("admin@example.com", "Admin123456!");
+    HttpResponse<String> resent = post(
+      "/api/v1/admin/accounts/" + accountId + "/verification-deliveries",
+      adminToken,
+      "{\"reason\":\"owner requested a new verification link\"}"
+    );
+
+    assertThat(resent.statusCode()).as(resent.body()).isEqualTo(200);
+    assertThat(data(resent).path("status").asText()).isEqualTo("QUEUED");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"AccountVerificationToken\" WHERE \"userId\" = ? AND \"invalidatedAt\" IS NOT NULL",
+      Integer.class, accountId
+    )).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"AccountVerificationToken\" WHERE \"userId\" = ? AND \"invalidatedAt\" IS NULL",
+      Integer.class, accountId
+    )).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"status\"::text FROM \"User\" WHERE \"id\" = ?", String.class, accountId
+    )).isEqualTo("PENDING_VERIFICATION");
+
+    awaitDeliveryStatus(accountId, "RETRYABLE_FAILED");
+    HttpResponse<String> deliveries = get(
+      "/api/v1/admin/accounts/" + accountId + "/verification-deliveries",
+      adminToken
+    );
+    assertThat(deliveries.statusCode()).as(deliveries.body()).isEqualTo(200);
+    assertThat(data(deliveries).get(0).path("status").asText()).isEqualTo("RETRYABLE_FAILED");
+    assertThat(data(deliveries).get(0).path("lastErrorCode").asText()).isEqualTo("DELIVERY_UNAVAILABLE");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT COUNT(*) FROM \"AuditLog\" WHERE \"action\" = 'ACCOUNT_VERIFICATION_DELIVERY_RESENT' " +
+        "AND \"targetId\" = ?",
+      Integer.class, accountId
+    )).isEqualTo(1);
+  }
+
+  private void awaitDeliveryStatus(String accountId, String expected) throws Exception {
+    long deadline = System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos();
+    while (System.nanoTime() < deadline) {
+      String status = jdbcTemplate.queryForObject(
+        "SELECT \"status\" FROM \"AccountMailDelivery\" WHERE \"userId\" = ? " +
+          "ORDER BY \"createdAt\" DESC, \"id\" DESC LIMIT 1",
+        String.class,
+        accountId
+      );
+      if (expected.equals(status)) {
+        return;
+      }
+      Thread.sleep(25);
+    }
+    throw new AssertionError("Verification Delivery did not reach " + expected);
+  }
+
   private String accountIdByEmail(String email) {
     return jdbcTemplate.queryForObject("SELECT \"id\" FROM \"User\" WHERE \"email\" = ?", String.class, email);
   }
