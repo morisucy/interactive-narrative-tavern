@@ -224,7 +224,8 @@
   </select>
 
   <select id="listProviderRequestDiagnostics" resultType="com.intavern.generation.persistence.ProviderRequestDiagnosticsRow">
-    SELECT request."attemptId", request."requestNo", request."modelProfileRevisionId",
+    SELECT request."attemptId", request."requestNo",
+      COALESCE(request."ephemeralModelProfileRevisionId", request."modelProfileRevisionId") AS "modelProfileRevisionId",
       request."providerRouteCode", request."status", request."providerModel", request."promptTokens",
       request."completionTokens", request."failureCode", request."startedAt",
       request."responseReceivedAt", request."completedAt", request."updatedAt"

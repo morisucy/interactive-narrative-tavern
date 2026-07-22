@@ -55,20 +55,35 @@ public class AccountProvisioningService {
       provisionActiveAccount(account);
       return FixtureAccountResult.CREATED;
     }
-    if (!account.id().equals(accountIdByEmail) || !account.email().equals(emailByAccountId)) {
+    if (accountIdByEmail == null || (emailByAccountId != null && !account.email().equals(emailByAccountId))) {
       throw new IllegalStateException("Fixture Account identity conflicts with existing data");
     }
 
+    // Existing local databases may contain the same fixture email under a legacy
+    // Prisma/CUID primary key. Reuse that durable identity instead of failing
+    // startup; the fixture remains protected against an ID/email collision.
+    AccountProvisioningSpec effectiveAccount = account.id().equals(accountIdByEmail)
+      ? account
+      : new AccountProvisioningSpec(
+        accountIdByEmail,
+        account.email(),
+        account.nickname(),
+        account.password(),
+        account.roleCode(),
+        account.quotaPlanCode(),
+        account.featureCodes()
+      );
+
     Instant now = clock.instant();
-    mapper.resetFixtureAccount(account.id(), account.nickname(), passwordHasher.hash(account.password()), now);
-    mapper.resetFixtureProfile(account.id(), account.nickname(), now);
-    mapper.revokeSessions(account.id(), now);
-    mapper.clearRoleAssignments(account.id());
-    mapper.clearQuotaAssignments(account.id());
-    mapper.clearFeatureAssignments(account.id());
-    mapper.assignRole(account.id(), account.roleCode(), now);
-    mapper.assignQuotaPlan(account.id(), account.quotaPlanCode(), now);
-    account.featureCodes().forEach(featureCode -> mapper.enableFeature(account.id(), featureCode, now));
+    mapper.resetFixtureAccount(effectiveAccount.id(), effectiveAccount.nickname(), passwordHasher.hash(effectiveAccount.password()), now);
+    mapper.resetFixtureProfile(effectiveAccount.id(), effectiveAccount.nickname(), now);
+    mapper.revokeSessions(effectiveAccount.id(), now);
+    mapper.clearRoleAssignments(effectiveAccount.id());
+    mapper.clearQuotaAssignments(effectiveAccount.id());
+    mapper.clearFeatureAssignments(effectiveAccount.id());
+    mapper.assignRole(effectiveAccount.id(), effectiveAccount.roleCode(), now);
+    mapper.assignQuotaPlan(effectiveAccount.id(), effectiveAccount.quotaPlanCode(), now);
+    effectiveAccount.featureCodes().forEach(featureCode -> mapper.enableFeature(effectiveAccount.id(), featureCode, now));
     return FixtureAccountResult.RESTORED;
   }
 

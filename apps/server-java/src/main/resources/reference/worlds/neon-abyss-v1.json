@@ -1,0 +1,58 @@
+{
+  "worldCode": "NEON_ABYSS",
+  "worldName": "霓虹深渊",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "霓虹深渊",
+  "theme": "赛博朋克",
+  "premise": "巨型企业垄断了城市的记忆与身份，街头佣兵必须在霓虹高楼、地下诊所和失控网络之间夺回自己的过去。",
+  "opening": {
+    "location": "下层城零号诊所",
+    "situation": "你的义眼刚刚重启，一段标记为最高机密的陌生记忆正在被企业追踪队远程擦除。"
+  },
+  "talents": [
+    { "id": "night_eyes", "name": "夜视义眼", "description": "能在无光环境中辨识热源与电子痕迹。" },
+    { "id": "data_miner", "name": "数据矿工", "description": "擅长从废弃终端和损坏芯片中提取情报。" },
+    { "id": "reflex_booster", "name": "反应超频", "description": "短时间提升神经反应，在突发冲突中抢占先机。" }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": { "hp": 3, "implant_load": 3, "street_cred": 3, "credits": 3 },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 14,
+    "choices": { "minimumCount": 1, "maximumCount": 6, "maximumTextLength": 300 },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "street_cred": 1 },
+      "FREE_TEXT": { "implant_load": 1 }
+    },
+    "events": [
+      {
+        "code": "CORP_TRACE",
+        "description": "企业追踪程序锁定了你的神经签名，义体负荷骤增。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 2,
+        "effects": { "implant_load": 2 }
+      },
+      {
+        "code": "DARKNET_CACHE",
+        "description": "一个匿名缓存暴露了企业账本，你获得信用点和街头声望。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 1,
+        "effects": { "credits": 1, "street_cred": 1 }
+      }
+    ],
+    "endings": [
+      { "type": "FLATLINED", "priority": 100, "attribute": "hp", "comparison": "LTE", "threshold": 0 },
+      { "type": "OVERLOADED", "priority": 90, "attribute": "implant_load", "comparison": "GTE", "threshold": 10 },
+      { "type": "STREET_LEGEND", "priority": 80, "attribute": "street_cred", "comparison": "GTE", "threshold": 10 },
+      { "type": "GHOST_RUNNER", "priority": 1, "atMaxTurns": true }
+    ]
+  }
+}

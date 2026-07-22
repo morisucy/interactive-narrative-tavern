@@ -30,12 +30,13 @@ public class EphemeralNarrativeModelClient implements NarrativeModelClient {
     GenerationCancellation cancellation
   ) {
     CompletableFuture<GenerationResponse> result = CompletableFuture.supplyAsync(() ->
-      registry.withConfigured(request.scenarioScope(), (profile, credential) -> {
-        if (!profile.revisionId().equals(request.modelProfileRevisionId())) {
-          throw new ScenarioModelException("Generation Attempt did not pin the active temporary Model Profile");
-        }
-        return transport.generate(profile, credential, request.prompt(), cancellation);
-      }).orElseThrow(() -> new ScenarioModelException("Temporary Model Profile is not active"))
+      registry.withResolved(
+        request.scenarioScope(),
+        request.modelProfileRevisionId(),
+        (profile, credential) -> transport.generate(profile, credential, request.prompt(), cancellation)
+      ).orElseThrow(() -> new ScenarioModelException(
+        "Pinned temporary Model Profile is not active"
+      ))
     );
     cancellation.onCancellation(() -> result.cancel(false));
     return result;

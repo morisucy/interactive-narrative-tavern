@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ModelEndpointPolicyTest {
@@ -41,6 +42,25 @@ class ModelEndpointPolicyTest {
     assertThatThrownBy(() -> policy.requirePublicHttps("https://private.example/v1"))
       .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> policy.requirePublicHttps("https://127.0.0.1/v1"))
+      .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void onlyAllowlistedHostsMayUseTheLocalProxyFakeIpRange() {
+    ModelEndpointPolicy fakeIpPolicy = new ModelEndpointPolicy(
+      host -> new java.net.InetAddress[] { address(198, 18, 0, 8) },
+      Set.of(" API.DEEPSEEK.COM ")
+    );
+    ModelEndpointPolicy privateIpPolicy = new ModelEndpointPolicy(
+      host -> new java.net.InetAddress[] { address(192, 168, 1, 2) },
+      Set.of("api.deepseek.com")
+    );
+
+    assertThat(fakeIpPolicy.requirePublicHttps("https://api.deepseek.com"))
+      .isEqualTo(URI.create("https://api.deepseek.com"));
+    assertThatThrownBy(() -> fakeIpPolicy.requirePublicHttps("https://provider.example"))
+      .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> privateIpPolicy.requirePublicHttps("https://api.deepseek.com"))
       .isInstanceOf(IllegalArgumentException.class);
   }
 

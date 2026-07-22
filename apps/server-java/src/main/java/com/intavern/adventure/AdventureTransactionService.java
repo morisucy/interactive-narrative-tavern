@@ -34,6 +34,7 @@ import com.intavern.adventure.persistence.AdventureTurnRow;
 import com.intavern.adventure.persistence.CharacterInsert;
 import com.intavern.adventure.persistence.GenerationAttemptRow;
 import com.intavern.adventure.persistence.OpeningReferenceRecord;
+import com.intavern.generation.GenerationProviderOverrideResolver;
 import com.intavern.generation.NarrativeModelClient.GenerationResponse;
 import com.intavern.quota.QuotaService;
 import com.intavern.common.error.BusinessException;
@@ -57,6 +58,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AdventureTransactionService {
 
+  private static final String EPHEMERAL_AVAILABILITY_RESPONSE_CONTRACT = """
+    Return ONLY one compact raw JSON object. No Markdown, code fence, explanation, or extra fields.
+    Schema: {"narrative":"...","choices":["..."]}.
+    Use Simplified Chinese and no emoji.
+    narrative must contain 20-120 Chinese characters.
+    choices must contain exactly one distinct non-empty option of 2-20 Chinese characters.
+    The combined narrative and choice text must not exceed 140 Chinese characters.
+    """;
+
   private static final TypeReference<Map<String, Integer>> ATTRIBUTE_MAP = new TypeReference<>() {
   };
   private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
@@ -68,6 +78,7 @@ public class AdventureTransactionService {
   private final AdventureRules adventureRules;
   private final GenerationTransactionService generationTransactions;
   private final QuotaService quotaService;
+  private final GenerationProviderOverrideResolver providerOverrides;
 
   public AdventureTransactionService(
     AdventureMapper mapper,
@@ -75,7 +86,8 @@ public class AdventureTransactionService {
     Clock clock,
     AdventureRules adventureRules,
     GenerationTransactionService generationTransactions,
-    QuotaService quotaService
+    QuotaService quotaService,
+    GenerationProviderOverrideResolver providerOverrides
   ) {
     this.mapper = mapper;
     this.objectMapper = objectMapper;
@@ -83,6 +95,7 @@ public class AdventureTransactionService {
     this.adventureRules = adventureRules;
     this.generationTransactions = generationTransactions;
     this.quotaService = quotaService;
+    this.providerOverrides = providerOverrides;
   }
 
   @Transactional
@@ -374,8 +387,9 @@ public class AdventureTransactionService {
     Instant now = clock.instant();
     OpeningReferenceRecord reference = mapper.findOpeningReference(principal.accountId(), adventureId, now)
       .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
+    String ephemeralRevisionId = providerOverrides.activeRevisionId(principal.accountId()).orElse(null);
     String attemptId = UUID.randomUUID().toString();
-    String prompt = openingPrompt(reference, adventure);
+    String prompt = providerPrompt(openingPrompt(reference, adventure), ephemeralRevisionId);
     mapper.insertOpeningAttempt(
       attemptId,
       adventureId,
@@ -383,6 +397,7 @@ public class AdventureTransactionService {
       request.commandId(),
       request.expectedVersion(),
       reference.modelProfileRevisionId(),
+      ephemeralRevisionId,
       reference.generationPolicyReleaseId(),
       prompt,
       traceId,
@@ -469,9 +484,11 @@ public class AdventureTransactionService {
     OpeningReferenceRecord reference = mapper.findOpeningReference(principal.accountId(), adventureId, now)
       .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
     String kind = hasChoice ? "CHOICE" : "FREE_TEXT";
+    String ephemeralRevisionId = providerOverrides.activeRevisionId(principal.accountId()).orElse(null);
     String attemptId = UUID.randomUUID().toString();
-    String prompt = intentPrompt(
-      reference, adventure, hasChoice ? request.choiceId().trim() : freeText
+    String prompt = providerPrompt(
+      intentPrompt(reference, adventure, hasChoice ? request.choiceId().trim() : freeText),
+      ephemeralRevisionId
     );
     mapper.insertIntentAttempt(
       attemptId,
@@ -484,6 +501,7 @@ public class AdventureTransactionService {
       hasChoice ? request.choiceId().trim() : null,
       hasFreeText ? freeText : null,
       reference.modelProfileRevisionId(),
+      ephemeralRevisionId,
       reference.generationPolicyReleaseId(),
       prompt,
       traceId,
@@ -825,6 +843,16 @@ public class AdventureTransactionService {
       Current Adventure Snapshot: %s
       Player Intent: %s
       """.formatted(reference.worldManifestJson(), adventure.snapshotJson(), intent);
+  }
+
+  private String providerPrompt(String prompt, String ephemeralRevisionId) {
+    if (ephemeralRevisionId == null) {
+      return prompt;
+    }
+    return EPHEMERAL_AVAILABILITY_RESPONSE_CONTRACT
+      + "\n"
+      + prompt
+      + "\nReturn only the JSON object.";
   }
 
   private BusinessException conflict(AdventureRow adventure) {

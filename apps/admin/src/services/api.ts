@@ -2,6 +2,7 @@ import {
   createJavaApiClient,
   createMemoryAccessTokenStore,
   type components,
+  type operations,
 } from '../../../../packages/api-client/src'
 
 type ApiEnvelope<T> = {
@@ -42,6 +43,7 @@ export type ActivateScenarioRequest = components['schemas']['ActivateScenarioReq
 export type ConfigureEphemeralProviderRequest = components['schemas']['ConfigureEphemeralProviderRequest']
 export type EphemeralModelProfile = components['schemas']['EphemeralModelProfile']
 export type EphemeralProviderProbe = components['schemas']['EphemeralProviderProbe']
+export type DisableEphemeralProviderRequest = operations['disableProvider']['parameters']['query']
 export type FixtureResult = components['schemas']['FixtureResult']
 export type QuotaSummary = components['schemas']['QuotaSummary']
 export type QuotaAdjustment = components['schemas']['QuotaAdjustmentRecord']
@@ -517,9 +519,11 @@ export function configureEphemeralProvider(
   return requestWithRefresh(() => javaApi.PUT('/api/v1/admin/test-console/ephemeral-provider', { body }))
 }
 
-export function disableEphemeralProvider(scope: string): Promise<Record<string, boolean>> {
+export function disableEphemeralProvider(
+  query: DisableEphemeralProviderRequest,
+): Promise<Record<string, boolean>> {
   return requestWithRefresh(() => javaApi.DELETE('/api/v1/admin/test-console/ephemeral-provider', {
-    params: { query: { scope } },
+    params: { query },
   }))
 }
 

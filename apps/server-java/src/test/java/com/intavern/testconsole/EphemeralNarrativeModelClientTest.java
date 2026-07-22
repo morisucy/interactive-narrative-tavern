@@ -45,23 +45,54 @@ class EphemeralNarrativeModelClientTest {
   }
 
   @Test
-  void rejectsAnAttemptThatDidNotPinTheCurrentEphemeralRevision() throws Exception {
+  void rejectsAPinnedAttemptAfterTheProviderIsReconfiguredInsteadOfUsingTheNewCredential() throws Exception {
     ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new InetAddress[] {
       InetAddress.getByAddress(new byte[] { 8, 8, 4, 4 })
     });
     EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
-    registry.configure("global", "https://provider.example/v1", "test-model", "key".toCharArray(), 60);
+    EphemeralModelProfile original = registry.configure(
+      "global", "https://provider.example/v1", "original-model", "original-key".toCharArray(), 60
+    );
+    registry.configure(
+      "global", "https://provider.example/v1", "replacement-model", "replacement-key".toCharArray(), 60,
+      original.revisionId()
+    );
     EphemeralNarrativeModelClient client = new EphemeralNarrativeModelClient(
       registry,
       new SuccessfulTransport()
     );
 
     assertThatThrownBy(() -> client.generate(
-      new GenerationRequest("attempt-1", "stale-ephemeral-revision", "Prompt", "global"),
+      new GenerationRequest("attempt-1", original.revisionId(), "Prompt", "global"),
       new GenerationCancellation()
     ).toCompletableFuture().join())
       .isInstanceOf(CompletionException.class)
-      .hasCauseInstanceOf(ScenarioModelException.class);
+      .hasCauseInstanceOf(ScenarioModelException.class)
+      .hasRootCauseMessage("Pinned temporary Model Profile is not active");
+  }
+
+  @Test
+  void rejectsAPinnedAttemptAfterItsCredentialIsDisabled() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new InetAddress[] {
+      InetAddress.getByAddress(new byte[] { 8, 8, 4, 4 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile original = registry.configure(
+      "global", "https://provider.example/v1", "original-model", "original-key".toCharArray(), 60
+    );
+    registry.disable("global", original.revisionId());
+    EphemeralNarrativeModelClient client = new EphemeralNarrativeModelClient(
+      registry,
+      new SuccessfulTransport()
+    );
+
+    assertThatThrownBy(() -> client.generate(
+      new GenerationRequest("attempt-1", original.revisionId(), "Prompt", "global"),
+      new GenerationCancellation()
+    ).toCompletableFuture().join())
+      .isInstanceOf(CompletionException.class)
+      .hasCauseInstanceOf(ScenarioModelException.class)
+      .hasRootCauseMessage("Pinned temporary Model Profile is not active");
   }
 
   private static final class SuccessfulTransport implements EphemeralProviderTransport {

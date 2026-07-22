@@ -4,6 +4,7 @@ public record ProviderRequestRow(
   String attemptId,
   int requestNo,
   String modelProfileRevisionId,
+  String ephemeralModelProfileRevisionId,
   String providerRouteCode,
   String status,
   String rawResponseText,

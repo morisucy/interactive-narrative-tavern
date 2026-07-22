@@ -28,7 +28,11 @@ public class GenerationTransactionService {
   private final ObjectMapper objectMapper;
   private final Clock clock;
 
-  public GenerationTransactionService(AdventureMapper mapper, ObjectMapper objectMapper, Clock clock) {
+  public GenerationTransactionService(
+    AdventureMapper mapper,
+    ObjectMapper objectMapper,
+    Clock clock
+  ) {
     this.mapper = mapper;
     this.objectMapper = objectMapper;
     this.clock = clock;
@@ -104,9 +108,13 @@ public class GenerationTransactionService {
     if (routes.isEmpty()) {
       throw new IllegalStateException("Pinned Model Profile Revision has no provider route");
     }
-    String route = routes.get(Math.min(context.requestNo() - 1, routes.size() - 1));
+    String ephemeralRevisionId = context.ephemeralModelProfileRevisionId();
+    String route = ephemeralRevisionId == null
+      ? routes.get(Math.min(context.requestNo() - 1, routes.size() - 1))
+      : "test-ephemeral";
     mapper.insertProviderRequest(
-      attemptId, context.requestNo(), context.modelProfileRevisionId(), route, clock.instant()
+      attemptId, context.requestNo(), context.modelProfileRevisionId(), ephemeralRevisionId,
+      route, clock.instant()
     );
     return new ProviderRequestStart(context.requestNo(), route);
   }

@@ -165,7 +165,8 @@ public class AdventureGenerationExecutor {
       try {
         NarrativeModelClient.GenerationResponse generation = modelClient.generate(
           new NarrativeModelClient.GenerationRequest(
-            work.attemptId(), work.modelProfileRevisionId(), work.promptSnapshot(), work.accountId(),
+            work.attemptId(), effectiveModelProfileRevisionId(work, providerRequest),
+            work.promptSnapshot(), work.accountId(),
             providerRequest.requestNo(), providerRequest.providerRouteCode()
           ),
           cancellation
@@ -222,6 +223,15 @@ public class AdventureGenerationExecutor {
       }
       recovered = false;
     }
+  }
+
+  private String effectiveModelProfileRevisionId(
+    GenerationAttemptRow work,
+    ProviderRequestRow providerRequest
+  ) {
+    return providerRequest.ephemeralModelProfileRevisionId() == null
+      ? work.modelProfileRevisionId()
+      : providerRequest.ephemeralModelProfileRevisionId();
   }
 
   private GenerationAttemptPayload validateAndCommit(

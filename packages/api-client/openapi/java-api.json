@@ -2161,6 +2161,10 @@
           "baseUrl" : {
             "type" : "string"
           },
+          "expectedRevisionId" : {
+            "pattern" : "[A-Za-z0-9_-]{1,160}",
+            "type" : "string"
+          },
           "model" : {
             "type" : "string"
           },
@@ -2297,19 +2301,6 @@
           }
         },
         "required" : [ "outputContract", "policyName", "reason", "rules", "worldSchemaVersion" ],
-        "type" : "object"
-      },
-      "GenerationPolicyRules" : {
-        "properties" : {
-          "maxProviderRequests" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "requiresStructuredOutput" : {
-            "type" : "boolean"
-          }
-        },
-        "required" : [ "maxProviderRequests", "requiresStructuredOutput" ],
         "type" : "object"
       },
       "CreateLegacyCharacterRequest" : {
@@ -2792,6 +2783,19 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "GenerationPolicyRules" : {
+        "properties" : {
+          "maxProviderRequests" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requiresStructuredOutput" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "maxProviderRequests", "requiresStructuredOutput" ],
         "type" : "object"
       },
       "GovernanceRevisionPayload" : {
@@ -5857,6 +5861,13 @@
         "parameters" : [ {
           "in" : "query",
           "name" : "scope",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "revisionId",
           "required" : true,
           "schema" : {
             "type" : "string"

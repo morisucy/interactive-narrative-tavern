@@ -2,7 +2,7 @@
 
 ## 审计范围
 
-本文记录 2026-07-20 核实的本地配置、仓库清理、Docker 运行状态、管理员登录信息和聚焦验证结果。本文是运维交接记录，不替代产品路线图或架构 ADR。
+本文记录 2026-07-20 核实的本地配置、仓库清理、Docker 运行状态和管理员登录信息，并在 2026-07-22 补充最新验证结果。本文是运维交接记录，不替代产品路线图或架构 ADR。
 
 ## 已确认的配置事实
 
@@ -34,6 +34,9 @@ model_reasoning_effort = "xhigh"
 - `.kiro/` 保留在本地，因为现有迁移计划明确将其视为无关的工具目录；该目录只忽略，不删除。
 - `config/cutover-e2e.env` 和 `config/cutover-fail.env` 已保留并忽略。它们包含本地数据库、MinIO、JWT 和 bootstrap 配置，禁止进入版本控制。
 - `apps/web/package-lock.json` 原有修改未被更改或暂存。
+- `infra/env/postgres.env`、`minio.env` 和 `pgadmin.env` 是由配置渲染器生成的凭据文件，已停止由 Git 跟踪并改为 `infra/env/*.env` 统一忽略；本机文件和 Docker volume 均未删除。`infra:up` 现在会先读取 `config/local-stack.env` 自动渲染，再启动 Compose，fresh clone 不依赖仓库内预置密码文件。
+- `config/local-stack.env.example` 已移除绑定当前用户下载目录的绝对路径，默认按 checkout 根目录解析；需要非默认位置时才显式覆盖路径变量。
+- 历史 `scratch.html` 已删除，并用 `.gitattributes` 禁止在普通 diff 中再次展开其旧内容。该删除不会清除 Git 历史；其中曾出现的真实形态 Provider Key 必须继续按已泄露处理并轮换，不能恢复使用。
 
 以下正式仓库协作文档已纳入版本控制：
 
@@ -113,17 +116,44 @@ bash scripts/stack-deploy.sh config/local-stack.env
 
 ## 验证结果
 
-本次采用聚焦验证，避免反复运行无关测试套件：
+### 2026-07-22 最新证据快照
+
+以下结果均来自当前工作树已经完成的验证，不把静态检查或假服务结果冒充为真实 Provider 证据：
+
+- Java 全量 `mvn verify`：224/224，0 failure、0 error、0 skip，用时约 1 分 31 秒。
+- PostgreSQL/Testcontainers OpenAPI 合约：2/2 通过；OpenAPI drift check 通过。
+- 快速 P0 聚合门禁 `npm run test:p0:unit`：25/25 通过，测试自身约 3 秒。
+- Admin 单测：15/15 通过；Admin production build 通过。
+- `stack-deploy.sh` 真实运行连续两次通过内置 P0：Admin/Player 登录成功、10 个官方 World 可用、Admin 三项核心查询成功。
+- Admin real Playwright：1/1 通过，覆盖登录、refresh、账号、冒险、Test Console 和退出。
+- 定向 ESLint 与 `git diff --check` 通过。
+
+`stack-deploy.sh` 曾存在 readiness 竞态：它只等待 `/api/health`，而该端点可以在官方 World 导入和本地 fixture 完成前返回 200，紧接着的登录 smoke 便可能得到 401。脚本现改为等待 `/actuator/health/readiness`；相应脚本测试会模拟 health 已为 200、readiness 连续为 503 的阶段，并确认 P0 只能在 readiness 成功后开始。连接超时和请求总时长也已设为有界值。
+
+上述两次真实 stack 结果证明应用在命令生命周期内可启动并通过 smoke。Codex 执行环境会回收其后台子进程，因此这些结果仍不能代替用户真实终端中对脚本退出后 3000/5173/5174 持续存活的验收。
+
+### DeepSeek 证据边界
+
+- `npm run test:p0:deepseek` 默认是惰性命令，只输出 `{"status":"NOT_RUN"}`。
+- 本轮没有提供或使用新的真实 DeepSeek Key，因此尚未验证 DeepSeek 网络连通性、协议兼容性或回复质量。
+- 脚本和假服务测试覆盖 Opening、Choice、FreeText、Usage、短中文输出约束、临时 Provider revision compare-and-set 及清理；默认模型为 `deepseek-chat`。
+- 真实旅程仍缺显式取消和失败恢复，不能将 P0-D 标为完成。
+
+### 已发现但未修复的 SSE P1 问题
+
+全量验证中的 SSE 客户端主动断开会先记录 `Broken pipe`。断开本身属于预期网络事件，且现有测试仍通过、未观察到额外 Turn 或 Attempt；但随后全局异常处理又尝试向已经协商为 `text/event-stream` 的响应写普通 JSON，导致 `HttpMessageNotWritableException`。这说明业务持久化语义已受测试保护，但传输层异常收口仍有缺陷，已在 Issue 12 作为 P1 保留，不能表述为“断连错误已完全处理”。
+
+### 较早的聚焦验证
 
 - `GenerationTransactionServiceTest`：4/4 通过。
 - `GenerationGovernanceIntegrationTest`：显式应用 `M1_ACTIVE` 后，8/8 通过。
 - `mvn -DskipTests compile`：通过。
-- `git diff --check`：通过。
 
 第一次集成测试暴露的是测试状态缺陷，不是产品逻辑缺陷：生成策略校验正确要求 ACTIVE 状态的世界和模型版本，但测试本身没有建立该状态。测试现在通过现有测试控制台 fixture endpoint 建立前置状态，不再依赖测试方法执行顺序。
 
 以下行为仍缺少完整证据，属于后续工作：
 
+- 使用新 Key 完成真实 DeepSeek Opening、Choice、FreeText、Usage、取消和失败恢复。
 - Fake-LLM 加 PostgreSQL 端到端验证，证明 `maxProviderRequests=1` 时 Adventure 和 custom-world 都只会产生一次 provider 请求。
 - 策略校验后、激活前替换 ACTIVE 世界或模型配置的并发测试。
 - route-only 和 diagnostics-only 角色的真实 HTTP 权限矩阵测试。

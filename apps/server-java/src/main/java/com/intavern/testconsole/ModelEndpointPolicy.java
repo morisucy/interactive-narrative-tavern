@@ -1,11 +1,17 @@
 package com.intavern.testconsole;
 
+import com.intavern.config.TestConsoleProperties;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
+@Component
 public class ModelEndpointPolicy {
 
   @FunctionalInterface
@@ -14,13 +20,27 @@ public class ModelEndpointPolicy {
   }
 
   private final HostResolver resolver;
+  private final Set<String> trustedFakeIpHosts;
 
-  public ModelEndpointPolicy() {
-    this(InetAddress::getAllByName);
+  @Autowired
+  public ModelEndpointPolicy(TestConsoleProperties properties) {
+    this(InetAddress::getAllByName, properties.trustedFakeIpHosts() == null
+      ? Set.of()
+      : Set.copyOf(properties.trustedFakeIpHosts()));
   }
 
   ModelEndpointPolicy(HostResolver resolver) {
+    this(resolver, Set.of());
+  }
+
+  ModelEndpointPolicy(HostResolver resolver, Set<String> trustedFakeIpHosts) {
     this.resolver = resolver;
+    this.trustedFakeIpHosts = trustedFakeIpHosts == null
+      ? Set.of()
+      : trustedFakeIpHosts.stream()
+        .map(value -> value.trim().toLowerCase(Locale.ROOT))
+        .filter(value -> !value.isEmpty())
+        .collect(Collectors.toUnmodifiableSet());
   }
 
   public URI requireBrowserLoopback(String value, BrowserModelProvider provider) {
@@ -61,7 +81,7 @@ public class ModelEndpointPolicy {
       throw new IllegalArgumentException("Temporary provider hostname has no addresses");
     }
     for (InetAddress address : addresses) {
-      if (!isPublic(address)) {
+      if (!isPublic(address) && !(trustedFakeIpHosts.contains(host) && isFakeIpAddress(address))) {
         throw new IllegalArgumentException("Temporary provider endpoint resolves to a non-public address");
       }
     }
@@ -113,5 +133,15 @@ public class ModelEndpointPolicy {
     }
     int first = Byte.toUnsignedInt(bytes[0]);
     return (first & 0xfe) != 0xfc;
+  }
+
+  private boolean isFakeIpAddress(InetAddress address) {
+    byte[] bytes = address.getAddress();
+    if (bytes.length != 4) {
+      return false;
+    }
+    int first = Byte.toUnsignedInt(bytes[0]);
+    int second = Byte.toUnsignedInt(bytes[1]);
+    return first == 198 && (second == 18 || second == 19);
   }
 }

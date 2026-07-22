@@ -224,6 +224,7 @@ class FlywaySchemaTest {
             "accounts:account.read",
             "adventures:adventure.read"
           );
+        String permissionCount = queryString(connection, "SELECT COUNT(*)::text FROM \"Permission\"");
         assertThat(queryStrings(connection, """
           SELECT r."code" || ':' || COUNT(*)::text
           FROM "RolePermission" rp
@@ -231,7 +232,7 @@ class FlywaySchemaTest {
           GROUP BY r."code"
           ORDER BY r."code"
           """))
-          .containsExactly("ADMIN:29", "TESTER:6", "USER:5");
+          .containsExactly("ADMIN:" + permissionCount, "TESTER:6", "USER:5");
         assertThat(queryStrings(connection, """
           SELECT permission."code"
           FROM "RoleTemplatePermission" grant_row
@@ -265,6 +266,103 @@ class FlywaySchemaTest {
           ORDER BY application."code", menu."code"
           """))
           .containsExactly("ADMIN_CONSOLE:accounts", "ADMIN_CONSOLE:adventures");
+      }
+    }
+  }
+
+  @Test
+  void v32BackfillsAttemptEphemeralRevisionFromV31ProviderRequest() throws Exception {
+    try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+      postgres.start();
+
+      Flyway.configure()
+        .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+        .locations("classpath:db/migration")
+        .target("31")
+        .load()
+        .migrate();
+
+      try (Connection connection = DriverManager.getConnection(
+        postgres.getJdbcUrl(),
+        postgres.getUsername(),
+        postgres.getPassword()
+      ); Statement statement = connection.createStatement()) {
+        statement.executeUpdate("""
+          INSERT INTO "User" ("id", "nickname", "updatedAt")
+          VALUES ('v32-backfill-user', 'V32 backfill fixture', CURRENT_TIMESTAMP)
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "GenerationAttempt" (
+            "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "status",
+            "modelProfileRevisionId", "generationPolicyReleaseId", "createdAt", "updatedAt"
+          ) VALUES (
+            'v32-backfill-attempt', NULL, 'v32-backfill-user', 'v32-backfill-command', 0,
+            'CUSTOM_WORLD', 'STARTED', 'model-profile-standard-local-r1',
+            'generation-policy-baseline-r1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+          )
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "GenerationProviderRequest" (
+            "attemptId", "requestNo", "modelProfileRevisionId", "ephemeralModelProfileRevisionId",
+            "providerRouteCode", "status", "startedAt", "updatedAt"
+          ) VALUES (
+            'v32-backfill-attempt', 1, 'model-profile-standard-local-r1',
+            'test-ephemeral-v32-backfill', 'test-ephemeral', 'STARTED',
+            CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+          )
+          """);
+
+        assertThat(queryString(connection, """
+          SELECT COUNT(*)::text
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'GenerationAttempt'
+            AND column_name = 'ephemeralModelProfileRevisionId'
+          """))
+          .as("the V32 column does not exist before the upgrade")
+          .isEqualTo("0");
+      }
+
+      Flyway.configure()
+        .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+        .locations("classpath:db/migration")
+        .target("32")
+        .load()
+        .migrate();
+
+      try (Connection connection = DriverManager.getConnection(
+        postgres.getJdbcUrl(),
+        postgres.getUsername(),
+        postgres.getPassword()
+      )) {
+        assertThat(queryString(connection, """
+          SELECT "ephemeralModelProfileRevisionId"
+          FROM "GenerationAttempt"
+          WHERE "id" = 'v32-backfill-attempt'
+          """))
+          .isEqualTo("test-ephemeral-v32-backfill");
+        assertThat(queryString(connection, """
+          SELECT data_type || ':' || is_nullable
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'GenerationAttempt'
+            AND column_name = 'ephemeralModelProfileRevisionId'
+          """))
+          .isEqualTo("text:YES");
+        assertThat(queryString(connection, """
+          SELECT pg_get_constraintdef(oid)
+          FROM pg_constraint
+          WHERE conrelid = '"GenerationAttempt"'::regclass
+            AND conname = 'GenerationAttempt_ephemeral_revision_shape'
+          """))
+          .contains("ephemeralModelProfileRevisionId")
+          .contains("test-ephemeral-%");
+        assertThat(queryString(connection, """
+          SELECT success::text
+          FROM flyway_schema_history
+          WHERE version = '32'
+          """))
+          .isEqualTo("true");
       }
     }
   }

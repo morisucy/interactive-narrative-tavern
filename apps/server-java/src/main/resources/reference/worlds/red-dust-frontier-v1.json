@@ -1,0 +1,58 @@
+{
+  "worldCode": "RED_DUST_FRONTIER",
+  "worldName": "赤尘边境",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "赤尘边境",
+  "theme": "荒野西部",
+  "premise": "铁路刚抵达红岩谷，牧场主、铁路公司和逃亡者都宣称这片边境属于自己，镇上的枪声决定法律的方向。",
+  "opening": {
+    "location": "落日镇车站",
+    "situation": "你下车时发现自己的名字出现在悬赏榜首，而站台尽头的陌生枪手正等你拔枪。"
+  },
+  "talents": [
+    { "id": "gambler", "name": "赌徒直觉", "description": "能从风险和谎言中找到一线胜算。" },
+    { "id": "tracking", "name": "荒野追踪", "description": "能根据微小痕迹追踪猎物、逃犯和失踪商队。" },
+    { "id": "steady_hand", "name": "稳健之手", "description": "在移动、风沙和压力下仍能保持射击精准。" }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": { "hp": 3, "stamina": 3, "charisma": 3, "dollars": 3 },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 13,
+    "choices": { "minimumCount": 1, "maximumCount": 6, "maximumTextLength": 300 },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "stamina": 1 },
+      "FREE_TEXT": { "charisma": 1 }
+    },
+    "events": [
+      {
+        "code": "TRAIN_ROBBERY",
+        "description": "劫匪在荒漠列车上发动突袭，你带伤守住了货厢。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 2,
+        "effects": { "hp": -1, "dollars": 2 }
+      },
+      {
+        "code": "SALOON_RUMOR",
+        "description": "酒馆里的传闻让更多人相信你的故事，你的声望转化为魅力。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 1,
+        "effects": { "charisma": 2 }
+      }
+    ],
+    "endings": [
+      { "type": "SHOT_DOWN", "priority": 100, "attribute": "hp", "comparison": "LTE", "threshold": 0 },
+      { "type": "IRON_RIDER", "priority": 80, "attribute": "stamina", "comparison": "GTE", "threshold": 10 },
+      { "type": "TOWN_FOUNDER", "priority": 70, "attribute": "charisma", "comparison": "GTE", "threshold": 10 },
+      { "type": "OPEN_RANGE", "priority": 1, "atMaxTurns": true }
+    ]
+  }
+}

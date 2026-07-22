@@ -349,7 +349,7 @@
   <sql id="attemptColumns">
     attempt."id" AS "attemptId", attempt."adventureId", attempt."accountId", attempt."commandId",
     attempt."expectedVersion", attempt."kind", attempt."intentType", attempt."choiceId", attempt."freeText",
-    attempt."status", attempt."modelProfileRevisionId",
+    attempt."status", attempt."modelProfileRevisionId", attempt."ephemeralModelProfileRevisionId",
     attempt."generationPolicyReleaseId", attempt."providerModel", attempt."promptTokens",
     attempt."completionTokens", attempt."failureCode", attempt."failureMessage",
     attempt."cancellationRequestedAt", attempt."cancelledAt",
@@ -430,30 +430,36 @@
   <insert id="insertOpeningAttempt">
     INSERT INTO "GenerationAttempt" (
       "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "status",
-      "modelProfileRevisionId", "generationPolicyReleaseId", "promptSnapshot", "requestTraceId", "createdAt", "updatedAt"
+      "modelProfileRevisionId", "ephemeralModelProfileRevisionId", "generationPolicyReleaseId",
+      "promptSnapshot", "requestTraceId", "createdAt", "updatedAt"
     ) VALUES (
       #{attemptId}, #{adventureId}, #{accountId}, #{commandId}, #{expectedVersion}, 'OPENING', 'STARTED',
-      #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{promptSnapshot}, #{requestTraceId}, #{now}, #{now}
+      #{modelProfileRevisionId}, #{ephemeralModelProfileRevisionId}, #{generationPolicyReleaseId},
+      #{promptSnapshot}, #{requestTraceId}, #{now}, #{now}
     )
   </insert>
 
   <insert id="insertIntentAttempt">
     INSERT INTO "GenerationAttempt" (
       "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "intentType", "choiceId", "freeText",
-      "status", "modelProfileRevisionId", "generationPolicyReleaseId", "promptSnapshot", "requestTraceId", "createdAt", "updatedAt"
+      "status", "modelProfileRevisionId", "ephemeralModelProfileRevisionId", "generationPolicyReleaseId",
+      "promptSnapshot", "requestTraceId", "createdAt", "updatedAt"
     ) VALUES (
       #{attemptId}, #{adventureId}, #{accountId}, #{commandId}, #{expectedVersion}, #{kind}, #{intentType}, #{choiceId}, #{freeText},
-      'STARTED', #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{promptSnapshot}, #{requestTraceId}, #{now}, #{now}
+      'STARTED', #{modelProfileRevisionId}, #{ephemeralModelProfileRevisionId}, #{generationPolicyReleaseId},
+      #{promptSnapshot}, #{requestTraceId}, #{now}, #{now}
     )
   </insert>
 
   <insert id="insertCustomWorldAttempt">
     INSERT INTO "GenerationAttempt" (
       "id", "adventureId", "accountId", "commandId", "expectedVersion", "kind", "status",
-      "modelProfileRevisionId", "generationPolicyReleaseId", "promptSnapshot", "requestTraceId", "createdAt", "updatedAt"
+      "modelProfileRevisionId", "ephemeralModelProfileRevisionId", "generationPolicyReleaseId",
+      "promptSnapshot", "requestTraceId", "createdAt", "updatedAt"
     ) VALUES (
       #{attemptId}, NULL, #{accountId}, #{commandId}, 0, 'CUSTOM_WORLD', 'STARTED',
-      #{modelProfileRevisionId}, #{generationPolicyReleaseId}, #{promptSnapshot}, #{requestTraceId}, #{now}, #{now}
+      #{modelProfileRevisionId}, #{ephemeralModelProfileRevisionId}, #{generationPolicyReleaseId},
+      #{promptSnapshot}, #{requestTraceId}, #{now}, #{now}
     )
   </insert>
 
@@ -612,6 +618,7 @@
 
   <select id="findProviderRequestContext" resultType="com.intavern.adventure.persistence.ProviderRequestContext">
     SELECT attempt."providerRequestCount" AS "requestNo", attempt."modelProfileRevisionId",
+      attempt."ephemeralModelProfileRevisionId",
       revision."providerRouteCodesJson"::text AS "providerRouteCodesJson"
     FROM "GenerationAttempt" attempt
     JOIN "ModelProfileRevision" revision ON revision."id" = attempt."modelProfileRevisionId"
@@ -620,14 +627,17 @@
 
   <insert id="insertProviderRequest">
     INSERT INTO "GenerationProviderRequest" (
-      "attemptId", "requestNo", "modelProfileRevisionId", "providerRouteCode", "status", "startedAt", "updatedAt"
+      "attemptId", "requestNo", "modelProfileRevisionId", "ephemeralModelProfileRevisionId",
+      "providerRouteCode", "status", "startedAt", "updatedAt"
     ) VALUES (
-      #{attemptId}, #{requestNo}, #{modelProfileRevisionId}, #{providerRouteCode}, 'PLANNED', #{now}, #{now}
+      #{attemptId}, #{requestNo}, #{modelProfileRevisionId}, #{ephemeralModelProfileRevisionId},
+      #{providerRouteCode}, 'PLANNED', #{now}, #{now}
     )
   </insert>
 
   <select id="findLatestProviderRequest" resultType="com.intavern.adventure.persistence.ProviderRequestRow">
-    SELECT "attemptId", "requestNo", "modelProfileRevisionId", "providerRouteCode", "status",
+    SELECT "attemptId", "requestNo", "modelProfileRevisionId", "ephemeralModelProfileRevisionId",
+      "providerRouteCode", "status",
       "rawResponseText", "providerModel", "promptTokens", "completionTokens", "failureCode"
     FROM "GenerationProviderRequest"
     WHERE "attemptId" = #{attemptId}

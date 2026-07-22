@@ -1,0 +1,58 @@
+{
+  "worldCode": "DROWNED_BELL",
+  "worldName": "沉钟镇",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "沉钟镇",
+  "theme": "恐怖生存",
+  "premise": "海雾吞没了沿岸小镇，沉在海底的古钟每晚响起一次，听见钟声的人会逐渐忘记自己为何来到这里。",
+  "opening": {
+    "location": "黑潮旅馆",
+    "situation": "午夜钟声从海底传来，旅馆所有住客同时转向你的房门，而你手中的调查档案写着自己的名字。"
+  },
+  "talents": [
+    { "id": "survivor", "name": "幸存者直觉", "description": "能在危险发生前察觉不合常理的细节。" },
+    { "id": "occult_investigator", "name": "神秘学调查员", "description": "熟悉仪式、符号和被掩盖的超自然线索。" },
+    { "id": "eldritch_knowledge", "name": "异界知识", "description": "理解古老低语，却必须承受窥见真相的代价。" }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": { "hp": 3, "san": 3, "deception": 3, "funds": 3 },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 12,
+    "choices": { "minimumCount": 1, "maximumCount": 6, "maximumTextLength": 300 },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "deception": 1 },
+      "FREE_TEXT": { "san": 1 }
+    },
+    "events": [
+      {
+        "code": "BELL_WHISPER",
+        "description": "沉钟在雾中再次响起，低语侵入你的意识。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 2,
+        "effects": { "san": -2, "deception": -1 }
+      },
+      {
+        "code": "SEALED_DIARY",
+        "description": "你从潮湿的墙缝找到旧调查员的日记，线索让你暂时稳住心神。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 1,
+        "effects": { "san": 1, "funds": 1 }
+      }
+    ],
+    "endings": [
+      { "type": "DEAD_IN_FOG", "priority": 100, "attribute": "hp", "comparison": "LTE", "threshold": 0 },
+      { "type": "MADNESS", "priority": 90, "attribute": "san", "comparison": "LTE", "threshold": 0 },
+      { "type": "FALSE_FACE", "priority": 80, "attribute": "deception", "comparison": "GTE", "threshold": 10 },
+      { "type": "DAWN_SURVIVOR", "priority": 1, "atMaxTurns": true }
+    ]
+  }
+}

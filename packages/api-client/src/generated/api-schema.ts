@@ -2103,6 +2103,7 @@ export interface components {
         ConfigureEphemeralProviderRequest: {
             apiKey: string;
             baseUrl: string;
+            expectedRevisionId?: string;
             model: string;
             scope: string;
             /** Format: int64 */
@@ -2138,11 +2139,6 @@ export interface components {
             reason: string;
             rules: components["schemas"]["GenerationPolicyRules"];
             worldSchemaVersion: string;
-        };
-        GenerationPolicyRules: {
-            /** Format: int32 */
-            maxProviderRequests: number;
-            requiresStructuredOutput: boolean;
         };
         CreateLegacyCharacterRequest: {
             age?: string;
@@ -2310,6 +2306,11 @@ export interface components {
             /** Format: date-time */
             validatedAt?: string;
             worldSchemaVersion?: string;
+        };
+        GenerationPolicyRules: {
+            /** Format: int32 */
+            maxProviderRequests: number;
+            requiresStructuredOutput: boolean;
         };
         GovernanceRevisionPayload: {
             blocked?: boolean;
@@ -4133,6 +4134,7 @@ export interface operations {
         parameters: {
             query: {
                 scope: string;
+                revisionId: string;
             };
             header?: never;
             path?: never;

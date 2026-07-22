@@ -1,0 +1,364 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import net from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import test from 'node:test'
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)))
+
+function writeExecutable(path, contents) {
+  writeFileSync(path, contents)
+  chmodSync(path, 0o755)
+}
+
+async function run(command, args, { timeoutMs = 0, ...options }) {
+  const child = spawn(command, args, options)
+  let stdout = ''
+  let stderr = ''
+  let timedOut = false
+  child.stdout.on('data', chunk => { stdout += chunk })
+  child.stderr.on('data', chunk => { stderr += chunk })
+  const timeout = timeoutMs > 0
+    ? setTimeout(() => {
+        timedOut = true
+        child.kill('SIGKILL')
+      }, timeoutMs)
+    : null
+  const [status] = await once(child, 'close')
+  if (timeout) clearTimeout(timeout)
+  return { status, stdout, stderr, timedOut }
+}
+
+test('stack deploy does not start P0 when health is 200 but Java readiness is still 503', async () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'intavern-stack-deploy-'))
+  const fakeBin = join(fixtureRoot, 'bin')
+  const runtimeDir = join(fixtureRoot, 'runtime')
+  const eventLog = join(fixtureRoot, 'events.log')
+  const readinessCount = join(fixtureRoot, 'readiness-count')
+  const sockets = new Set()
+  const tcpServer = net.createServer(socket => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+    socket.end()
+  })
+
+  mkdirSync(fakeBin)
+  mkdirSync(join(fixtureRoot, 'scripts'))
+  mkdirSync(join(fixtureRoot, 'node_modules'))
+  mkdirSync(join(fixtureRoot, 'apps', 'server-java', 'target'), { recursive: true })
+  mkdirSync(join(fixtureRoot, 'apps', 'web'), { recursive: true })
+  copyFileSync(join(root, 'scripts', 'stack-deploy.sh'), join(fixtureRoot, 'scripts', 'stack-deploy.sh'))
+  writeExecutable(join(fixtureRoot, 'scripts', 'render-stack-config.sh'), '#!/usr/bin/env bash\nexit 0\n')
+
+  for (const command of ['mvn', 'nohup']) {
+    writeExecutable(join(fakeBin, command), '#!/usr/bin/env bash\nexit 0\n')
+  }
+  writeExecutable(join(fakeBin, 'npm'), `#!/usr/bin/env bash
+echo 'unit-gate' >> "$EVENT_LOG"
+`)
+  writeExecutable(join(fakeBin, 'docker'), `#!/usr/bin/env bash
+echo 'docker' >> "$EVENT_LOG"
+`)
+  writeExecutable(join(fakeBin, 'lsof'), '#!/usr/bin/env bash\nexit 1\n')
+  writeExecutable(join(fakeBin, 'kill'), `#!/usr/bin/env bash
+echo "kill:$*" >> "$EVENT_LOG"
+exit 0
+`)
+  writeExecutable(join(fakeBin, 'sleep'), '#!/usr/bin/env bash\nexit 0\n')
+  writeExecutable(join(fakeBin, 'node'), `#!/usr/bin/env bash
+echo 'p0-smoke' >> "$EVENT_LOG"
+exit 0
+`)
+  writeExecutable(join(fakeBin, 'curl'), `#!/usr/bin/env bash
+set -euo pipefail
+url="\${!#}"
+case "$url" in
+  */api/health)
+    echo 'health:200' >> "$EVENT_LOG"
+    ;;
+  */actuator/health/readiness)
+    count=0
+    if [[ -f "$READINESS_COUNT" ]]; then
+      count="$(< "$READINESS_COUNT")"
+    fi
+    count=$((count + 1))
+    echo "$count" > "$READINESS_COUNT"
+    echo "readiness:$count" >> "$EVENT_LOG"
+    if (( count < 3 )); then
+      exit 22
+    fi
+    ;;
+  *)
+    echo "http:$url" >> "$EVENT_LOG"
+    ;;
+esac
+exit 0
+`)
+
+  tcpServer.listen(0, '127.0.0.1')
+  await once(tcpServer, 'listening')
+  const address = tcpServer.address()
+  const postgresPort = typeof address === 'object' && address ? address.port : 0
+  const configFile = join(fixtureRoot, 'local-stack.env')
+  writeFileSync(configFile, `
+STACK_COMPOSE_FILE=${join(fixtureRoot, 'compose.yml')}
+STACK_RUNTIME_DIR=${runtimeDir}
+STACK_LOG_DIR=${join(runtimeDir, 'logs')}
+API_RUNTIME=java
+ENABLE_PGADMIN=false
+POSTGRES_HOST=127.0.0.1
+POSTGRES_PORT=${postgresPort}
+MINIO_HOST=127.0.0.1
+MINIO_PORT=19000
+API_PORT=13000
+WEB_HOST=127.0.0.1
+WEB_PORT=15173
+ADMIN_PORT=15174
+API_BASE_URL=http://127.0.0.1:13000
+WEB_BASE_URL=http://127.0.0.1:15173
+ADMIN_BASE_URL=
+RUN_P0_UNIT_GATE=true
+RUN_P0_SMOKE=true
+`)
+
+  try {
+    const healthy = await run(join(fakeBin, 'curl'), ['-fsS', 'http://127.0.0.1:13000/api/health'], {
+      env: {
+        ...process.env,
+        EVENT_LOG: eventLog,
+        READINESS_COUNT: readinessCount,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    assert.equal(healthy.status, 0, healthy.stderr)
+
+    const result = await run('/bin/bash', [join(fixtureRoot, 'scripts', 'stack-deploy.sh'), configFile], {
+      cwd: fixtureRoot,
+      env: {
+        ...process.env,
+        PATH: `${fakeBin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+        EVENT_LOG: eventLog,
+        READINESS_COUNT: readinessCount,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+
+    const events = readFileSync(eventLog, 'utf8').trim().split('\n')
+    const p0Index = events.indexOf('p0-smoke')
+    assert.equal(events[0], 'health:200')
+    assert.ok(events.indexOf('unit-gate') < events.indexOf('docker'), `unexpected event order: ${events.join(', ')}`)
+    assert.deepEqual(events.filter(event => event.startsWith('readiness:')), [
+      'readiness:1',
+      'readiness:2',
+      'readiness:3',
+    ])
+    assert.ok(p0Index > events.indexOf('readiness:3'), `unexpected event order: ${events.join(', ')}`)
+  } finally {
+    tcpServer.close()
+    for (const socket of sockets) socket.destroy()
+    rmSync(fixtureRoot, { recursive: true, force: true })
+  }
+})
+
+test('stack deploy fails within its HTTP deadline when a server accepts but never responds', async () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'intavern-stack-deploy-hang-'))
+  const fakeBin = join(fixtureRoot, 'bin')
+  const runtimeDir = join(fixtureRoot, 'runtime')
+  const eventLog = join(fixtureRoot, 'events.log')
+  const sockets = new Set()
+  const trackSocket = socket => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  }
+  const postgresServer = net.createServer(socket => {
+    trackSocket(socket)
+    socket.end()
+  })
+  const healthyHttpServer = net.createServer(socket => {
+    trackSocket(socket)
+    socket.once('data', () => {
+      socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok')
+    })
+  })
+  let hangingConnections = 0
+  const hangingHttpServer = net.createServer(socket => {
+    trackSocket(socket)
+    hangingConnections += 1
+  })
+
+  mkdirSync(fakeBin)
+  mkdirSync(join(fixtureRoot, 'scripts'))
+  mkdirSync(join(fixtureRoot, 'node_modules'))
+  mkdirSync(join(fixtureRoot, 'apps', 'server-java', 'target'), { recursive: true })
+  mkdirSync(join(fixtureRoot, 'apps', 'web'), { recursive: true })
+  copyFileSync(join(root, 'scripts', 'stack-deploy.sh'), join(fixtureRoot, 'scripts', 'stack-deploy.sh'))
+  writeExecutable(join(fixtureRoot, 'scripts', 'render-stack-config.sh'), '#!/usr/bin/env bash\nexit 0\n')
+  writeFileSync(eventLog, '')
+
+  for (const command of ['docker', 'mvn', 'nohup']) {
+    writeExecutable(join(fakeBin, command), '#!/usr/bin/env bash\nexit 0\n')
+  }
+  writeExecutable(join(fakeBin, 'lsof'), '#!/usr/bin/env bash\nexit 1\n')
+  writeExecutable(join(fakeBin, 'kill'), `#!/usr/bin/env bash
+echo "kill:$*" >> "$EVENT_LOG"
+exit 0
+`)
+  writeExecutable(join(fakeBin, 'sleep'), '#!/usr/bin/env bash\nexit 0\n')
+  writeExecutable(join(fakeBin, 'node'), `#!/usr/bin/env bash
+echo 'p0-smoke' >> "$EVENT_LOG"
+exit 0
+`)
+
+  const listen = async server => {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    return typeof address === 'object' && address ? address.port : 0
+  }
+  const postgresPort = await listen(postgresServer)
+  const healthyHttpPort = await listen(healthyHttpServer)
+  const hangingHttpPort = await listen(hangingHttpServer)
+  const configFile = join(fixtureRoot, 'local-stack.env')
+  writeFileSync(configFile, `
+STACK_COMPOSE_FILE=${join(fixtureRoot, 'compose.yml')}
+STACK_RUNTIME_DIR=${runtimeDir}
+STACK_LOG_DIR=${join(runtimeDir, 'logs')}
+STACK_HTTP_WAIT_RETRIES=1
+STACK_HTTP_RETRY_DELAY_SECONDS=0
+STACK_HTTP_CONNECT_TIMEOUT_SECONDS=0.1
+STACK_HTTP_MAX_TIME_SECONDS=0.2
+API_RUNTIME=java
+ENABLE_PGADMIN=false
+POSTGRES_HOST=127.0.0.1
+POSTGRES_PORT=${postgresPort}
+MINIO_HOST=127.0.0.1
+MINIO_PORT=${healthyHttpPort}
+API_PORT=${hangingHttpPort}
+WEB_HOST=127.0.0.1
+WEB_PORT=${healthyHttpPort}
+ADMIN_PORT=15174
+API_BASE_URL=http://127.0.0.1:${hangingHttpPort}
+WEB_BASE_URL=http://127.0.0.1:${healthyHttpPort}
+ADMIN_BASE_URL=
+RUN_P0_UNIT_GATE=false
+RUN_P0_SMOKE=true
+`)
+
+  const startedAt = Date.now()
+  try {
+    const result = await run('/bin/bash', [join(fixtureRoot, 'scripts', 'stack-deploy.sh'), configFile], {
+      cwd: fixtureRoot,
+      env: {
+        ...process.env,
+        PATH: `${fakeBin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+        EVENT_LOG: eventLog,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeoutMs: 1_500,
+    })
+
+    assert.equal(result.timedOut, false, 'stack deploy exceeded the configured HTTP deadline')
+    assert.notEqual(result.status, 0, 'an unresponsive readiness endpoint must fail deployment')
+    assert.match(result.stderr, /Timed out waiting for .*\/actuator\/health\/readiness/)
+    assert.ok(Date.now() - startedAt < 1_500, 'bounded failure exceeded the test deadline')
+    assert.ok(hangingConnections > 0, 'the readiness server never accepted a connection')
+    assert.doesNotMatch(readFileSync(eventLog, 'utf8'), /p0-smoke/)
+  } finally {
+    postgresServer.close()
+    healthyHttpServer.close()
+    hangingHttpServer.close()
+    for (const socket of sockets) socket.destroy()
+    rmSync(fixtureRoot, { recursive: true, force: true })
+  }
+})
+
+test('stack app stop only targets listening processes on application ports', async () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'intavern-stack-stop-apps-'))
+  const fakeBin = join(fixtureRoot, 'bin')
+  const eventLog = join(fixtureRoot, 'events.log')
+  mkdirSync(fakeBin)
+  mkdirSync(join(fixtureRoot, 'scripts'))
+  copyFileSync(join(root, 'scripts', 'stack-stop-apps.sh'), join(fixtureRoot, 'scripts', 'stack-stop-apps.sh'))
+  writeExecutable(join(fakeBin, 'lsof'), `#!/usr/bin/env bash
+echo "lsof:$*" >> "$EVENT_LOG"
+echo 4242
+`)
+  writeExecutable(join(fakeBin, 'kill'), `#!/usr/bin/env bash
+echo "kill:$*" >> "$EVENT_LOG"
+`)
+
+  try {
+    const result = await run('/bin/bash', [join(fixtureRoot, 'scripts', 'stack-stop-apps.sh')], {
+      cwd: fixtureRoot,
+      env: {
+        ...process.env,
+        PATH: `${fakeBin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+        EVENT_LOG: eventLog,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+    assert.deepEqual(
+      readFileSync(eventLog, 'utf8').trim().split('\n').filter(line => line.startsWith('lsof:')),
+      [
+        'lsof:-tiTCP:3000 -sTCP:LISTEN',
+        'lsof:-tiTCP:5173 -sTCP:LISTEN',
+        'lsof:-tiTCP:5174 -sTCP:LISTEN',
+      ],
+    )
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true })
+  }
+})
+
+test('infra startup renders local service env before invoking Compose', async () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'intavern-dev-up-'))
+  const fakeBin = join(fixtureRoot, 'bin')
+  const eventLog = join(fixtureRoot, 'events.log')
+  const configFile = join(fixtureRoot, 'custom-stack.env')
+  mkdirSync(fakeBin)
+  mkdirSync(join(fixtureRoot, 'scripts'))
+  mkdirSync(join(fixtureRoot, 'infra'))
+  copyFileSync(join(root, 'scripts', 'dev-up.sh'), join(fixtureRoot, 'scripts', 'dev-up.sh'))
+  writeFileSync(join(fixtureRoot, 'infra', 'docker-compose.yml'), 'services: {}\n')
+  writeFileSync(configFile, 'STACK_NAME=test\n')
+  writeExecutable(join(fixtureRoot, 'scripts', 'render-stack-config.sh'), `#!/usr/bin/env bash
+echo "render:$*" >> "$EVENT_LOG"
+`)
+  writeExecutable(join(fakeBin, 'docker'), `#!/usr/bin/env bash
+echo "docker:$*" >> "$EVENT_LOG"
+`)
+
+  try {
+    const result = await run('/bin/bash', [join(fixtureRoot, 'scripts', 'dev-up.sh'), '--profile', 'tools'], {
+      cwd: fixtureRoot,
+      env: {
+        ...process.env,
+        PATH: `${fakeBin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+        EVENT_LOG: eventLog,
+        LOCAL_STACK_CONFIG: configFile,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+    assert.deepEqual(readFileSync(eventLog, 'utf8').trim().split('\n'), [
+      `render:${configFile}`,
+      `docker:compose -f ${join(fixtureRoot, 'infra', 'docker-compose.yml')} up -d --wait --profile tools`,
+    ])
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true })
+  }
+})

@@ -878,7 +878,7 @@ function PlayerMenuNavigation({
   return (
     <nav
       aria-label="玩家导航"
-      className="fixed left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-2xl backdrop-blur-xl"
+      className="fixed left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-2xl backdrop-blur-xl lg:left-auto lg:right-4 lg:translate-x-0"
       style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
     >
       {items.map(item => (

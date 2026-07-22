@@ -73,11 +73,14 @@ public class TestConsoleService {
     String baseUrl,
     String model,
     String apiKey,
-    long ttlSeconds
+    long ttlSeconds,
+    String expectedRevisionId
   ) {
     char[] credential = apiKey.toCharArray();
     try {
-      return ephemeralProvider.configure(scope, baseUrl, model, credential, ttlSeconds);
+      return ephemeralProvider.configure(scope, baseUrl, model, credential, ttlSeconds, expectedRevisionId);
+    } catch (EphemeralProviderRegistry.RevisionConflictException exception) {
+      throw new BusinessException(ErrorCode.CONFLICT);
     } catch (IllegalArgumentException exception) {
       throw new BusinessException(ErrorCode.BAD_REQUEST);
     } finally {
@@ -85,11 +88,17 @@ public class TestConsoleService {
     }
   }
 
-  public void disableProvider(String scope) {
+  public void disableProvider(String scope, String revisionId) {
+    boolean disabled;
     try {
-      ephemeralProvider.disable(scope);
+      disabled = ephemeralProvider.disable(scope, revisionId);
+    } catch (EphemeralProviderRegistry.RevisionConflictException exception) {
+      throw new BusinessException(ErrorCode.CONFLICT);
     } catch (IllegalArgumentException exception) {
       throw new BusinessException(ErrorCode.BAD_REQUEST);
+    }
+    if (!disabled) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
   }
 

@@ -20,10 +20,18 @@ COMPOSE_FILE="${STACK_COMPOSE_FILE:-$ROOT_DIR/infra/docker-compose.yml}"
 RUNTIME_DIR="${STACK_RUNTIME_DIR:-$ROOT_DIR/.runtime}"
 LOG_DIR="${STACK_LOG_DIR:-$RUNTIME_DIR/logs}"
 API_RUNTIME="${API_RUNTIME:-java}"
+HTTP_WAIT_RETRIES="${STACK_HTTP_WAIT_RETRIES:-30}"
+HTTP_RETRY_DELAY_SECONDS="${STACK_HTTP_RETRY_DELAY_SECONDS:-2}"
+HTTP_CONNECT_TIMEOUT_SECONDS="${STACK_HTTP_CONNECT_TIMEOUT_SECONDS:-2}"
+HTTP_MAX_TIME_SECONDS="${STACK_HTTP_MAX_TIME_SECONDS:-5}"
 
 if [[ "$API_RUNTIME" != "java" ]]; then
   echo "The local runtime is Java-only; API_RUNTIME must be java." >&2
   exit 1
+fi
+
+if [[ "${RUN_P0_UNIT_GATE:-true}" == "true" ]]; then
+  npm run test:p0:unit
 fi
 
 mkdir -p "$LOG_DIR"
@@ -32,7 +40,7 @@ kill_port() {
   local port="$1"
   if command -v lsof >/dev/null 2>&1; then
     local pids
-    pids="$(lsof -ti "tcp:$port" || true)"
+    pids="$(lsof -tiTCP:"$port" -sTCP:LISTEN || true)"
     if [[ -n "$pids" ]]; then
       echo "$pids" | xargs kill >/dev/null 2>&1 || true
     fi
@@ -49,11 +57,15 @@ docker compose -f "$COMPOSE_FILE" up -d create-bucket
 
 wait_for_http() {
   local url="$1"
-  local retries="${2:-30}"
-  local delay="${3:-2}"
+  local retries="${2:-$HTTP_WAIT_RETRIES}"
+  local delay="${3:-$HTTP_RETRY_DELAY_SECONDS}"
 
   for _ in $(seq 1 "$retries"); do
-    if curl -fsS "$url" >/dev/null 2>&1; then
+    if curl \
+      --connect-timeout "$HTTP_CONNECT_TIMEOUT_SECONDS" \
+      --max-time "$HTTP_MAX_TIME_SECONDS" \
+      -fsS \
+      "$url" >/dev/null 2>&1; then
       return 0
     fi
     sleep "$delay"
@@ -130,11 +142,21 @@ if [[ -d "$ROOT_DIR/apps/admin/node_modules" ]]; then
   disown || true
 fi
 
-wait_for_http "$API_BASE_URL/api/health"
+wait_for_http "$API_BASE_URL/actuator/health/readiness"
 wait_for_http "$WEB_BASE_URL"
 
 if [[ -n "${ADMIN_BASE_URL:-}" ]]; then
   wait_for_http "$ADMIN_BASE_URL"
+fi
+
+if [[ "${RUN_P0_SMOKE:-true}" == "true" ]]; then
+  API_BASE_URL="$API_BASE_URL" \
+    P0_EXPECTED_WORLD_CODES="${P0_EXPECTED_WORLD_CODES:-EMBERFALL,NEON_ABYSS,ASHEN_WASTES,ORBITAL_FRONTIER,LAST_HAVEN,VEILED_CITY,BRASS_SKIES,DROWNED_BELL,RED_DUST_FRONTIER,RAIN_NOIR}" \
+    P0_ADMIN_EMAIL="${P0_ADMIN_EMAIL:-admin@example.com}" \
+    P0_ADMIN_PASSWORD="${P0_ADMIN_PASSWORD:-${INTAVERN_FIXTURE_ADMIN_PASSWORD:-Admin123456!}}" \
+    P0_PLAYER_EMAIL="${P0_PLAYER_EMAIL:-user@example.com}" \
+    P0_PLAYER_PASSWORD="${P0_PLAYER_PASSWORD:-${INTAVERN_FIXTURE_PLAYER_PASSWORD:-User123456!}}" \
+    node "$ROOT_DIR/scripts/p0-smoke.mjs"
 fi
 
 echo "Stack deployed."

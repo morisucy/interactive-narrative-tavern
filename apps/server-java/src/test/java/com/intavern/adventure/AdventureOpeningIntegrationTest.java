@@ -1284,10 +1284,18 @@ class AdventureOpeningIntegrationTest {
 
   @Test
   void modelProfileChangeAdvancesAdventureVersionAndRejectsStaleWriter() throws Exception {
+    publishInitialConfiguration();
     String adminToken = login("admin@example.com", "Admin123456!");
-    assertThat(post("/api/v1/admin/test-console/fixtures/M1_ACTIVE", adminToken, null).statusCode())
-      .isEqualTo(200);
+    HttpResponse<String> fixture = post("/api/v1/admin/test-console/fixtures/M1_ACTIVE", adminToken, null);
+    assertThat(fixture.statusCode()).isEqualTo(200);
+    assertThat(OBJECT_MAPPER.readTree(fixture.body()).at("/data/createdAccounts").asInt()).isZero();
+    assertThat(OBJECT_MAPPER.readTree(fixture.body()).at("/data/restoredAccounts").asInt()).isEqualTo(3);
     adminToken = login("admin@example.com", "Admin123456!");
+    assertThat(jdbcTemplate.queryForObject("""
+      SELECT "quotaPlanRevisionId"
+      FROM "QuotaPlanAssignment"
+      WHERE "userId" = 'user-normal'
+      """, String.class)).isEqualTo("quota-free-r2");
     String playerToken = login("user@example.com", "User123456!");
     String adventureId = createDraft(playerToken, "Model-Cas-Mira");
     activateScenario(adminToken, "fake-llm-success");
@@ -1304,7 +1312,7 @@ class AdventureOpeningIntegrationTest {
       playerToken,
       "{\"modelProfileCode\":\"FAST_LOCAL\",\"expectedVersion\":1}"
     );
-    assertThat(changed.statusCode()).isEqualTo(200);
+    assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
     JsonNode changedAdventure = OBJECT_MAPPER.readTree(changed.body()).at("/data");
     assertThat(changedAdventure.at("/version").asInt()).isEqualTo(2);
     assertThat(changedAdventure.at("/preferredModelProfileCode").asText()).isEqualTo("FAST_LOCAL");

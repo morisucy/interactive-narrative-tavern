@@ -45,9 +45,11 @@ class EphemeralProviderRegistryTest {
       java.net.InetAddress.getByAddress(new byte[] { 8, 8, 4, 4 })
     });
     EphemeralProviderRegistry registry = new EphemeralProviderRegistry(time, policy);
-    registry.configure("global", "https://provider.example/v1", "model", "key".toCharArray(), 60);
+    EphemeralModelProfile profile = registry.configure(
+      "global", "https://provider.example/v1", "model", "key".toCharArray(), 60
+    );
 
-    registry.disable("global");
+    assertThat(registry.disable("global", profile.revisionId())).isTrue();
 
     assertThat(registry.snapshot("global")).isEmpty();
     assertThat(registry.withCredential("global", key -> new String(key))).isEmpty();
@@ -60,7 +62,9 @@ class EphemeralProviderRegistryTest {
       java.net.InetAddress.getByAddress(new byte[] { 8, 8, 4, 4 })
     });
     EphemeralProviderRegistry registry = new EphemeralProviderRegistry(time, policy);
-    registry.configure("global", "https://provider.example/v1", "model", "key".toCharArray(), 60);
+    EphemeralModelProfile configured = registry.configure(
+      "global", "https://provider.example/v1", "model", "key".toCharArray(), 60
+    );
     CountDownLatch entered = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
 
@@ -76,7 +80,7 @@ class EphemeralProviderRegistryTest {
       }));
       assertThat(entered.await(1, TimeUnit.SECONDS)).isTrue();
 
-      registry.disable("global");
+      assertThat(registry.disable("global", configured.revisionId())).isTrue();
       assertThat(registry.snapshot("global")).isEmpty();
 
       release.countDown();
@@ -102,6 +106,154 @@ class EphemeralProviderRegistryTest {
   }
 
   @Test
+  void createOnlyConfigurationDoesNotOverwriteAnExistingRevision() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile existing = registry.configure(
+      "owned-scope", "https://provider.example/v1", "existing-model", "existing-key".toCharArray(), 60
+    );
+
+    assertThatThrownBy(() -> registry.configure(
+      "owned-scope", "https://provider.example/v1", "unknown-model", "unknown-key".toCharArray(), 60
+    )).isInstanceOf(IllegalArgumentException.class);
+    assertThat(registry.snapshot("owned-scope")).contains(existing);
+    assertThat(registry.withCredential("owned-scope", String::new)).contains("existing-key");
+  }
+
+  @Test
+  void resolvesAnAccountProviderBeforeTheGlobalFallbackAndKeepsItsRevisionPinned() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile global = registry.configure(
+      "global", "https://global.example/v1", "global-model", "global-key".toCharArray(), 60
+    );
+    EphemeralModelProfile account = registry.configure(
+      "account-1", "https://account.example/v1", "account-model", "account-key".toCharArray(), 60
+    );
+
+    assertThat(registry.resolvedSnapshot("account-1")).contains(account);
+    assertThat(registry.resolvedSnapshot("account-2")).contains(global);
+    assertThat(registry.withResolved(
+      "account-1",
+      account.revisionId(),
+      (profile, key) -> profile.model() + ":" + new String(key)
+    )).contains("account-model:account-key");
+    assertThat(registry.withResolved(
+      "account-1",
+      "missing-revision",
+      (profile, key) -> profile.model()
+    )).isEmpty();
+  }
+
+  @Test
+  void keepsUsingThePinnedGlobalRevisionWhenAnExactProviderIsConfiguredLater() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile global = registry.configure(
+      "global", "https://global.example/v1", "global-model", "global-key".toCharArray(), 60
+    );
+
+    registry.configure(
+      "account-1", "https://account.example/v1", "account-model", "account-key".toCharArray(), 60
+    );
+
+    assertThat(registry.withResolved(
+      "account-1",
+      global.revisionId(),
+      (profile, key) -> profile.model() + ":" + new String(key)
+    )).contains("global-model:global-key");
+  }
+
+  @Test
+  void resolvesCustomWorldScopesThroughTheirAccountBeforeGlobal() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    registry.configure(
+      "global", "https://global.example/v1", "global-model", "global-key".toCharArray(), 60
+    );
+    EphemeralModelProfile account = registry.configure(
+      "account-1", "https://account.example/v1", "account-model", "account-key".toCharArray(), 60
+    );
+
+    assertThat(registry.resolvedSnapshot("custom-world:account-1")).contains(account);
+    assertThat(registry.withResolved(
+      "custom-world:account-1",
+      account.revisionId(),
+      (profile, key) -> profile.model() + ":" + new String(key)
+    )).contains("account-model:account-key");
+  }
+
+  @Test
+  void exactCustomWorldScopeOverridesItsAccountProviderDuringInitialResolution() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile account = registry.configure(
+      "account-1", "https://account.example/v1", "account-model", "account-key".toCharArray(), 60
+    );
+    EphemeralModelProfile exact = registry.configure(
+      "custom-world:account-1", "https://world.example/v1", "world-model", "world-key".toCharArray(), 60
+    );
+
+    assertThat(registry.resolvedSnapshot("custom-world:account-1")).contains(exact);
+    assertThat(registry.withResolved(
+      "custom-world:account-1",
+      account.revisionId(),
+      (profile, key) -> profile.model() + ":" + new String(key)
+    )).contains("account-model:account-key");
+  }
+
+  @Test
+  void rejectsAReplacedRevisionInsteadOfUsingTheNewCredential() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile original = registry.configure(
+      "account-1", "https://provider.example/v1", "old-model", "old-key".toCharArray(), 60
+    );
+    registry.configure(
+      "account-1", "https://provider.example/v1", "new-model", "new-key".toCharArray(), 60,
+      original.revisionId()
+    );
+
+    assertThat(registry.withResolved(
+      "account-1",
+      original.revisionId(),
+      (profile, key) -> profile.model() + ":" + new String(key)
+    )).isEmpty();
+  }
+
+  @Test
+  void staleRevisionDoesNotRemoveAReplacementRevision() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile original = registry.configure(
+      "owned-scope", "https://provider.example/v1", "original-model", "original-key".toCharArray(), 60
+    );
+    EphemeralModelProfile replacement = registry.configure(
+      "owned-scope", "https://provider.example/v1", "replacement-model", "replacement-key".toCharArray(), 60,
+      original.revisionId()
+    );
+
+    assertThatThrownBy(() -> registry.disable("owned-scope", original.revisionId()))
+      .isInstanceOf(EphemeralProviderRegistry.RevisionConflictException.class);
+    assertThat(registry.snapshot("owned-scope")).contains(replacement);
+    assertThat(registry.withCredential("owned-scope", String::new)).contains("replacement-key");
+  }
+
+  @Test
   void disableDoesNotWaitForSlowDnsResolution() throws Exception {
     CountDownLatch resolutionStarted = new CountDownLatch(1);
     CountDownLatch releaseResolution = new CountDownLatch(1);
@@ -120,7 +272,9 @@ class EphemeralProviderRegistryTest {
       };
     });
     EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
-    registry.configure("global", "https://provider.example/v1", "model", "old-key".toCharArray(), 60);
+    EphemeralModelProfile existing = registry.configure(
+      "global", "https://provider.example/v1", "model", "old-key".toCharArray(), 60
+    );
 
     try (var executor = Executors.newFixedThreadPool(2)) {
       var reconfigure = executor.submit(() -> registry.configure(
@@ -128,16 +282,55 @@ class EphemeralProviderRegistryTest {
         "https://provider.example/v1",
         "model",
         "new-key".toCharArray(),
-        60
+        60,
+        existing.revisionId()
       ));
       assertThat(resolutionStarted.await(1, TimeUnit.SECONDS)).isTrue();
 
-      var disable = executor.submit(() -> registry.disable("global"));
+      var disable = executor.submit(() -> registry.disable("global", existing.revisionId()));
       disable.get(250, TimeUnit.MILLISECONDS);
 
       releaseResolution.countDown();
       assertThatThrownBy(() -> reconfigure.get(1, TimeUnit.SECONDS))
         .hasCauseInstanceOf(IllegalArgumentException.class);
+    } finally {
+      releaseResolution.countDown();
+    }
+  }
+
+  @Test
+  void disableAllPreventsAnInFlightConfigurationFromActivatingLater() throws Exception {
+    CountDownLatch resolutionStarted = new CountDownLatch(1);
+    CountDownLatch releaseResolution = new CountDownLatch(1);
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> {
+      resolutionStarted.countDown();
+      try {
+        releaseResolution.await();
+      } catch (InterruptedException exception) {
+        Thread.currentThread().interrupt();
+      }
+      return new java.net.InetAddress[] {
+        java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+      };
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var configure = executor.submit(() -> registry.configure(
+        "account:new",
+        "https://provider.example/v1",
+        "model",
+        "key".toCharArray(),
+        60
+      ));
+      assertThat(resolutionStarted.await(1, TimeUnit.SECONDS)).isTrue();
+
+      registry.disableAll();
+      releaseResolution.countDown();
+
+      assertThatThrownBy(() -> configure.get(1, TimeUnit.SECONDS))
+        .hasCauseInstanceOf(IllegalArgumentException.class);
+      assertThat(registry.resolvedSnapshot("account:new")).isEmpty();
     } finally {
       releaseResolution.countDown();
     }

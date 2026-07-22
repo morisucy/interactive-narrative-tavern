@@ -1,0 +1,58 @@
+{
+  "worldCode": "ASHEN_WASTES",
+  "worldName": "灰烬废土",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "灰烬废土",
+  "theme": "辐射废土",
+  "premise": "核冬天后的聚落依靠净水器勉强生存，荒原上的商队、掠夺者与变异群落都在争夺最后一条地下水脉。",
+  "opening": {
+    "location": "锈泉聚落",
+    "situation": "净水器只够再运行两天，一名受伤的探路者带回了标有旧世界水库的军用地图。"
+  },
+  "talents": [
+    { "id": "camouflage", "name": "废土伪装", "description": "善于利用尘土和废墟隐藏行踪。" },
+    { "id": "scavenger", "name": "拾荒专家", "description": "能从残骸中找到可用零件和被忽略的补给。" },
+    { "id": "rad_resistant", "name": "辐射抗性", "description": "在受污染区域中能维持更长时间的行动能力。" }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": { "hp": 3, "radiation": 3, "intimidation": 3, "bottlecaps": 3 },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 13,
+    "choices": { "minimumCount": 1, "maximumCount": 6, "maximumTextLength": 300 },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "intimidation": 1 },
+      "FREE_TEXT": { "bottlecaps": 1 }
+    },
+    "events": [
+      {
+        "code": "RAD_STORM",
+        "description": "绿色辐射风暴掠过荒原，污染侵入了防护服。",
+        "minimumTurn": 3,
+        "turnInterval": 4,
+        "cooldownTurns": 3,
+        "weight": 2,
+        "effects": { "radiation": 2, "hp": -1 }
+      },
+      {
+        "code": "BURIED_CACHE",
+        "description": "沙丘下露出一只旧军用补给箱，其中的物资换来了瓶盖。",
+        "minimumTurn": 3,
+        "turnInterval": 4,
+        "cooldownTurns": 3,
+        "weight": 1,
+        "effects": { "bottlecaps": 2 }
+      }
+    ],
+    "endings": [
+      { "type": "FALLEN", "priority": 100, "attribute": "hp", "comparison": "LTE", "threshold": 0 },
+      { "type": "IRRADIATED", "priority": 90, "attribute": "radiation", "comparison": "GTE", "threshold": 10 },
+      { "type": "WARLORD", "priority": 80, "attribute": "intimidation", "comparison": "GTE", "threshold": 10 },
+      { "type": "DUST_WANDERER", "priority": 1, "atMaxTurns": true }
+    ]
+  }
+}

@@ -11,7 +11,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 10)
+@Order(Ordered.HIGHEST_PRECEDENCE + 30)
 public class LocalAccountFixtureRunner implements ApplicationRunner {
 
   private final LocalFixtureProperties properties;
@@ -33,8 +33,14 @@ public class LocalAccountFixtureRunner implements ApplicationRunner {
     if (!properties.enabled()) {
       return;
     }
-    if (Arrays.stream(environment.getActiveProfiles()).noneMatch(profile -> profile.equals("local") || profile.equals("test"))) {
+    boolean localProfile = Arrays.stream(environment.getActiveProfiles()).anyMatch("local"::equals);
+    boolean testProfile = Arrays.stream(environment.getActiveProfiles()).anyMatch("test"::equals);
+    if (!localProfile && !testProfile) {
       throw new IllegalStateException("Local Account fixtures require the local or test profile");
+    }
+    if (localProfile) {
+      fixtureService.applyM1Active();
+      return;
     }
     fixtureService.applyM1Clean();
   }

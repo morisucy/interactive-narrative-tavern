@@ -35,6 +35,9 @@ jobs:
       - name: Install OpenAPI tooling
         run: npm ci --prefix tools/openapi
 
+      - name: Fast P0 script regression gates
+        run: npm run test:p0:unit
+
       - name: Java unit and PostgreSQL integration tests
         run: mvn -f apps/server-java/pom.xml test
 

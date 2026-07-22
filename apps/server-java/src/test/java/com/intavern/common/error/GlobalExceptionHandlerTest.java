@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 class GlobalExceptionHandlerTest {
@@ -45,11 +46,26 @@ class GlobalExceptionHandlerTest {
       .andExpect(jsonPath("$.timestamp").value(1_783_598_400_000L));
   }
 
+  @Test
+  void mapsMissingRequestParameterToValidationEnvelope() throws Exception {
+    mockMvc.perform(get("/probe/required-query").header("X-Trace-Id", "missing-query-trace"))
+      .andExpect(status().isBadRequest())
+      .andExpect(header().string("X-Trace-Id", "missing-query-trace"))
+      .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+      .andExpect(jsonPath("$.message").value("请求参数不合法"))
+      .andExpect(jsonPath("$.data").doesNotExist())
+      .andExpect(jsonPath("$.traceId").value("missing-query-trace"));
+  }
+
   @RestController
   public static class ProbeController {
     @GetMapping("/probe/business-error")
     public void businessError() {
       throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+    }
+
+    @GetMapping("/probe/required-query")
+    public void requiredQuery(@RequestParam String value) {
     }
   }
 }

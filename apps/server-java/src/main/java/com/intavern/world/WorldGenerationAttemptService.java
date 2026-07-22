@@ -62,6 +62,7 @@ public class WorldGenerationAttemptService {
   ) {
     String attemptId;
     String leaseOwner = "custom-world:" + UUID.randomUUID();
+    String providerScope = "custom-world:" + accountId;
     String prompt = prompt(sourceText);
     try {
       attemptId = starter.start(accountId, model, uploadId, prompt);
@@ -91,7 +92,11 @@ public class WorldGenerationAttemptService {
         try {
           NarrativeModelClient.GenerationResponse response = client.generate(
             new NarrativeModelClient.GenerationRequest(
-              attemptId, model.modelProfileRevisionId(), prompt, "custom-world:" + accountId,
+              attemptId,
+              request.ephemeralModelProfileRevisionId() == null
+                ? model.modelProfileRevisionId()
+                : request.ephemeralModelProfileRevisionId(),
+              prompt, providerScope,
               request.requestNo(), request.providerRouteCode()
             ), new GenerationCancellation()
           ).toCompletableFuture().orTimeout(properties.llm().requestTimeoutMs(), TimeUnit.MILLISECONDS).join();

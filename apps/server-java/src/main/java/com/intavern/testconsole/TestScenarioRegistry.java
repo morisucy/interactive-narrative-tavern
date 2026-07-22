@@ -27,8 +27,12 @@ public class TestScenarioRegistry {
   private final Map<ScenarioKey, TestScenarioActivation> activations = new HashMap<>();
 
   @Autowired
-  public TestScenarioRegistry(TestConsoleProperties properties, ControllableClock applicationClock) {
-    this(properties.maxScenarioTtlSeconds(), Instant::now, applicationClock);
+  public TestScenarioRegistry(
+    TestConsoleProperties properties,
+    ControllableClock applicationClock,
+    ModelEndpointPolicy endpointPolicy
+  ) {
+    this(properties.maxScenarioTtlSeconds(), Instant::now, applicationClock, endpointPolicy);
   }
 
   TestScenarioRegistry(
@@ -36,10 +40,19 @@ public class TestScenarioRegistry {
     SystemTimeSource systemTime,
     ControllableClock applicationClock
   ) {
+    this(maxTtlSeconds, systemTime, applicationClock, new ModelEndpointPolicy(host -> new java.net.InetAddress[] { }));
+  }
+
+  TestScenarioRegistry(
+    long maxTtlSeconds,
+    SystemTimeSource systemTime,
+    ControllableClock applicationClock,
+    ModelEndpointPolicy endpointPolicy
+  ) {
     this.maxTtlSeconds = maxTtlSeconds;
     this.systemTime = systemTime;
     this.applicationClock = applicationClock;
-    this.endpointPolicy = new ModelEndpointPolicy();
+    this.endpointPolicy = endpointPolicy;
   }
 
   public synchronized TestScenarioActivation activate(

@@ -1,0 +1,58 @@
+{
+  "worldCode": "VEILED_CITY",
+  "worldName": "帷幕都市",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "帷幕都市",
+  "theme": "都市奇幻",
+  "premise": "现代城市的地铁、写字楼和霓虹街区之下，魔法社群与普通人共同生活却互不知晓，结界正在逐层失效。",
+  "opening": {
+    "location": "午夜地铁十三号线",
+    "situation": "列车驶入不存在的站台，一名戴银色面具的乘客将一枚发光硬币塞进你的掌心。"
+  },
+  "talents": [
+    { "id": "medium", "name": "通灵师", "description": "能听见城市中残留的灵魂低语并辨认其来处。" },
+    { "id": "techno_mage", "name": "科技法师", "description": "能让魔法和电子设备协同工作，破解封锁。" },
+    { "id": "shadow_step", "name": "影步", "description": "可以借助阴影完成短距离转移和隐匿。" }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": { "hp": 3, "mana": 3, "charm": 3, "cash": 3 },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 13,
+    "choices": { "minimumCount": 1, "maximumCount": 6, "maximumTextLength": 300 },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "mana": 1 },
+      "FREE_TEXT": { "charm": 1 }
+    },
+    "events": [
+      {
+        "code": "RIFT_SURGE",
+        "description": "城市结界裂开一道缝隙，灵力涌入却灼伤了你的身体。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 2,
+        "effects": { "mana": 2, "hp": -1 }
+      },
+      {
+        "code": "HIDDEN_AUCTION",
+        "description": "里世界的地下拍卖会结束，你带着一笔现金和一条秘密线索离场。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 1,
+        "effects": { "cash": 2, "charm": 1 }
+      }
+    ],
+    "endings": [
+      { "type": "WOUNDED", "priority": 100, "attribute": "hp", "comparison": "LTE", "threshold": 0 },
+      { "type": "ARCANE_CONDUIT", "priority": 80, "attribute": "mana", "comparison": "GTE", "threshold": 10 },
+      { "type": "CITY_ORACLE", "priority": 70, "attribute": "charm", "comparison": "GTE", "threshold": 10 },
+      { "type": "BETWEEN_WORLDS", "priority": 1, "atMaxTurns": true }
+    ]
+  }
+}

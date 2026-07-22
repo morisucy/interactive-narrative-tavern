@@ -1,0 +1,58 @@
+{
+  "worldCode": "BRASS_SKIES",
+  "worldName": "黄铜天穹",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "黄铜天穹",
+  "theme": "蒸汽朋克",
+  "premise": "煤烟笼罩的维多利亚空岛由齿轮议会统治，飞艇航线上的失踪事件指向一台能改写时间的古老机器。",
+  "opening": {
+    "location": "铜钟城飞艇码头",
+    "situation": "你的飞艇锅炉突然自行点火，舱门外却没有船员，控制台只留下一个倒计时。"
+  },
+  "talents": [
+    { "id": "inventor", "name": "发明家", "description": "能把废旧零件组合成临时装置解决难题。" },
+    { "id": "brass_eye", "name": "黄铜之眼", "description": "一眼看出机械结构的薄弱处和隐藏机关。" },
+    { "id": "airship_pilot", "name": "飞艇驾驶员", "description": "擅长在风暴和空战中保持飞艇稳定。" }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": { "hp": 3, "steam": 3, "reputation": 3, "gears": 3 },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 14,
+    "choices": { "minimumCount": 1, "maximumCount": 6, "maximumTextLength": 300 },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "steam": 1 },
+      "FREE_TEXT": { "reputation": 1 }
+    },
+    "events": [
+      {
+        "code": "BOILER_BURST",
+        "description": "过压锅炉在云层中爆裂，蒸汽和生命力同时下降。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 2,
+        "effects": { "steam": -2, "hp": -1 }
+      },
+      {
+        "code": "CLOCKWORK_CACHE",
+        "description": "你在旧工坊找到一箱未登记的齿轮币，足以修好一段航线。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 1,
+        "effects": { "gears": 2 }
+      }
+    ],
+    "endings": [
+      { "type": "CRASHED", "priority": 100, "attribute": "hp", "comparison": "LTE", "threshold": 0 },
+      { "type": "BOILER_MASTER", "priority": 80, "attribute": "steam", "comparison": "GTE", "threshold": 10 },
+      { "type": "CLOCKWORK_NOBLE", "priority": 70, "attribute": "reputation", "comparison": "GTE", "threshold": 10 },
+      { "type": "LAST_AIRSHIP", "priority": 1, "atMaxTurns": true }
+    ]
+  }
+}

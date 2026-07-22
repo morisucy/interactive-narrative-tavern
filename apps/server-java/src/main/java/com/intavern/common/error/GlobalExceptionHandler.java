@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -39,6 +40,17 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<ApiResponse<Void>> handleValidationException(
     MethodArgumentNotValidException exception,
+    HttpServletRequest request
+  ) {
+    ErrorCode code = ErrorCode.VALIDATION_FAILED;
+    return ResponseEntity
+      .status(code.status())
+      .body(responses.failure(code.name(), code.message(), traceId(request)));
+  }
+
+  @ExceptionHandler(MissingServletRequestParameterException.class)
+  public ResponseEntity<ApiResponse<Void>> handleMissingRequestParameter(
+    MissingServletRequestParameterException exception,
     HttpServletRequest request
   ) {
     ErrorCode code = ErrorCode.VALIDATION_FAILED;

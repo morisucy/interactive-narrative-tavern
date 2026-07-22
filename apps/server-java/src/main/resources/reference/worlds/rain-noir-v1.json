@@ -1,0 +1,58 @@
+{
+  "worldCode": "RAIN_NOIR",
+  "worldName": "雨夜迷城",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "雨夜迷城",
+  "theme": "黑色电影",
+  "premise": "永不停歇的雨把城市切成明暗两面，失踪案、黑帮账本和警局内部交易都指向同一个看不见的幕后人。",
+  "opening": {
+    "location": "第七码头侦探事务所",
+    "situation": "一个穿湿大衣的陌生人留下半卷录音带，随后在你眼前消失，只剩下窗外一声枪响。"
+  },
+  "talents": [
+    { "id": "smooth_talker", "name": "油嘴滑舌", "description": "能在审问、交易和谎言之间保持主动。" },
+    { "id": "lockpicker", "name": "撬锁专家", "description": "能打开大多数物理门锁而不留下明显痕迹。" },
+    { "id": "private_detective", "name": "私家侦探", "description": "擅长从细节、矛盾和微小证据还原真相。" }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": { "hp": 3, "stress": 3, "charm": 3, "cash": 3 },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 12,
+    "choices": { "minimumCount": 1, "maximumCount": 6, "maximumTextLength": 300 },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "charm": 1 },
+      "FREE_TEXT": { "stress": 1 }
+    },
+    "events": [
+      {
+        "code": "POLICE_CHECK",
+        "description": "警察封锁街口并盘查所有人，压力迅速攀升。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 2,
+        "effects": { "stress": 2, "charm": -1 }
+      },
+      {
+        "code": "INFORMANT_TIP",
+        "description": "线人在酒吧递来一条关键情报，同时要求一笔现金。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 1,
+        "effects": { "cash": -1, "charm": 2 }
+      }
+    ],
+    "endings": [
+      { "type": "MUGGED", "priority": 100, "attribute": "hp", "comparison": "LTE", "threshold": 0 },
+      { "type": "BREAKDOWN", "priority": 90, "attribute": "stress", "comparison": "GTE", "threshold": 10 },
+      { "type": "CASE_CLOSED", "priority": 80, "attribute": "charm", "comparison": "GTE", "threshold": 10 },
+      { "type": "LAST_LEAD", "priority": 1, "atMaxTurns": true }
+    ]
+  }
+}

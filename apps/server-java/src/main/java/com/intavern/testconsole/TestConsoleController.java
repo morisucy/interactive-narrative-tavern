@@ -14,6 +14,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
@@ -87,7 +88,14 @@ public class TestConsoleController {
     HttpServletRequest request
   ) {
     return responses.ok(
-      testConsoleService.configureProvider(body.scope(), body.baseUrl(), body.model(), body.apiKey(), body.ttlSeconds()),
+      testConsoleService.configureProvider(
+        body.scope(),
+        body.baseUrl(),
+        body.model(),
+        body.apiKey(),
+        body.ttlSeconds(),
+        body.expectedRevisionId()
+      ),
       traceId(request)
     );
   }
@@ -96,9 +104,10 @@ public class TestConsoleController {
   @SaCheckPermission(PermissionCatalog.TEST_CONSOLE_MANAGE)
   public ApiResponse<Map<String, Boolean>> disableProvider(
     @RequestParam String scope,
+    @RequestParam String revisionId,
     HttpServletRequest request
   ) {
-    testConsoleService.disableProvider(scope);
+    testConsoleService.disableProvider(scope, revisionId);
     return responses.ok(Map.of("disabled", true), traceId(request));
   }
 
@@ -147,7 +156,8 @@ public class TestConsoleController {
     @NotBlank String baseUrl,
     @NotBlank String model,
     @NotBlank String apiKey,
-    @Min(1) @Max(86400) long ttlSeconds
+    @Min(1) @Max(86400) long ttlSeconds,
+    @Pattern(regexp = "[A-Za-z0-9_-]{1,160}") String expectedRevisionId
   ) {
   }
 }

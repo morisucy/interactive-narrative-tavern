@@ -96,13 +96,14 @@ intavern:
     token-ttl-seconds: ${INTAVERN_EMAIL_VERIFICATION_TOKEN_TTL_SECONDS:1800}
   reference-data:
     import-enabled: ${INTAVERN_REFERENCE_DATA_IMPORT_ENABLED:true}
-    official-world-manifest: ${INTAVERN_OFFICIAL_WORLD_MANIFEST:classpath:reference/worlds/emberfall-v1.json}
+    official-world-manifests: ${INTAVERN_OFFICIAL_WORLD_MANIFESTS:${INTAVERN_OFFICIAL_WORLD_MANIFEST:classpath:reference/worlds/emberfall-v1.json,classpath:reference/worlds/neon-abyss-v1.json,classpath:reference/worlds/ashen-wastes-v1.json,classpath:reference/worlds/orbital-frontier-v1.json,classpath:reference/worlds/last-haven-v1.json,classpath:reference/worlds/veiled-city-v1.json,classpath:reference/worlds/brass-skies-v1.json,classpath:reference/worlds/drowned-bell-v1.json,classpath:reference/worlds/red-dust-frontier-v1.json,classpath:reference/worlds/rain-noir-v1.json}}
   generation-governance:
     registered-provider-routes: ${INTAVERN_REGISTERED_PROVIDER_ROUTES:local-primary}
   test-console:
     enabled: ${INTAVERN_TEST_CONSOLE_ENABLED:false}
     max-scenario-ttl-seconds: ${INTAVERN_TEST_SCENARIO_MAX_TTL_SECONDS:3600}
     startup-scenario-ttl-seconds: ${INTAVERN_TEST_SCENARIO_STARTUP_TTL_SECONDS:3600}
+    trusted-fake-ip-hosts: ${INTAVERN_TEST_PROVIDER_FAKE_IP_HOSTS:api.deepseek.com}
   generation-recovery:
     scheduling-enabled: ${INTAVERN_GENERATION_JOB_SCHEDULING_ENABLED:true}
     lease-duration-ms: ${INTAVERN_GENERATION_JOB_LEASE_MS:300000}

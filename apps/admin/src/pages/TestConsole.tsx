@@ -15,6 +15,15 @@ import {
   type BrowserModelProbe,
   type BrowserModelScenario,
 } from '../services/browserModels'
+import {
+  attachExpectedEphemeralProviderRevision,
+  DEFAULT_EPHEMERAL_PROVIDER_PRESET_ID,
+  DEFAULT_EPHEMERAL_PROVIDER_SCOPE,
+  EPHEMERAL_PROVIDER_PRESETS,
+  resolveEphemeralProviderDraft,
+  type EphemeralProviderDraft,
+  type EphemeralProviderPresetId,
+} from '../services/ephemeralProviderPresets'
 import type { TestScenarioActivation, TestScenarioDefinition } from '../services/api'
 import {
   useActivateTestScenarioMutation,
@@ -156,12 +165,13 @@ export default function TestConsole() {
   const configureProvider = useConfigureEphemeralProviderMutation()
   const disableProvider = useDisableEphemeralProviderMutation()
   const probeProvider = useProbeEphemeralProviderMutation()
-  const [providerUrl, setProviderUrl] = useState('')
-  const [providerScope, setProviderScope] = useState('global')
-  const [providerModel, setProviderModel] = useState('')
+  const [providerPreset, setProviderPreset] = useState<EphemeralProviderPresetId>(DEFAULT_EPHEMERAL_PROVIDER_PRESET_ID)
+  const [customProvider, setCustomProvider] = useState<EphemeralProviderDraft>({ baseUrl: '', model: '' })
+  const [providerScope, setProviderScope] = useState(DEFAULT_EPHEMERAL_PROVIDER_SCOPE)
   const [providerKey, setProviderKey] = useState('')
   const [providerTtl, setProviderTtl] = useState(900)
   const [browserProbes, setBrowserProbes] = useState<Record<string, BrowserModelCheck | 'pending' | 'error'>>({})
+  const providerDraft = resolveEphemeralProviderDraft(providerPreset, customProvider)
 
   const activeByCode = useMemo(
     () => new Map((status.data?.activeScenarios ?? []).map(active => [active.code, active])),
@@ -170,15 +180,28 @@ export default function TestConsole() {
 
   const handleProviderSubmit = (event: FormEvent) => {
     event.preventDefault()
-    configureProvider.mutate(
-      { scope: providerScope, baseUrl: providerUrl, model: providerModel, apiKey: providerKey, ttlSeconds: providerTtl },
+    const request = attachExpectedEphemeralProviderRevision(
       {
-        onSettled: () => {
-          setProviderKey('')
-          configureProvider.reset()
-        },
+        scope: providerScope,
+        baseUrl: providerDraft.baseUrl,
+        model: providerDraft.model,
+        apiKey: providerKey,
+        ttlSeconds: providerTtl,
+      },
+      status.data?.ephemeralProviders ?? [],
+    )
+    setProviderKey('')
+    configureProvider.mutate(
+      request,
+      {
+        onSettled: () => configureProvider.reset(),
       },
     )
+  }
+
+  const handleProviderPresetChange = (value: string) => {
+    setProviderPreset(value as EphemeralProviderPresetId)
+    setProviderKey('')
   }
 
   const handleBrowserProbe = async (active: TestScenarioActivation) => {
@@ -357,8 +380,11 @@ export default function TestConsole() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => disableProvider.mutate(provider.scope ?? '')}
-                    disabled={disableProvider.isPending}
+                    onClick={() => disableProvider.mutate({
+                      scope: provider.scope ?? '',
+                      revisionId: provider.revisionId ?? '',
+                    })}
+                    disabled={disableProvider.isPending || !provider.scope || !provider.revisionId}
                     className="inline-flex min-h-9 items-center gap-2 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-100 disabled:opacity-50"
                   >
                     <Trash2 size={15} />清除
@@ -370,6 +396,18 @@ export default function TestConsole() {
         )}
 
         <form onSubmit={handleProviderSubmit} className="mt-5 grid grid-cols-1 gap-4 border-y border-neutral-200 bg-white py-5 md:grid-cols-2 xl:grid-cols-4">
+          <label className="text-xs text-neutral-600">
+            Provider
+            <select
+              value={providerPreset}
+              onChange={event => handleProviderPresetChange(event.target.value)}
+              className="mt-1.5 w-full rounded border border-neutral-300 bg-white px-3 py-2.5 text-base text-neutral-950 outline-none focus:border-emerald-600"
+            >
+              {EPHEMERAL_PROVIDER_PRESETS.map(preset => (
+                <option key={preset.id} value={preset.id}>{preset.label}</option>
+              ))}
+            </select>
+          </label>
           <label className="text-xs text-neutral-600">
             Scope
             <input
@@ -383,18 +421,20 @@ export default function TestConsole() {
             HTTPS Base URL
             <input
               type="url"
-              value={providerUrl}
-              onChange={event => setProviderUrl(event.target.value)}
-              className="mt-1.5 w-full rounded border border-neutral-300 px-3 py-2.5 text-base text-neutral-950 outline-none focus:border-emerald-600"
+              value={providerDraft.baseUrl}
+              onChange={event => setCustomProvider(current => ({ ...current, baseUrl: event.target.value }))}
+              readOnly={providerPreset !== 'custom'}
+              className="mt-1.5 w-full rounded border border-neutral-300 px-3 py-2.5 text-base text-neutral-950 outline-none read-only:bg-neutral-50 read-only:text-neutral-600 focus:border-emerald-600"
               required
             />
           </label>
           <label className="text-xs text-neutral-600">
             Model
             <input
-              value={providerModel}
-              onChange={event => setProviderModel(event.target.value)}
-              className="mt-1.5 w-full rounded border border-neutral-300 px-3 py-2.5 text-base text-neutral-950 outline-none focus:border-emerald-600"
+              value={providerDraft.model}
+              onChange={event => setCustomProvider(current => ({ ...current, model: event.target.value }))}
+              readOnly={providerPreset !== 'custom'}
+              className="mt-1.5 w-full rounded border border-neutral-300 px-3 py-2.5 text-base text-neutral-950 outline-none read-only:bg-neutral-50 read-only:text-neutral-600 focus:border-emerald-600"
               required
             />
           </label>
@@ -414,7 +454,9 @@ export default function TestConsole() {
             API Key
             <input
               type="password"
-              autoComplete="off"
+              name="ephemeral-provider-api-key"
+              autoComplete="new-password"
+              spellCheck={false}
               value={providerKey}
               onChange={event => setProviderKey(event.target.value)}
               className="mt-1.5 w-full rounded border border-neutral-300 px-3 py-2.5 text-base text-neutral-950 outline-none focus:border-emerald-600"

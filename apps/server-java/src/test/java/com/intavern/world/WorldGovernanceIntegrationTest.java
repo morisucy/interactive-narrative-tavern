@@ -175,6 +175,7 @@ class WorldGovernanceIntegrationTest {
 
   private TestContext context() throws Exception {
     String adminToken = loginSession("admin@example.com", "Admin123456!").accessToken();
+    publishRevision(adminToken, "WORLD_REVISION", "world-emberfall-r1");
     publishRevision(adminToken, "MODEL_PROFILE_REVISION", "model-profile-standard-local-r1");
     publishRevision(adminToken, "GENERATION_POLICY_RELEASE", "generation-policy-baseline-r1");
     publishRevision(adminToken, "QUOTA_PLAN_REVISION", "quota-free-r1");

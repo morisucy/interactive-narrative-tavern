@@ -30,11 +30,7 @@ public class JavaHttpEphemeralProviderTransport implements EphemeralProviderTran
   private final ModelEndpointPolicy endpointPolicy;
 
   @Autowired
-  public JavaHttpEphemeralProviderTransport(ObjectMapper objectMapper) {
-    this(objectMapper, new ModelEndpointPolicy());
-  }
-
-  JavaHttpEphemeralProviderTransport(ObjectMapper objectMapper, ModelEndpointPolicy endpointPolicy) {
+  public JavaHttpEphemeralProviderTransport(ObjectMapper objectMapper, ModelEndpointPolicy endpointPolicy) {
     this.objectMapper = objectMapper;
     this.endpointPolicy = endpointPolicy;
   }

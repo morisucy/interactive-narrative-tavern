@@ -12,7 +12,7 @@ dist
 dist-ssr
 *.local
 infra/.env
-infra/env/*.local
+infra/env/*.env
 apps/api/.env
 apps/server-java/.env
 apps/server-java/target/

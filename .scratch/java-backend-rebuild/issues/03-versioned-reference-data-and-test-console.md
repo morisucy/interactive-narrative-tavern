@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Implementation: complete
 Milestone: M1
 User stories: US-03, US-25, US-27, US-33, US-37, US-49, US-50, US-51, US-52

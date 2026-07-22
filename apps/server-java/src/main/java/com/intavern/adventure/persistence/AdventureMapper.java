@@ -147,6 +147,7 @@ public interface AdventureMapper {
     @Param("commandId") String commandId,
     @Param("expectedVersion") int expectedVersion,
     @Param("modelProfileRevisionId") String modelProfileRevisionId,
+    @Param("ephemeralModelProfileRevisionId") String ephemeralModelProfileRevisionId,
     @Param("generationPolicyReleaseId") String generationPolicyReleaseId,
     @Param("promptSnapshot") String promptSnapshot,
     @Param("requestTraceId") String requestTraceId,
@@ -164,6 +165,7 @@ public interface AdventureMapper {
     @Param("choiceId") String choiceId,
     @Param("freeText") String freeText,
     @Param("modelProfileRevisionId") String modelProfileRevisionId,
+    @Param("ephemeralModelProfileRevisionId") String ephemeralModelProfileRevisionId,
     @Param("generationPolicyReleaseId") String generationPolicyReleaseId,
     @Param("promptSnapshot") String promptSnapshot,
     @Param("requestTraceId") String requestTraceId,
@@ -175,6 +177,7 @@ public interface AdventureMapper {
     @Param("accountId") String accountId,
     @Param("commandId") String commandId,
     @Param("modelProfileRevisionId") String modelProfileRevisionId,
+    @Param("ephemeralModelProfileRevisionId") String ephemeralModelProfileRevisionId,
     @Param("generationPolicyReleaseId") String generationPolicyReleaseId,
     @Param("promptSnapshot") String promptSnapshot,
     @Param("requestTraceId") String requestTraceId,
@@ -315,6 +318,7 @@ public interface AdventureMapper {
     @Param("attemptId") String attemptId,
     @Param("requestNo") int requestNo,
     @Param("modelProfileRevisionId") String modelProfileRevisionId,
+    @Param("ephemeralModelProfileRevisionId") String ephemeralModelProfileRevisionId,
     @Param("providerRouteCode") String providerRouteCode,
     @Param("now") Instant now
   );

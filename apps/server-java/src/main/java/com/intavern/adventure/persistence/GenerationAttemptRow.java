@@ -14,6 +14,7 @@ public record GenerationAttemptRow(
   String freeText,
   String status,
   String modelProfileRevisionId,
+  String ephemeralModelProfileRevisionId,
   String generationPolicyReleaseId,
   String providerModel,
   Integer promptTokens,

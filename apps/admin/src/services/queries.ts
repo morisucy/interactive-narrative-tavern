@@ -37,6 +37,7 @@ import {
   transitionConfiguration,
   type ActivateScenarioRequest,
   type ConfigureEphemeralProviderRequest,
+  type DisableEphemeralProviderRequest,
   appendQuotaAdjustment,
   getAccountQuota,
   type QuotaAdjustmentRequest,
@@ -481,7 +482,7 @@ export function useConfigureEphemeralProviderMutation() {
 export function useDisableEphemeralProviderMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (scope: string) => disableEphemeralProvider(scope),
+    mutationFn: (request: DisableEphemeralProviderRequest) => disableEphemeralProvider(request),
     onSuccess: () => invalidateTestConsoleQueries(queryClient),
   })
 }

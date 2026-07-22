@@ -1,403 +1,194 @@
 # Interactive Narrative Tavern
 
-一个正在从“纯前端叙事原型”升级为“本地可部署全栈项目”的交互式文字 RPG。
-
-当前仓库已经具备：
-
-- React + Vite Player Web（`apps/web`）
-- 本地 Docker 基础设施
-- Prisma 数据模型
-- NestJS 风格 API 骨架
-- PostgreSQL / Redis / MinIO 本地开发环境
-- 运维控制台 API 占位模块
+交互式叙事 RPG。当前产品后端是 Java 21 + Spring Boot modular monolith；Player Web 和 Admin Console 通过 `/api/v1` 使用同一个 Java API。
 
 ## 当前架构
 
-本地开发环境分为这几层：
+- `apps/server-java`：唯一产品后端和数据库迁移入口
+- `apps/web`：Player Web
+- `apps/admin`：Admin Console
+- `packages/api-client`：由 Java OpenAPI 生成的共享客户端类型
+- `infra/docker-compose.yml`：PostgreSQL、Redis、MinIO 和可选 pgAdmin
+- `apps/api`：冻结的 NestJS 历史参考，不是本地运行、生产 Compose 或回滚目标；CI 中遗留的 NestJS 校验和镜像任务仍待 Issue 22 清理
+- `prisma`：legacy baseline 参考；当前 schema 由 Java Flyway migration 管理
 
-- `apps/web`: Player Web 唯一实现和构建入口
-- `apps/api`: 本地后端骨架
-- `prisma/schema.prisma`: 数据库模型定义
-- `infra/docker-compose.yml`: 本地基础设施编排
-- `scripts/`: 启停和日志脚本
-
-本地服务关系：
-
-- 前端 `web` -> 后端 `api`
-- 后端 `api` -> PostgreSQL
-- 后端 `api` -> Redis
-- 后端 `api` -> MinIO
-- 后端 `api` -> 后续本地或云端 LLM
+核心约束见 [CONTEXT.md](CONTEXT.md) 和 [docs/adr](docs/adr)。当前进度与阻断项见 [系统重新评估与执行纠偏计划](docs/analysis/2026-07-20-system-reassessment-and-recovery-plan.md)。
 
 ## 环境要求
 
-需要本机具备：
-
-- Node.js 20+
+- Java 21
+- Node.js `^20.19.0` 或 `>=22.12.0`
 - npm
-- Docker Desktop 或等效 Docker 环境
+- Docker Desktop 或兼容 Docker 环境
+- Chrome（仅真实浏览器 E2E 需要）
 
-## 单配置一键部署
+## 一键启动本地栈
 
-如果你要的是“只维护一个配置文件，然后一键把所有服务都拉起来”，现在已经有这套入口了。
-
-这套入口更适合：
-
-- 第一次初始化本地全栈环境
-- 想验证整套服务能否同时启动
-- 需要一次性拉起 Docker 基础设施、API、前端
-
-它不等于日常改一行代码就要重复跑一次。日常开发依然建议用下面的开发模式。
-
-## 日常开发模式
-
-### 1. 只改前端页面
-
-如果你只是调页面、动画、交互、组件样式：
-
-```bash
-npm run dev
-```
-
-这时你不需要启动后端，也不需要数据库。
-
-### 2. 做前后端联调
-
-如果你改的是会话存档、数据库读写、后端接口：
-
-```bash
-npm run infra:up
-npm run dev:api
-npm run dev
-```
-
-这也是当前最推荐的本地开发方式：
-
-- `infra:up` 启动 PostgreSQL / Redis / MinIO / pgAdmin
-- `dev:api` 启动 NestJS API
-- `dev` 启动 Vite 前端热更新
-
-### 3. 当前 Phase 1 持久化说明
-
-现在已经接通了第一阶段的后端持久化链路：
-
-- 登录态用户
-- 创建会话
-- 持久化回合
-- 保存列表读取
-- 恢复存档
-
-当前这版已经切入本地登录壳层：
-
-- 前端启动后会先进入登录页
-- 使用 `seed:commercial` 写入的默认账号登录
-- 登录后自动加载 capability、配额和存档
-- 当前游戏接口已经开始要求 Bearer token
-
-### 1. 复制总配置文件
+首次使用先创建本地配置：
 
 ```bash
 cp config/local-stack.env.example config/local-stack.env
 ```
 
-以后你只需要改这一份：
-
-- 数据库账号密码
-- Redis / MinIO / pgAdmin 端口
-- API / Web 端口
-- JWT 密钥
-- 默认管理员账号
-- Ollama 地址
-- 运行日志目录
-- 项目路径和 compose 路径
-
-### 2. 一键部署整套本地环境
+启动：
 
 ```bash
 npm run stack:deploy
 ```
 
-这个命令会自动完成：
+该命令会：
 
-- 渲染各服务所需的 env 文件
-- 启动 Docker 基础设施
-- 安装依赖（若缺失）
-- 生成 Prisma Client
-- 同步数据库结构
-- 写入商业化基础种子数据
-- 启动 API
-- 启动前端
+1. 从 `config/local-stack.env` 渲染 Java、基础设施和 runtime 配置；Web 代理在启动时注入，Admin 使用其 Vite 代理配置。
+2. 运行约两至三秒的 P0 脚本门禁，先拦截部署、smoke、DeepSeek runner 和 legacy replay 的已知回归。
+3. 启动 PostgreSQL、Redis、MinIO 和可选 pgAdmin。
+4. 执行一次 MinIO bucket 初始化。
+5. 打包并启动 Java API、Player Web 和 Admin Console。
+6. 等待 `/actuator/health/readiness`，确保 Flyway、官方 World 导入和本地 fixture 已完成。
+7. 默认执行 P0 smoke，验证 Admin/Player 登录、10 个官方 World 和 Admin 核心查询。
 
-### 3. 查看运行状态
+`intavern-minio-init` 成功后显示 `Exited (0)` 是预期行为；它是一次性 bucket 初始化任务，不是常驻服务。
 
-```bash
-npm run stack:status
-```
-
-### 4. 停止整套环境
-
-```bash
-npm run stack:stop
-```
-
-## 分步部署流程
-
-### 1. 启动基础设施
-
-```bash
-bash scripts/dev-up.sh
-```
-
-如果你想顺手带上 pgAdmin：
-
-```bash
-bash scripts/dev-up.sh --profile tools
-```
-
-### 2. 初始化 API 环境变量
-
-```bash
-cp apps/api/.env.example apps/api/.env
-```
-
-### 3. 安装 API 依赖
-
-```bash
-npm install --prefix apps/api
-```
-
-### 4. 生成 Prisma Client
-
-```bash
-npm run prisma:generate --prefix apps/api
-```
-
-### 5. 将 schema 同步到本地 PostgreSQL
-
-```bash
-npm run prisma:push --prefix apps/api
-```
-
-### 6. 写入数据库初始化数据
-
-```bash
-npm run seed:commercial
-```
-
-这一步会写入：
-
-- 超管 / 测试 / 普通用户默认账号
-- 角色定义、权限目录、角色权限映射
-- 功能开关目录、用户功能开关映射
-- 配额方案、用户配额绑定
-- 后台菜单
-- ops console 示例数据
-
-默认测试账号：
-
-- `admin@example.com` / `Admin123456!`
-- `tester@example.com` / `Tester123456!`
-- `user@example.com` / `User123456!`
-
-### 7. 启动本地 API
-
-```bash
-npm run dev:api
-```
-
-### 8. 启动前端
-
-```bash
-npm run dev:web
-```
-
-## 常用命令
-
-一键部署整套环境：
-
-```bash
-npm run stack:deploy
-```
-
-查看整套环境状态：
+常用命令：
 
 ```bash
 npm run stack:status
-```
-
-停止整套环境：
-
-```bash
 npm run stack:stop
-```
-
-启动基础设施：
-
-```bash
 npm run infra:up
-```
-
-停止基础设施：
-
-```bash
 npm run infra:down
-```
-
-查看基础设施日志：
-
-```bash
 npm run infra:logs
 ```
 
-启动前端：
+## 本地地址
+
+| 服务 | 地址 |
+| --- | --- |
+| Player Web | `http://127.0.0.1:5173` |
+| Admin Console | `http://127.0.0.1:5174/admin/` |
+| Java API | `http://127.0.0.1:3000` |
+| Java health | `http://127.0.0.1:3000/api/health` |
+| Java readiness | `http://127.0.0.1:3000/actuator/health/readiness` |
+| MinIO API / Console | `http://127.0.0.1:9000` / `http://127.0.0.1:9001` |
+| pgAdmin | `http://127.0.0.1:5050` |
+
+本地 fixture 账号：
+
+| 身份 | 邮箱 | 密码 |
+| --- | --- | --- |
+| 管理员 | `admin@example.com` | `Admin123456!` |
+| 测试玩家 | `tester@example.com` | `Tester123456!` |
+| 普通玩家 | `user@example.com` | `User123456!` |
+
+这些凭据仅用于 local/test fixture，不是生产凭据。pgAdmin 默认密码是另一套本地工具凭据，详见 [本地开发审计](docs/analysis/2026-07-20-local-development-audit.md)。
+
+## 日常开发
+
+只开发 Player Web：
 
 ```bash
-npm run dev:web
+npm run dev
 ```
 
-启动 API：
+只开发 Admin Console：
 
 ```bash
-npm run dev:api
+npm run dev:admin
 ```
 
-生成 Prisma Client：
+前后端联调建议先运行一次 `npm run stack:deploy`。如果需要切换为前台调试，先停止应用进程但保留 Docker 基础设施，再分别启动 Java、Player Web 和 Admin：
 
 ```bash
-npm run prisma:generate
+bash scripts/stack-stop-apps.sh config/local-stack.env
+bash scripts/render-stack-config.sh config/local-stack.env
+cd apps/server-java
+set -a
+source .env
+set +a
+mvn spring-boot:run
 ```
 
-同步数据库结构：
+另开两个终端运行 `npm run dev` 和 `npm run dev:admin`。
+
+不要用 `npm run dev:api` 启动产品后端；该命令仍指向冻结的 NestJS 参考实现。
+
+## 快速质量门禁
+
+脚本级 P0 回归约两至三秒，不访问真实 DeepSeek，也不修改当前数据库：
 
 ```bash
-npm run prisma:push
+npm run test:p0:unit
 ```
 
-写入商业化数据库种子：
+它覆盖：
+
+- stack readiness 竞态和有界 HTTP 等待
+- P0 smoke 凭据重定向与 Session 清理
+- DeepSeek 短旅程的假服务、revision 所有权和清理边界
+- legacy replay 的隔离约束
+- Admin real-E2E runner 的安全与超时边界
+
+其他门禁：
 
 ```bash
-npm run seed:commercial
+mvn -f apps/server-java/pom.xml verify
+npm test --prefix apps/admin
+npm run build --prefix apps/admin
+npm run openapi:check
+npm run test:e2e:admin:real:reuse
+npm run test:p0:legacy-db-replay
 ```
 
-构建 API：
+`test:e2e:admin:real:reuse` 要求 Java API 和 Admin Console 已经运行；完整栈可直接使用 `npm run stack:deploy` 启动。
+
+`npm test` 会先运行快速 P0 脚本门禁，再执行 cutover 与 Player Web 测试。本地部署也默认先运行同一门禁；只有明确排查门禁自身时才应在 `config/local-stack.env` 设置 `RUN_P0_UNIT_GATE=false`。
+
+## DeepSeek P0 短旅程
+
+该旅程只用于验证真实 Provider 的连通性和 Java 生成链路，不评估内容质量。它使用官方 `NEON_ABYSS` World 以及合成 Character/测试输入，依次验证 Opening、Choice、FreeText 和 Usage；取消与失败恢复仍是后续验收项。
+
+默认命令是惰性的：
 
 ```bash
-npm run build:api
+npm run test:p0:deepseek
+# {"status":"NOT_RUN"}
 ```
 
-写入运维控制台示例数据：
+准备好新 DeepSeek Key 后，在已启动的本地栈上显式执行：
 
 ```bash
-npm run seed:ops-console --prefix apps/api
+read -rs DEEPSEEK_API_KEY
+export DEEPSEEK_API_KEY
+DEEPSEEK_P0_EXECUTE=true npm run test:p0:deepseek
+unset DEEPSEEK_API_KEY
 ```
 
-## 本地服务地址
+安全边界：
 
-前端：
+- 本地 API 必须是 loopback HTTP origin，Provider 必须是 `https://api.deepseek.com`。
+- 默认模型是 `deepseek-chat`，Key 只提交给本地 Java Test Console，服务端只保存在进程内存。
+- 临时 Provider 使用测试账号精确 scope、900 秒 TTL 和 revision compare-and-set；清理只删除本次创建的 revision。
+- 所有客户端请求拒绝 HTTP redirect；失败时同时报告 Provider 和 Session 清理失败。
+- 成功输出只记录状态、字数和 token 数，不输出 Key、Prompt 或模型原文。
+- 旅程要求 20-120 字中文 narrative 和恰好一个 2-20 字中文选项。
 
-- `http://localhost:5173`
+不要从 Git 历史恢复旧 Key；历史中出现过的 Key 应视为已泄露并轮换。
 
-API：
+## 数据库与迁移
 
-- `http://localhost:3000`
+- Flyway migration 位于 `apps/server-java/src/main/resources/db/migration`。
+- 当前本地 Java 启动会自动 validate/migrate。
+- legacy Prisma baseline 的隔离重放使用唯一临时 PostgreSQL，不读取当前 `intavern-postgres`：
 
-健康检查：
+```bash
+npm run test:p0:legacy-db-replay
+```
 
-- `http://localhost:3000/api/health`
-- `http://localhost:3000/api/ready`
+证据边界与运行说明见 [legacy 数据库重放](docs/migration/legacy-database-replay.md)。
 
-PostgreSQL：
+## 关键文档
 
-- host: `localhost`
-- port: `5432`
-- database: `intavern`
-- user: `intavern`
-- password: `intavern_local_dev`
-
-Redis：
-
-- `redis://localhost:6379`
-
-MinIO：
-
-- API: `http://localhost:9000`
-- Console: `http://localhost:9001`
-- user: `minioadmin`
-- password: `minioadmin123`
-
-pgAdmin：
-
-- `http://localhost:5050`
-- email: `admin@example.com`
-- password: `admin123456`
-
-## 当前后端状态
-
-当前 API 已经从纯骨架进入第一阶段可联调状态，已经具备：
-
-- NestJS 启动结构
-- Prisma 连接 PostgreSQL
-- 健康检查接口
-- 本地开发用户自举接口
-- Session / Turn 持久化接口
-- 保存列表和恢复读取接口
-- ops-console 示例接口
-
-已验证可用的接口：
-
-- `GET /api/health`
-- `GET /api/ready`
-- `POST /api/dev/bootstrap-user`
-- `GET /api/users/:userId/saves`
-- `GET /api/users/me?userId=<id>`
-- `POST /api/sessions`
-- `GET /api/sessions/:sessionId`
-- `POST /api/sessions/:sessionId/turns`
-- `POST /api/sessions/:sessionId/finalize`
-- `DELETE /api/sessions/:sessionId`
-- `GET /api/ops-console/overview`
-- `GET /api/ops-console/pipelines`
-- `GET /api/ops-console/releases`
-- `GET /api/ops-console/deployments`
-
-下一步要补的是：
-
-- 正式 JWT 登录鉴权
-- 用户体系收口
-- 世界模板和自定义世界上传
-- 服务端 LLM 编排
-- 运维控制台前端与 Jenkins 集成
-
-## 关于“放在 pgAdmin 里面”
-
-不建议把流水线控制台真的塞进 `pgAdmin`。
-
-更合理的做法是：
-
-- `pgAdmin` 继续只负责数据库管理
-- 项目自己提供一个独立的 `ops console`
-- 这个 `ops console` 通过后端接口对接 Jenkins、提交记录、构建记录和版本信息
-
-这样后面才能稳定支持：
-
-- 一键部署
-- 提交记录查看
-- 构建状态和时长
-- 版本迭代信息
-- 回滚和审计
-
-## 关键文件
-
-- [config/local-stack.env.example](/Users/drago/Downloads/interactive-narrative-tavern/config/local-stack.env.example:1)
-- [prisma/schema.prisma](/Users/drago/Downloads/interactive-narrative-tavern/prisma/schema.prisma:1)
-- [apps/api/src/main.ts](/Users/drago/Downloads/interactive-narrative-tavern/apps/api/src/main.ts:1)
-- [apps/api/src/app.module.ts](/Users/drago/Downloads/interactive-narrative-tavern/apps/api/src/app.module.ts:1)
-- [infra/docker-compose.yml](/Users/drago/Downloads/interactive-narrative-tavern/infra/docker-compose.yml:1)
-- [scripts/render-stack-config.sh](/Users/drago/Downloads/interactive-narrative-tavern/scripts/render-stack-config.sh:1)
-- [scripts/stack-deploy.sh](/Users/drago/Downloads/interactive-narrative-tavern/scripts/stack-deploy.sh:1)
-- [scripts/stack-stop.sh](/Users/drago/Downloads/interactive-narrative-tavern/scripts/stack-stop.sh:1)
-- [scripts/stack-status.sh](/Users/drago/Downloads/interactive-narrative-tavern/scripts/stack-status.sh:1)
-- [docs/local-docker-services.md](/Users/drago/Downloads/interactive-narrative-tavern/docs/local-docker-services.md:1)
-- [docs/api-local-setup.md](/Users/drago/Downloads/interactive-narrative-tavern/docs/api-local-setup.md:1)
-- [docs/ops-console-plan.md](/Users/drago/Downloads/interactive-narrative-tavern/docs/ops-console-plan.md:1)
-- [docs/fullstack-project-plan.md](/Users/drago/Downloads/interactive-narrative-tavern/docs/fullstack-project-plan.md:1)
+- [领域上下文](CONTEXT.md)
+- [Java 后端重建 PRD](.scratch/java-backend-rebuild/PRD.md)
+- [系统重新评估与执行纠偏计划](docs/analysis/2026-07-20-system-reassessment-and-recovery-plan.md)
+- [本地开发审计](docs/analysis/2026-07-20-local-development-audit.md)
+- [legacy 数据库重放](docs/migration/legacy-database-replay.md)
+- [架构决策记录](docs/adr)

@@ -1,0 +1,58 @@
+{
+  "worldCode": "LAST_HAVEN",
+  "worldName": "最后避难所",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "最后避难所",
+  "theme": "后启示录",
+  "premise": "旧文明的城市只剩一座地下避难所仍有电力，地表的新聚落必须在联盟、迁徙和独裁之间选出自己的未来。",
+  "opening": {
+    "location": "第九避难所出口",
+    "situation": "警报宣告氧气只够七天，外面的无线电却传来一个陌生聚落的求援信号。"
+  },
+  "talents": [
+    { "id": "survivalist", "name": "生存专家", "description": "能在荒野中辨认水源、食物和安全营地。" },
+    { "id": "ruin_runner", "name": "遗迹跑者", "description": "熟悉坍塌建筑和危险地形，能快速穿过废墟。" },
+    { "id": "craftsman", "name": "土制工匠", "description": "能用旧零件制作简易工具和防御装置。" }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": { "hp": 3, "mutation": 3, "leadership": 3, "supplies": 3 },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 14,
+    "choices": { "minimumCount": 1, "maximumCount": 6, "maximumTextLength": 300 },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "leadership": 1 },
+      "FREE_TEXT": { "supplies": 1 }
+    },
+    "events": [
+      {
+        "code": "MUTANT_HORDE",
+        "description": "变异兽群冲击了避难所外围，混乱让变异度上升。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 2,
+        "effects": { "mutation": 2, "hp": -1 }
+      },
+      {
+        "code": "SURVIVOR_CARAVAN",
+        "description": "一支幸存者车队愿意交换旧世界地图，聚落补充了物资。",
+        "minimumTurn": 3,
+        "turnInterval": 3,
+        "cooldownTurns": 2,
+        "weight": 1,
+        "effects": { "supplies": 2, "leadership": 1 }
+      }
+    ],
+    "endings": [
+      { "type": "FALLEN", "priority": 100, "attribute": "hp", "comparison": "LTE", "threshold": 0 },
+      { "type": "OVERRUN", "priority": 90, "attribute": "mutation", "comparison": "GTE", "threshold": 10 },
+      { "type": "FOUNDER", "priority": 80, "attribute": "leadership", "comparison": "GTE", "threshold": 10 },
+      { "type": "LAST_SURVIVOR", "priority": 1, "atMaxTurns": true }
+    ]
+  }
+}

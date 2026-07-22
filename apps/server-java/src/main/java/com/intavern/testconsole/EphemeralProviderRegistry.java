@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -19,6 +20,8 @@ import org.springframework.stereotype.Component;
 public class EphemeralProviderRegistry {
 
   private static final Pattern SCOPE = Pattern.compile("[A-Za-z0-9:_-]{1,128}");
+  private static final Pattern REVISION_ID = Pattern.compile("[A-Za-z0-9_-]{1,160}");
+  private static final String CUSTOM_WORLD_SCOPE_PREFIX = "custom-world:";
 
   private final SystemTimeSource systemTime;
   private final ModelEndpointPolicy endpointPolicy;
@@ -27,8 +30,8 @@ public class EphemeralProviderRegistry {
   private final Map<String, Long> configurationEpochs = new HashMap<>();
 
   @Autowired
-  public EphemeralProviderRegistry(TestConsoleProperties properties) {
-    this(Instant::now, new ModelEndpointPolicy(), properties.maxScenarioTtlSeconds());
+  public EphemeralProviderRegistry(TestConsoleProperties properties, ModelEndpointPolicy endpointPolicy) {
+    this(Instant::now, endpointPolicy, properties.maxScenarioTtlSeconds());
   }
 
   EphemeralProviderRegistry(SystemTimeSource systemTime, ModelEndpointPolicy endpointPolicy) {
@@ -52,7 +55,19 @@ public class EphemeralProviderRegistry {
     char[] apiKey,
     long ttlSeconds
   ) {
+    return configure(scope, baseUrl, model, apiKey, ttlSeconds, null);
+  }
+
+  public EphemeralModelProfile configure(
+    String scope,
+    String baseUrl,
+    String model,
+    char[] apiKey,
+    long ttlSeconds,
+    String expectedRevisionId
+  ) {
     requireScope(scope);
+    requireOptionalRevision(expectedRevisionId);
     if (model == null || model.isBlank() || model.length() > 160) {
       throw new IllegalArgumentException("Temporary provider model is invalid");
     }
@@ -65,6 +80,8 @@ public class EphemeralProviderRegistry {
 
     long configurationEpoch;
     synchronized (this) {
+      purgeExpired();
+      requireExpectedRevision(scope, expectedRevisionId);
       configurationEpoch = configurationEpochs.merge(scope, 1L, Long::sum);
     }
 
@@ -84,7 +101,14 @@ public class EphemeralProviderRegistry {
     synchronized (this) {
       if (configurationEpochs.getOrDefault(scope, 0L) != configurationEpoch) {
         Arrays.fill(credential, '\0');
-        throw new IllegalArgumentException("Temporary provider configuration was superseded");
+        throw new RevisionConflictException();
+      }
+      purgeExpired();
+      try {
+        requireExpectedRevision(scope, expectedRevisionId);
+      } catch (RuntimeException exception) {
+        Arrays.fill(credential, '\0');
+        throw exception;
       }
       remove(scope);
       entries.put(scope, new ProviderEntry(profile, credential));
@@ -104,6 +128,44 @@ public class EphemeralProviderRegistry {
     purgeExpired();
     ProviderEntry entry = entries.get(scope);
     return entry == null ? Optional.empty() : Optional.of(entry.profile());
+  }
+
+  /** Resolves exact scope, its custom-World account scope, then the explicit global fallback. */
+  public synchronized Optional<EphemeralModelProfile> resolvedSnapshot(String scope) {
+    requireScope(scope);
+    purgeExpired();
+    ProviderEntry entry = resolvedEntry(scope);
+    return entry == null ? Optional.empty() : Optional.of(entry.profile());
+  }
+
+  /** Reads the exact revision pinned when the provider request was planned, without allowing drift. */
+  public <T> Optional<T> withResolved(
+    String scope,
+    String expectedRevisionId,
+    ProviderOperation<T> operation
+  ) {
+    requireScope(scope);
+    if (expectedRevisionId == null || expectedRevisionId.isBlank()) {
+      throw new IllegalArgumentException("Temporary provider revision is invalid");
+    }
+    Objects.requireNonNull(operation, "operation");
+
+    EphemeralModelProfile profile;
+    char[] copy;
+    synchronized (this) {
+      purgeExpired();
+      ProviderEntry entry = entryForRevision(scope, expectedRevisionId);
+      if (entry == null) {
+        return Optional.empty();
+      }
+      profile = entry.profile();
+      copy = Arrays.copyOf(entry.credential(), entry.credential().length);
+    }
+    try {
+      return Optional.ofNullable(operation.apply(profile, copy));
+    } finally {
+      Arrays.fill(copy, '\0');
+    }
   }
 
   public <T> Optional<T> withCredential(String scope, Function<char[], T> operation) {
@@ -142,15 +204,74 @@ public class EphemeralProviderRegistry {
     }
   }
 
-  public synchronized void disable(String scope) {
+  public synchronized boolean disable(String scope, String expectedRevisionId) {
     requireScope(scope);
+    requireRevision(expectedRevisionId);
+    purgeExpired();
+    ProviderEntry current = entries.get(scope);
+    if (current == null) {
+      return false;
+    }
+    if (!current.profile().revisionId().equals(expectedRevisionId)) {
+      throw new RevisionConflictException();
+    }
     configurationEpochs.merge(scope, 1L, Long::sum);
     remove(scope);
+    return true;
   }
 
   public synchronized void disableAll() {
-    entries.keySet().forEach(scope -> configurationEpochs.merge(scope, 1L, Long::sum));
+    // Include scopes whose DNS validation is still in flight, otherwise a late
+    // configuration could become active after the disable-all operation.
+    List.copyOf(configurationEpochs.keySet())
+      .forEach(scope -> configurationEpochs.merge(scope, 1L, Long::sum));
     List.copyOf(entries.keySet()).forEach(this::remove);
+  }
+
+  private ProviderEntry resolvedEntry(String scope) {
+    ProviderEntry exact = entries.get(scope);
+    if (exact != null) {
+      return exact;
+    }
+    String accountScope = customWorldAccountScope(scope);
+    ProviderEntry account = accountScope == null ? null : entries.get(accountScope);
+    return account != null ? account : entries.get("global");
+  }
+
+  private ProviderEntry entryForRevision(String scope, String expectedRevisionId) {
+    ProviderEntry exact = entries.get(scope);
+    if (hasRevision(exact, expectedRevisionId)) {
+      return exact;
+    }
+    String accountScope = customWorldAccountScope(scope);
+    ProviderEntry account = accountScope == null ? null : entries.get(accountScope);
+    if (hasRevision(account, expectedRevisionId)) {
+      return account;
+    }
+    ProviderEntry global = entries.get("global");
+    return hasRevision(global, expectedRevisionId) ? global : null;
+  }
+
+  private String customWorldAccountScope(String scope) {
+    if (!scope.startsWith(CUSTOM_WORLD_SCOPE_PREFIX)) {
+      return null;
+    }
+    String accountScope = scope.substring(CUSTOM_WORLD_SCOPE_PREFIX.length());
+    return accountScope.isEmpty() ? null : accountScope;
+  }
+
+  private boolean hasRevision(ProviderEntry entry, String expectedRevisionId) {
+    return entry != null && entry.profile().revisionId().equals(expectedRevisionId);
+  }
+
+  private void requireExpectedRevision(String scope, String expectedRevisionId) {
+    ProviderEntry current = entries.get(scope);
+    boolean matches = current == null
+      ? expectedRevisionId == null
+      : current.profile().revisionId().equals(expectedRevisionId);
+    if (!matches) {
+      throw new RevisionConflictException();
+    }
   }
 
   private void purgeExpired() {
@@ -172,6 +293,25 @@ public class EphemeralProviderRegistry {
   private void requireScope(String scope) {
     if (scope == null || !SCOPE.matcher(scope).matches()) {
       throw new IllegalArgumentException("Temporary provider scope is invalid");
+    }
+  }
+
+  private void requireOptionalRevision(String revisionId) {
+    if (revisionId != null && !REVISION_ID.matcher(revisionId).matches()) {
+      throw new IllegalArgumentException("Temporary provider revision is invalid");
+    }
+  }
+
+  private void requireRevision(String revisionId) {
+    if (revisionId == null || !REVISION_ID.matcher(revisionId).matches()) {
+      throw new IllegalArgumentException("Temporary provider revision is invalid");
+    }
+  }
+
+  static final class RevisionConflictException extends IllegalArgumentException {
+
+    private RevisionConflictException() {
+      super("Temporary provider revision does not match the current configuration");
     }
   }
 

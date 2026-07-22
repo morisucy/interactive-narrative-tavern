@@ -1,0 +1,432 @@
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import http from 'node:http'
+import process from 'node:process'
+import test from 'node:test'
+import { promisify } from 'node:util'
+
+const execFileAsync = promisify(execFile)
+const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
+const fakeKey = 'unit-test-deepseek-key'
+
+function journeyEnv(overrides = {}) {
+  const env = { ...process.env }
+  delete env.API_BASE_URL
+  delete env.DEEPSEEK_API_KEY
+  delete env.DEEPSEEK_BASE_URL
+  delete env.DEEPSEEK_MODEL
+  delete env.DEEPSEEK_P0_ADMIN_EMAIL
+  delete env.DEEPSEEK_P0_ADMIN_PASSWORD
+  delete env.DEEPSEEK_P0_EXECUTE
+  delete env.DEEPSEEK_P0_REQUEST_TIMEOUT_MS
+  delete env.DEEPSEEK_P0_TESTER_EMAIL
+  delete env.DEEPSEEK_P0_TESTER_PASSWORD
+  delete env.DEEPSEEK_P0_WORLD_CODE
+  return { ...env, ...overrides }
+}
+
+async function readJson(request) {
+  let raw = ''
+  for await (const chunk of request) raw += chunk
+  return raw ? JSON.parse(raw) : null
+}
+
+function sendJson(response, status, data) {
+  response.writeHead(status, { 'content-type': 'application/json' })
+  response.end(JSON.stringify({ data }))
+}
+
+async function startJourneyServer({
+  invalidOpening = false,
+  openingNarrative = null,
+  loginRedirectUrl = null,
+  failProviderCleanup = false,
+  failSessionCleanup = false,
+  probeRevisionId = 'temporary-revision',
+} = {}) {
+  const events = []
+  let adminLoginCount = 0
+  let usageCount = 0
+  const server = http.createServer(async (request, response) => {
+    try {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+      const body = await readJson(request)
+      events.push({ method: request.method, path: url.pathname, query: url.searchParams, body, auth: request.headers.authorization })
+
+      if (request.method === 'GET' && url.pathname === '/api/health') {
+        sendJson(response, 200, { service: 'interactive-narrative-tavern-java-api' })
+        return
+      }
+      if (request.method === 'POST' && url.pathname === '/api/v1/auth/login') {
+        if (loginRedirectUrl) {
+          response.writeHead(307, { location: loginRedirectUrl })
+          response.end()
+          return
+        }
+        if (body.email === 'admin@example.com') {
+          adminLoginCount += 1
+          sendJson(response, 200, {
+            accessToken: adminLoginCount === 1 ? 'admin-before-fixture' : 'admin-after-fixture',
+            account: { accountId: 'admin-account' },
+          })
+          return
+        }
+        assert.equal(body.email, 'tester@example.com')
+        sendJson(response, 200, {
+          accessToken: 'tester-token',
+          account: { accountId: 'actual-tester-account-id' },
+        })
+        return
+      }
+      if (request.method === 'POST' && url.pathname === '/api/v1/admin/test-console/fixtures/M1_ACTIVE') {
+        assert.equal(request.headers.authorization, 'Bearer admin-before-fixture')
+        sendJson(response, 200, { fixtureCode: 'M1_ACTIVE' })
+        return
+      }
+      if (request.method === 'PUT' && url.pathname === '/api/v1/admin/test-console/ephemeral-provider') {
+        assert.equal(request.headers.authorization, 'Bearer admin-after-fixture')
+        assert.deepEqual(body, {
+          scope: 'actual-tester-account-id',
+          baseUrl: 'https://api.deepseek.com',
+          model: 'deepseek-chat',
+          apiKey: fakeKey,
+          ttlSeconds: 900,
+        })
+        sendJson(response, 200, { revisionId: 'temporary-revision' })
+        return
+      }
+      if (request.method === 'POST' && url.pathname === '/api/v1/admin/test-console/ephemeral-provider/probe') {
+        assert.equal(url.searchParams.get('scope'), 'actual-tester-account-id')
+        sendJson(response, 200, { revisionId: probeRevisionId, providerStatus: 200, latencyMs: 1 })
+        return
+      }
+      if (request.method === 'GET' && url.pathname === '/api/v1/account/me/usage') {
+        usageCount += 1
+        sendJson(response, 200, usageCount === 1
+          ? { turnCount: 7, promptTokens: 100, completionTokens: 40, date: '2026-07-22' }
+          : { turnCount: 10, promptTokens: 220, completionTokens: 100, date: '2026-07-22' })
+        return
+      }
+      if (request.method === 'GET' && url.pathname === '/api/v1/adventures/options') {
+        sendJson(response, 200, [{
+          worldRevisionId: 'world-neon-r1',
+          worldCode: 'NEON_ABYSS',
+          modelProfiles: [{ code: 'STANDARD_LOCAL' }, { code: 'FAST_LOCAL' }],
+          attributes: [{ id: 'hp', initialValue: 3 }, { id: 'credits', initialValue: 2 }],
+        }])
+        return
+      }
+      if (request.method === 'POST' && url.pathname === '/api/v1/adventures') {
+        assert.equal(request.headers.authorization, 'Bearer tester-token')
+        assert.equal(body.worldRevisionId, 'world-neon-r1')
+        assert.equal(body.modelProfileCode, 'STANDARD_LOCAL')
+        assert.deepEqual(body.character.attributes, { hp: 3, credits: 2 })
+        assert.deepEqual(body.character.talentIds, [])
+        sendJson(response, 200, { adventureId: 'adventure-1', version: 0 })
+        return
+      }
+      if (request.method === 'POST' && url.pathname === '/api/v1/adventures/adventure-1/opening-attempts') {
+        assert.equal(body.expectedVersion, 0)
+        sendJson(response, 200, attempt(
+          openingNarrative ?? (invalidOpening
+            ? '这'.repeat(121)
+            : '雨夜里，合成旅人抵达废弃诊所，门后的应急灯正忽明忽暗。'),
+          '观察入口',
+          'choice-1',
+          1,
+        ))
+        return
+      }
+      if (request.method === 'POST' && url.pathname === '/api/v1/adventures/adventure-1/intents' && body.choiceId) {
+        assert.equal(body.expectedVersion, 1)
+        assert.equal(body.choiceId, 'choice-1')
+        sendJson(response, 200, attempt(
+          '门后传来轻微的机械声，走廊尽头亮起一盏微弱的红灯。',
+          '保持安静',
+          'choice-2',
+          2,
+        ))
+        return
+      }
+      if (request.method === 'POST' && url.pathname === '/api/v1/adventures/adventure-1/intents' && body.freeText) {
+        assert.equal(body.expectedVersion, 2)
+        assert.equal(body.freeText, '观察四周并等待。')
+        sendJson(response, 200, attempt(
+          '旅人安静观察四周，走廊暂时没有新的动静，远处仍有雨声。',
+          '继续等待',
+          'choice-3',
+          3,
+        ))
+        return
+      }
+      if (request.method === 'DELETE' && url.pathname === '/api/v1/admin/test-console/ephemeral-provider') {
+        assert.equal(url.searchParams.get('scope'), 'actual-tester-account-id')
+        assert.equal(url.searchParams.get('revisionId'), 'temporary-revision')
+        assert.equal(request.headers.authorization, 'Bearer admin-after-fixture')
+        if (failProviderCleanup) {
+          sendJson(response, 500, { code: 'PROVIDER_CLEANUP_FAILED' })
+          return
+        }
+        sendJson(response, 200, { disabled: true })
+        return
+      }
+      if (request.method === 'POST' && url.pathname === '/api/v1/auth/logout') {
+        if (failSessionCleanup) {
+          sendJson(response, 500, { code: 'SESSION_CLEANUP_FAILED' })
+          return
+        }
+        sendJson(response, 200, { ok: true })
+        return
+      }
+      sendJson(response, 404, { code: 'UNEXPECTED_TEST_ROUTE' })
+    } catch (error) {
+      response.writeHead(500, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ error: { code: 'TEST_SERVER_ASSERTION' } }))
+    }
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  const port = typeof address === 'object' && address ? address.port : 0
+  return { server, events, apiUrl: `http://127.0.0.1:${port}` }
+}
+
+async function startRedirectSink() {
+  const events = []
+  const server = http.createServer(async (request, response) => {
+    await readJson(request)
+    events.push({ method: request.method, path: request.url })
+    sendJson(response, 200, {
+      accessToken: 'redirected-admin-token',
+      account: { accountId: 'redirected-admin-account' },
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  const port = typeof address === 'object' && address ? address.port : 0
+  return { server, events, url: `http://127.0.0.1:${port}/captured-login` }
+}
+
+function attempt(narrative, choiceText, choiceId, version) {
+  return {
+    status: 'SUCCEEDED',
+    adventure: {
+      version,
+      snapshot: {
+        narrative,
+        choices: [{ choiceId, text: choiceText }],
+      },
+    },
+  }
+}
+
+async function close(server) {
+  await new Promise(resolve => server.close(resolve))
+}
+
+test('DeepSeek P0 journey is inert by default', async () => {
+  const { server, events, apiUrl } = await startJourneyServer()
+  try {
+    const result = await execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+      cwd: root,
+      env: journeyEnv({ API_BASE_URL: apiUrl }),
+    })
+    assert.deepEqual(JSON.parse(result.stdout), { status: 'NOT_RUN' })
+    assert.deepEqual(events, [])
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 journey rejects non-loopback APIs and any provider base override', async () => {
+  await assert.rejects(
+    execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+      cwd: root,
+      env: journeyEnv({
+        DEEPSEEK_P0_EXECUTE: 'true',
+        DEEPSEEK_API_KEY: fakeKey,
+        API_BASE_URL: 'https://remote.example',
+      }),
+    }),
+    error => /HTTP loopback origin/.test(error.stderr) && !error.stderr.includes(fakeKey),
+  )
+  await assert.rejects(
+    execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+      cwd: root,
+      env: journeyEnv({
+        DEEPSEEK_P0_EXECUTE: 'true',
+        DEEPSEEK_API_KEY: fakeKey,
+        API_BASE_URL: 'http://127.0.0.1:1',
+        DEEPSEEK_BASE_URL: 'https://api.deepseek.com.evil.example',
+      }),
+    }),
+    error => /must be exactly https:\/\/api\.deepseek\.com/.test(error.stderr)
+      && !error.stderr.includes(fakeKey),
+  )
+})
+
+test('DeepSeek P0 journey refuses local HTTP redirects before sending login credentials', async () => {
+  const sink = await startRedirectSink()
+  const journey = await startJourneyServer({ loginRedirectUrl: sink.url })
+  try {
+    await assert.rejects(
+      execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+        cwd: root,
+        env: journeyEnv({
+          DEEPSEEK_P0_EXECUTE: 'true',
+          DEEPSEEK_API_KEY: fakeKey,
+          API_BASE_URL: journey.apiUrl,
+        }),
+      }),
+      error => !error.stderr.includes(fakeKey),
+    )
+    assert.deepEqual(sink.events, [])
+  } finally {
+    await close(journey.server)
+    await close(sink.server)
+  }
+})
+
+test('DeepSeek P0 journey uses the tester account scope and emits only metrics', async () => {
+  const { server, events, apiUrl } = await startJourneyServer()
+  try {
+    const result = await execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+      cwd: root,
+      env: journeyEnv({
+        DEEPSEEK_P0_EXECUTE: 'true',
+        DEEPSEEK_API_KEY: fakeKey,
+        API_BASE_URL: apiUrl,
+      }),
+    })
+    assert.equal(result.stderr, '')
+    assert.ok(!result.stdout.includes(fakeKey))
+    const report = JSON.parse(result.stdout)
+    assert.equal(report.status, 'SUCCEEDED')
+    assert.equal(report.probe.status, 200)
+    assert.deepEqual(report.attempts.map(item => item.status), ['SUCCEEDED', 'SUCCEEDED', 'SUCCEEDED'])
+    assert.deepEqual(report.tokenUsage, { turnCount: 3, promptTokens: 120, completionTokens: 60 })
+    assert.deepEqual(Object.keys(report).sort(), ['attempts', 'cleanup', 'probe', 'status', 'tokenUsage'])
+    assert.ok(!result.stdout.includes('actual-tester-account-id'))
+    assert.ok(!result.stdout.includes('雨夜'))
+
+    const paths = events.map(event => `${event.method} ${event.path}`)
+    assert.deepEqual(paths, [
+      'GET /api/health',
+      'POST /api/v1/auth/login',
+      'POST /api/v1/admin/test-console/fixtures/M1_ACTIVE',
+      'POST /api/v1/auth/login',
+      'POST /api/v1/auth/login',
+      'GET /api/v1/account/me/usage',
+      'PUT /api/v1/admin/test-console/ephemeral-provider',
+      'POST /api/v1/admin/test-console/ephemeral-provider/probe',
+      'GET /api/v1/adventures/options',
+      'POST /api/v1/adventures',
+      'POST /api/v1/adventures/adventure-1/opening-attempts',
+      'POST /api/v1/adventures/adventure-1/intents',
+      'POST /api/v1/adventures/adventure-1/intents',
+      'GET /api/v1/account/me/usage',
+      'DELETE /api/v1/admin/test-console/ephemeral-provider',
+      'POST /api/v1/auth/logout',
+      'POST /api/v1/auth/logout',
+    ])
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 journey removes the provider and sessions after a validation failure', async () => {
+  const { server, events, apiUrl } = await startJourneyServer({ invalidOpening: true })
+  try {
+    await assert.rejects(
+      execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+        cwd: root,
+        env: journeyEnv({
+          DEEPSEEK_P0_EXECUTE: 'true',
+          DEEPSEEK_API_KEY: fakeKey,
+          API_BASE_URL: apiUrl,
+        }),
+      }),
+      error => /narrative length/.test(error.stderr) && !error.stderr.includes(fakeKey),
+    )
+    assert.equal(events.filter(event => event.method === 'DELETE').length, 1)
+    assert.equal(events.filter(event => event.path === '/api/v1/auth/logout').length, 2)
+    assert.equal(events.some(event => event.body?.choiceId), false)
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 journey rejects output that misses the short Chinese contract', async () => {
+  const { server, events, apiUrl } = await startJourneyServer({
+    openingNarrative: 'This response is long enough but contains no Chinese narrative text.',
+  })
+  try {
+    await assert.rejects(
+      execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+        cwd: root,
+        env: journeyEnv({
+          DEEPSEEK_P0_EXECUTE: 'true',
+          DEEPSEEK_API_KEY: fakeKey,
+          API_BASE_URL: apiUrl,
+        }),
+      }),
+      error => /must include Chinese text/.test(error.stderr) && !error.stderr.includes(fakeKey),
+    )
+    assert.equal(events.some(event => event.body?.choiceId), false)
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 journey rejects a probe for a different provider revision', async () => {
+  const { server, events, apiUrl } = await startJourneyServer({
+    probeRevisionId: 'different-provider-revision',
+  })
+  try {
+    await assert.rejects(
+      execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+        cwd: root,
+        env: journeyEnv({
+          DEEPSEEK_P0_EXECUTE: 'true',
+          DEEPSEEK_API_KEY: fakeKey,
+          API_BASE_URL: apiUrl,
+        }),
+      }),
+      error => /probe returned an unexpected revision/.test(error.stderr)
+        && !error.stderr.includes(fakeKey),
+    )
+    assert.equal(events.filter(event => event.method === 'DELETE').length, 1)
+    assert.equal(events.some(event => event.path === '/api/v1/adventures/options'), false)
+    assert.equal(events.filter(event => event.path === '/api/v1/auth/logout').length, 2)
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 journey reports both the primary failure and every cleanup failure', async () => {
+  const { server, apiUrl } = await startJourneyServer({
+    invalidOpening: true,
+    failProviderCleanup: true,
+    failSessionCleanup: true,
+  })
+  try {
+    await assert.rejects(
+      execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+        cwd: root,
+        env: journeyEnv({
+          DEEPSEEK_P0_EXECUTE: 'true',
+          DEEPSEEK_API_KEY: fakeKey,
+          API_BASE_URL: apiUrl,
+        }),
+      }),
+      error => /narrative length/.test(error.stderr)
+        && /Temporary DeepSeek Provider cleanup returned HTTP 500/.test(error.stderr)
+        && /Authentication Session cleanup returned HTTP 500/.test(error.stderr)
+        && !error.stderr.includes(fakeKey),
+    )
+  } finally {
+    await close(server)
+  }
+})

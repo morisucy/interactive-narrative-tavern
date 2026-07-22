@@ -1,0 +1,58 @@
+{
+  "worldCode": "ORBITAL_FRONTIER",
+  "worldName": "轨道边疆",
+  "revisionNo": 1,
+  "schemaVersion": "intavern.world.v1",
+  "title": "轨道边疆",
+  "theme": "科幻太空",
+  "premise": "边缘星系的跃迁航道正在崩塌，各殖民地与企业舰队争夺一座可能修复星门的远古轨道设施。",
+  "opening": {
+    "location": "开拓者七号空间站",
+    "situation": "一艘失踪二十年的勘探船突然停靠，船上无人应答，却持续广播你的私人识别码。"
+  },
+  "talents": [
+    { "id": "zero_g_adap", "name": "无重力适应", "description": "能在失重环境中精确移动并保持方向感。" },
+    { "id": "pilot", "name": "王牌飞行员", "description": "擅长高风险机动和陌生飞船的应急驾驶。" },
+    { "id": "engineer", "name": "轨道工程师", "description": "能诊断并修复飞船、空间站和异星装置。" }
+  ],
+  "rules": {
+    "ruleSet": "intavern.adventure.v1",
+    "initialAttributes": { "hp": 3, "energy": 3, "fame": 3, "credits": 3 },
+    "attributeMinimum": 0,
+    "attributeMaximum": 10,
+    "maximumChangeMagnitude": 2,
+    "maxTurns": 15,
+    "choices": { "minimumCount": 1, "maximumCount": 6, "maximumTextLength": 300 },
+    "actionEffects": {
+      "OPENING": {},
+      "OPTION": { "energy": 1 },
+      "FREE_TEXT": { "fame": 1 }
+    },
+    "events": [
+      {
+        "code": "SOLAR_FLARE",
+        "description": "恒星耀斑扫过航线，护盾消耗大量能源。",
+        "minimumTurn": 4,
+        "turnInterval": 4,
+        "cooldownTurns": 2,
+        "weight": 2,
+        "effects": { "energy": -2, "hp": -1 }
+      },
+      {
+        "code": "ANCIENT_BEACON",
+        "description": "远古信标回应了你的航行记录，新的航线提升了星际名望。",
+        "minimumTurn": 4,
+        "turnInterval": 4,
+        "cooldownTurns": 2,
+        "weight": 1,
+        "effects": { "fame": 2 }
+      }
+    ],
+    "endings": [
+      { "type": "LOST_IN_SPACE", "priority": 100, "attribute": "hp", "comparison": "LTE", "threshold": 0 },
+      { "type": "STAR_CAPTAIN", "priority": 80, "attribute": "energy", "comparison": "GTE", "threshold": 10 },
+      { "type": "SYSTEM_ICON", "priority": 70, "attribute": "fame", "comparison": "GTE", "threshold": 10 },
+      { "type": "VOID_NAVIGATOR", "priority": 1, "atMaxTurns": true }
+    ]
+  }
+}

@@ -493,7 +493,21 @@ export function SetupView({ onLoadHistory, legacyCycleNo }: SetupViewProps) {
               <div className="mt-3 text-xs text-gray-400">正在加载可玩世界...</div>
             )}
             {adventureOptionsQuery.isError && (
-              <div className="mt-3 text-xs text-rose-300">可玩世界加载失败，请稍后重试。</div>
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                <span>可玩世界加载失败。</span>
+                <button
+                  type="button"
+                  onClick={() => adventureOptionsQuery.refetch()}
+                  className="shrink-0 font-medium text-rose-100 underline underline-offset-2"
+                >
+                  重新加载
+                </button>
+              </div>
+            )}
+            {!adventureOptionsQuery.isLoading && !adventureOptionsQuery.isError && adventureOptions.length === 0 && (
+              <div className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                暂无可玩的预设世界。
+              </div>
             )}
           </div>
 
