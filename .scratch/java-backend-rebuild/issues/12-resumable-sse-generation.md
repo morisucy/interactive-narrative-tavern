@@ -28,9 +28,9 @@ Add progressive narrative delivery to the existing persistent Generation Attempt
 
 ## P1 Follow-up: disconnect error handling
 
-- The latest full verification observed the expected socket-level `Broken pipe` after an intentional client disconnect, followed by a second exception: the global exception handler attempted to write an ordinary JSON error body to the already negotiated `text/event-stream` response, causing `HttpMessageNotWritableException`.
-- The functional test still passes and no duplicate provider work, Attempt, or Turn was observed. That is evidence for the persistence semantics only; it is not evidence that the transport error path is clean.
-- P1 remains open until committed SSE responses bypass the ordinary JSON exception writer (or the disconnect exception is consumed at the SSE boundary), with a regression assertion that disconnect does not produce the secondary `HttpMessageNotWritableException`.
+- Resolved on 2026-07-22. A transport write failure now stops the stream pump without a second SSE write or `completeWithError`; the global handler also refuses to build a JSON envelope when an already committed SSE response is redispatched with a container error.
+- The controller matrix covers the first write failing, the recovery error write failing, and a genuine recovery failure on an open connection. The real-HTTP test waits for `200`, `text/event-stream`, and one complete event before disconnecting, then verifies exactly one Turn and no JSON failure envelope for that stream trace.
+- `AdventureAttemptStreamIntegrationTest` passes 5/5 on PostgreSQL 16 through Testcontainers. The Surefire reports contain no secondary `HttpMessageNotWritableException`.
 
 ## Acceptance criteria
 
@@ -42,7 +42,7 @@ Add progressive narrative delivery to the existing persistent Generation Attempt
 - [x] Java restart and Job Runner recovery produce a terminal, queryable Attempt state even when a stream connection is gone.
 - [ ] Player Web exposes progressive, reconnecting, cancelled, failed, and completed states on mobile and desktop without layout shift or overlap.
 - [x] Fake LLM tests cover chunking, late chunks, duplicate events, disconnect, reconnect, cancellation, fallback, and exactly-one Turn commit.
-- [ ] Intentional SSE client disconnect does not fall through to the global JSON exception handler or emit a secondary `HttpMessageNotWritableException`.
+- [x] Intentional SSE client disconnect does not fall through to the global JSON exception writer or emit a secondary `HttpMessageNotWritableException`.
 
 ## Blocked by
 

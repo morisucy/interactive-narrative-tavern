@@ -7,6 +7,7 @@ import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -95,13 +96,27 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiResponse<Void>> handleUnexpectedException(
     Exception exception,
-    HttpServletRequest request
+    HttpServletRequest request,
+    HttpServletResponse response
   ) {
+    if (response.isCommitted() && isEventStream(response)) {
+      LOGGER.debug(
+        "SSE response closed after commit traceId={} failure={}",
+        traceId(request),
+        exception.toString()
+      );
+      return null;
+    }
     ErrorCode code = ErrorCode.SYSTEM_INTERNAL_ERROR;
     LOGGER.error("Unhandled request failure traceId={}", traceId(request), exception);
     return ResponseEntity
       .status(code.status())
       .body(responses.failure(code.name(), code.message(), traceId(request)));
+  }
+
+  private boolean isEventStream(HttpServletResponse response) {
+    String contentType = response.getContentType();
+    return contentType != null && contentType.startsWith("text/event-stream");
   }
 
   private String traceId(HttpServletRequest request) {

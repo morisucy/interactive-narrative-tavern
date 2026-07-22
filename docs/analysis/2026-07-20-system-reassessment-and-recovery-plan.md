@@ -68,7 +68,7 @@
 - 验证 Permission、Role、Menu、前端 route 和后端 endpoint 的 drift gate。
 - 对真实 Provider 验证超时、取消、迟到结果丢弃、幂等 commandId 和恢复执行。
 - 验证 Quota Reservation 在成功、失败、取消、超时后的守恒。
-- 修复 SSE 客户端断开后的二次异常：当前全量测试观察到先出现预期的 `Broken pipe`，随后全局异常处理又尝试向已经协商为 `text/event-stream` 的响应写普通 JSON，触发 `HttpMessageNotWritableException`。功能测试仍通过，但这只证明 Attempt/Turn 语义未破坏，不代表传输错误路径已经干净收口；Issue 12 将其保留为 P1。
+- [x] SSE 客户端断开后的二次异常已修复：传输写失败不再二次发送或调用 `completeWithError`，已提交的 SSE 异步错误分发也不会构造 JSON 错误信封；真实 HTTP 在收到首事件后断连的 PostgreSQL/Testcontainers 回归测试通过 5/5，未再出现 `HttpMessageNotWritableException`。
 
 ### P2：治理与运维完整性
 
@@ -118,6 +118,7 @@
 | P1-A | fixture 回归 | 旧 CUID 管理员可恢复且冲突账号拒绝 | 无 |
 | P1-B | access drift gate | 页面、菜单、API、Permission 映射可自动检测漂移 | P0-B |
 | P1-C | generation invariants | 幂等、取消、迟到结果、Reservation 守恒 | P0-D |
+| P1-D | SSE 断连错误收口 | 已完成：已提交 SSE 不再进入普通 JSON writer，真实断连回归 5/5 | 无 |
 
 P0-A/P0-C/P1-A 可以并行；P0-B 依赖稳定 stack；P0-D 依赖真实 Provider 配置。完成 P0 后再恢复新的治理 Issue。
 

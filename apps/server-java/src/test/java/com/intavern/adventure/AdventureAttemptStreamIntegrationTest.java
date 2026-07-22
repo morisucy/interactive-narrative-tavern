@@ -1,9 +1,18 @@
 package com.intavern.adventure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.intavern.common.api.ApiResponseFactory;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -15,10 +24,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -46,6 +57,9 @@ class AdventureAttemptStreamIntegrationTest {
 
   @Autowired
   private JdbcTemplate jdbcTemplate;
+
+  @SpyBean
+  private ApiResponseFactory apiResponseFactory;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
@@ -133,6 +147,10 @@ class AdventureAttemptStreamIntegrationTest {
     );
 
     assertThat(response.statusCode()).isEqualTo(404);
+    assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+      value -> assertThat(value).startsWith("application/json")
+    );
+    assertThat(OBJECT_MAPPER.readTree(response.body()).at("/code").asText()).isEqualTo("NOT_FOUND");
   }
 
   @Test
@@ -158,7 +176,7 @@ class AdventureAttemptStreamIntegrationTest {
   }
 
   @Test
-  void streamDisconnectDoesNotCancelTheAttemptWhichStillCommitsExactlyOneTurn() throws Exception {
+  void streamDisconnectDoesNotCancelOrDispatchTheCommittedStreamToJsonAdvice() throws Exception {
     publishInitialConfiguration();
     String adminToken = login("admin@example.com", "Admin123456!");
     assertThat(post(
@@ -187,18 +205,27 @@ class AdventureAttemptStreamIntegrationTest {
     );
 
     // Attach a stream to the STARTED attempt and then abruptly disconnect it.
+    String streamTraceId = "stream-disconnect-trace-1";
     HttpRequest streamRequest = HttpRequest.newBuilder(
       uri("/api/v1/adventures/" + adventureId + "/attempts/by-command/stream-disconnect-1/stream")
     ).header("Authorization", "Bearer " + playerToken)
       .header("Accept", "text/event-stream")
+      .header("X-Trace-Id", streamTraceId)
+      .timeout(Duration.ofSeconds(10))
       .GET()
       .build();
-    CompletableFuture<HttpResponse<String>> streamed = client().sendAsync(
-      streamRequest,
-      HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
+    HttpResponse<InputStream> streamed = client().send(
+      streamRequest, HttpResponse.BodyHandlers.ofInputStream()
     );
-    Thread.sleep(200);
-    streamed.cancel(true);
+    assertThat(streamed.statusCode()).isEqualTo(200);
+    assertThat(streamed.headers().firstValue("Content-Type")).hasValueSatisfying(
+      value -> assertThat(value).startsWith("text/event-stream")
+    );
+    try (InputStream body = streamed.body()) {
+      String firstEvent = CompletableFuture.supplyAsync(() -> readFirstEvent(body))
+        .get(5, TimeUnit.SECONDS);
+      assertThat(firstEvent).contains("event:attempt");
+    }
 
     // The opening command still commits exactly one Turn: disconnect never cancels.
     HttpResponse<String> completed = opening.join();
@@ -212,6 +239,9 @@ class AdventureAttemptStreamIntegrationTest {
     assertThat(recovered.at("/cancellationRequestedAt").isMissingNode()
       || recovered.at("/cancellationRequestedAt").isNull()).isTrue();
     assertThat(count("SELECT COUNT(*) FROM \"GameTurn\" WHERE \"sessionId\" = ?", adventureId)).isEqualTo(1);
+    verify(apiResponseFactory, after(3_000).never()).failure(
+      anyString(), anyString(), eq(streamTraceId)
+    );
   }
 
   // --- SSE reading -----------------------------------------------------------
@@ -260,6 +290,23 @@ class AdventureAttemptStreamIntegrationTest {
       }
     }
     return events;
+  }
+
+  private String readFirstEvent(InputStream body) {
+    try {
+      BufferedReader reader = new BufferedReader(new InputStreamReader(body, StandardCharsets.UTF_8));
+      StringBuilder event = new StringBuilder();
+      String line;
+      while ((line = reader.readLine()) != null) {
+        if (line.isEmpty() && event.length() > 0) {
+          return event.toString();
+        }
+        event.append(line).append('\n');
+      }
+      throw new AssertionError("SSE response ended before the first event");
+    } catch (IOException exception) {
+      throw new CompletionException(exception);
+    }
   }
 
   // --- shared harness --------------------------------------------------------

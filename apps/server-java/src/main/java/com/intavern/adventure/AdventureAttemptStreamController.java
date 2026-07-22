@@ -99,7 +99,7 @@ public class AdventureAttemptStreamController {
     return emitter;
   }
 
-  private void pump(
+  void pump(
     SseEmitter emitter,
     AtomicBoolean closed,
     AuthenticatedPrincipal principal,
@@ -133,6 +133,10 @@ public class AdventureAttemptStreamController {
       if (!closed.get()) {
         sendError(emitter, eventId + 1, "STREAM_INTERRUPTED", traceId);
       }
+    } catch (StreamWriteException exception) {
+      // A disconnected client is a transport close, not an Attempt recovery failure.
+      // Do not write again or dispatch the committed SSE response to JSON advice.
+      closed.set(true);
     } catch (RuntimeException exception) {
       if (!closed.get()) {
         sendError(emitter, eventId + 1, "STREAM_RECOVERY_FAILED", traceId);
@@ -159,7 +163,7 @@ public class AdventureAttemptStreamController {
         .data(new StreamError(code, "Attempt stream could not be recovered", traceId)));
       emitter.complete();
     } catch (IOException ignored) {
-      emitter.completeWithError(ignored);
+      // The servlet container owns disconnect completion after a failed write.
     }
   }
 
