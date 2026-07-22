@@ -5,7 +5,9 @@ import {
   clearPlayerAuthentication,
   PLAYER_ROUTE_PATHS,
   playerAuthQueryKey,
+  playerAdventuresQueryKey,
   projectPlayerMenus,
+  resetPlayerAccountQueries,
   resolvePlayerRoute,
   setPlayerAuthentication,
 } from './playerQueries'
@@ -33,6 +35,19 @@ describe('Player authentication query state', () => {
 
     clearPlayerAuthentication(client)
     expect(client.getQueryData(playerAuthQueryKey)).toBeNull()
+  })
+
+  it('removes all Account-bound Player queries before an Account switch', async () => {
+    const client = new QueryClient()
+    client.setQueryData(playerAuthQueryKey, authentication)
+    client.setQueryData(playerAdventuresQueryKey, [{ id: 'adventure-from-old-account' }])
+    client.setQueryData(['unrelated'], 'preserved')
+
+    await resetPlayerAccountQueries(client)
+
+    expect(client.getQueryData(playerAuthQueryKey)).toBeUndefined()
+    expect(client.getQueryData(playerAdventuresQueryKey)).toBeUndefined()
+    expect(client.getQueryData(['unrelated'])).toBe('preserved')
   })
 
   it('projects only ordered Player Web page grants into navigation', () => {

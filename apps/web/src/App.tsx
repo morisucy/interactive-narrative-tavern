@@ -8,6 +8,11 @@ import { EndgameView } from './components/EndgameView';
 import { CustomWorldUploadView } from './components/CustomWorldUploadView';
 import { FLUID_BACKGROUND_PRESET_OPTIONS, FluidBackground, type FluidBackgroundPreset } from './components/FluidBackground';
 import { LoginView } from './components/LoginView';
+import { EmailVerificationView } from './components/EmailVerificationView';
+import {
+  clearCapturedEmailVerificationToken,
+  readCapturedEmailVerificationToken,
+} from './services/emailVerification';
 import { usePlayerAuth } from './components/PlayerAuthProvider';
 import { generatePrivateWorld } from './services/worldClient';
 import { projectPlayerMenus, resolvePlayerRoute, type PlayerMenuItem } from './services/playerQueries';
@@ -93,6 +98,10 @@ function App() {
   // 开场白生成阶段的初始选项（生成完开场白后自动生成）
   const [openingInitialOptions, setOpeningInitialOptions] = useState<LLMResponsePayload['next_options']>([]);
   const [activePath, setActivePath] = useState(() => window.location.pathname || '/');
+  const isEmailVerificationRoute = activePath === '/verify-email';
+  const [emailVerificationToken, setEmailVerificationToken] = useState(
+    readCapturedEmailVerificationToken,
+  );
   const [openingDraft, setOpeningDraft] = useState<PlayerAdventure | null>(null);
   const [creationWorldRules, setCreationWorldRules] = useState<{
     attributes: AdventureAttributeOption[];
@@ -213,9 +222,15 @@ function App() {
     return () => window.removeEventListener('popstate', handleNavigation);
   }, []);
 
-  const navigate = (path: string) => {
-    window.history.pushState({}, '', path);
+  const navigate = (path: string, replace = false) => {
+    window.history[replace ? 'replaceState' : 'pushState']({}, '', path);
     setActivePath(path);
+  };
+
+  const leaveEmailVerification = () => {
+    clearCapturedEmailVerificationToken();
+    setEmailVerificationToken(null);
+    navigate('/', true);
   };
 
   useEffect(() => {
@@ -652,7 +667,13 @@ function App() {
             </button>
           </div>
 
-          {isBackgroundPreview ? null : !isAuthReady ? (
+          {isEmailVerificationRoute ? (
+            <EmailVerificationView
+              token={emailVerificationToken}
+              onVerified={leaveEmailVerification}
+              onReturn={leaveEmailVerification}
+            />
+          ) : isBackgroundPreview ? null : !isAuthReady ? (
             <div className="min-h-screen w-full flex items-center justify-center">
               <div className="glass-card px-6 py-5 text-sm text-gray-300">正在恢复登录状态...</div>
             </div>

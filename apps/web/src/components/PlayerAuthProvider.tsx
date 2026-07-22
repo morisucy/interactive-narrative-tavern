@@ -9,7 +9,9 @@ import {
   playerAuthQueryKey,
   registerPlayer,
   restorePlayerAuthentication,
+  resetPlayerAccountQueries,
   setPlayerAuthentication,
+  verifyPlayerEmail,
 } from '../services/playerQueries';
 
 type RegistrationOutcome = 'authenticated' | 'verification-required' | 'failed';
@@ -21,17 +23,25 @@ type PlayerAuthContextValue = {
   error: string | null;
   loginWithPassword: (email: string, password: string) => Promise<boolean>;
   registerUser: (email: string, password: string, nickname: string) => Promise<RegistrationOutcome>;
+  verifyEmail: (token: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
 const PlayerAuthContext = createContext<PlayerAuthContextValue | null>(null);
 
-export function PlayerAuthProvider({ children }: { children: ReactNode }) {
+export function PlayerAuthProvider({
+  children,
+  restoreEnabled = true,
+}: {
+  children: ReactNode;
+  restoreEnabled?: boolean;
+}) {
   const queryClient = useQueryClient();
   const resetForLogout = useGameStore(state => state.resetForLogout);
   const authenticationQuery = useQuery({
     queryKey: playerAuthQueryKey,
     queryFn: restorePlayerAuthentication,
+    enabled: restoreEnabled,
   });
   const loginMutation = useMutation({
     mutationFn: ({ email, password }: { email: string; password: string }) => loginPlayer(email, password),
@@ -48,6 +58,14 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       }
     },
   });
+  const verificationMutation = useMutation({
+    mutationFn: verifyPlayerEmail,
+    onSuccess: async authentication => {
+      await resetPlayerAccountQueries(queryClient);
+      resetForLogout();
+      setPlayerAuthentication(queryClient, authentication);
+    },
+  });
   const logoutMutation = useMutation({
     mutationFn: logoutPlayer,
   });
@@ -55,8 +73,8 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<PlayerAuthContextValue>(() => ({
     authentication: authenticationQuery.data ?? null,
     isReady: !authenticationQuery.isPending,
-    isLoading: loginMutation.isPending || registrationMutation.isPending || logoutMutation.isPending,
-    error: errorMessage(loginMutation.error ?? registrationMutation.error ?? logoutMutation.error),
+    isLoading: loginMutation.isPending || registrationMutation.isPending || verificationMutation.isPending || logoutMutation.isPending,
+    error: errorMessage(loginMutation.error ?? registrationMutation.error ?? verificationMutation.error ?? logoutMutation.error),
     loginWithPassword: async (email, password) => {
       try {
         await loginMutation.mutateAsync({ email, password });
@@ -72,6 +90,9 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
       } catch {
         return 'failed';
       }
+    },
+    verifyEmail: async (token) => {
+      await verificationMutation.mutateAsync(token);
     },
     logout: async () => {
       try {
@@ -89,6 +110,7 @@ export function PlayerAuthProvider({ children }: { children: ReactNode }) {
     queryClient,
     registrationMutation,
     resetForLogout,
+    verificationMutation,
   ]);
 
   return <PlayerAuthContext.Provider value={value}>{children}</PlayerAuthContext.Provider>;

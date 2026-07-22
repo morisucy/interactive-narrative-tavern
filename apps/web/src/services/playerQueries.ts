@@ -6,6 +6,7 @@ import {
   logoutCurrentSession,
   refreshAuthSession,
   registerUser,
+  verifyEmailToken,
 } from './authClient';
 import { ApiError, clearStoredAuthTokens, readStoredAuthTokens } from './apiClient';
 import {
@@ -63,6 +64,11 @@ export function setPlayerAuthentication(
 
 export function clearPlayerAuthentication(queryClient: QueryClient): void {
   queryClient.setQueryData(playerAuthQueryKey, null);
+}
+
+export async function resetPlayerAccountQueries(queryClient: QueryClient): Promise<void> {
+  await queryClient.cancelQueries({ queryKey: ['player'] });
+  queryClient.removeQueries({ queryKey: ['player'] });
 }
 
 export function getCachedPlayerAccountId(): string | null {
@@ -202,6 +208,10 @@ export async function registerPlayer(email: string, password: string, nickname: 
     authentication: result.authentication ? asAuthentication(result.authentication) : null,
     verificationRequired: result.verificationRequired,
   };
+}
+
+export async function verifyPlayerEmail(token: string): Promise<AuthMeResponse> {
+  return asAuthentication(await verifyEmailToken(token));
 }
 
 export async function logoutPlayer(): Promise<void> {

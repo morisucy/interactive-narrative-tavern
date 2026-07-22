@@ -153,6 +153,14 @@ export async function registerUser(email: string, password: string, nickname: st
   };
 }
 
+export async function verifyEmailToken(token: string) {
+  const response = authentication(unwrap(await javaApi.POST('/api/v1/auth/verify-email', {
+    body: { token },
+  })));
+  persistAuthTokens(response.accessToken);
+  return response;
+}
+
 export async function refreshAuthSession() {
   const response = authentication(unwrap(await javaApi.POST('/api/v1/auth/refresh')));
   persistAuthTokens(response.accessToken);
