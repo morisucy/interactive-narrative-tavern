@@ -275,6 +275,18 @@ class AuthControllerTest {
     }
 
     @Override
+    public void insertAccountAudit(
+      String id,
+      String actorAccountId,
+      String action,
+      String targetAccountId,
+      String requestId,
+      String outcome,
+      Instant createdAt
+    ) {
+    }
+
+    @Override
     public int markVerificationMailDeliverySent(String deliveryId, Instant attemptedAt) {
       return 1;
     }

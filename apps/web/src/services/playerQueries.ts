@@ -6,6 +6,7 @@ import {
   logoutCurrentSession,
   refreshAuthSession,
   registerUser,
+  resendOwnVerificationEmail,
   verifyEmailToken,
 } from './authClient';
 import { ApiError, clearStoredAuthTokens, readStoredAuthTokens } from './apiClient';
@@ -212,6 +213,10 @@ export async function registerPlayer(email: string, password: string, nickname: 
 
 export async function verifyPlayerEmail(token: string): Promise<AuthMeResponse> {
   return asAuthentication(await verifyEmailToken(token));
+}
+
+export async function resendPlayerVerificationEmail(): Promise<void> {
+  await resendOwnVerificationEmail();
 }
 
 export async function logoutPlayer(): Promise<void> {

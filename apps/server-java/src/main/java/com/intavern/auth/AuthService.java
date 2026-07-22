@@ -23,6 +23,7 @@ import com.intavern.auth.persistence.AuthSessionRotate;
 import com.intavern.auth.persistence.AuthAccountRecord;
 import com.intavern.auth.persistence.FeatureFlagRecord;
 import com.intavern.auth.persistence.QuotaPlanRecord;
+import com.intavern.auth.persistence.VerificationMailDeliveryRecord;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.config.AppProperties;
@@ -238,6 +239,23 @@ public class AuthService {
       .findAccountById(token.accountId())
       .orElseThrow(() -> new BusinessException(ErrorCode.SYSTEM_INTERNAL_ERROR));
     return issueSession(activeAccount, requestMeta, false);
+  }
+
+  @Transactional
+  public EmailVerificationResendResponse resendOwnVerification(String accessToken, String requestId) {
+    AuthSessionRecord session = resolveAccessSession(accessToken);
+    VerificationMailDeliveryRecord delivery = verificationMailService.resend(session.accountId());
+    Instant requestedAt = clock.instant();
+    authMapper.insertAccountAudit(
+      UUID.randomUUID().toString(),
+      session.accountId(),
+      "ACCOUNT_VERIFICATION_DELIVERY_RESENT_BY_OWNER",
+      session.accountId(),
+      requestId,
+      "QUEUED;deliveryId=" + delivery.deliveryId(),
+      requestedAt
+    );
+    return new EmailVerificationResendResponse(true);
   }
 
   @Transactional
@@ -505,5 +523,8 @@ public class AuthService {
     String userAgent,
     Map<String, Object> deviceInfo
   ) {
+  }
+
+  public record EmailVerificationResendResponse(boolean accepted) {
   }
 }

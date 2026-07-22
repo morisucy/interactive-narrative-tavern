@@ -213,6 +213,15 @@
     ORDER BY "createdAt" DESC, "id" DESC
   </select>
 
+  <insert id="insertAccountAudit">
+    INSERT INTO "AuditLog" (
+      "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
+    ) VALUES (
+      #{id}, #{actorAccountId}, #{action}, 'ACCOUNT', #{targetAccountId}, #{requestId},
+      jsonb_build_object('outcome', #{outcome}), #{createdAt}
+    )
+  </insert>
+
   <update id="markVerificationMailDeliverySent">
     UPDATE "AccountMailDelivery"
     SET "status" = 'SENT',

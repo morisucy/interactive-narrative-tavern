@@ -1164,6 +1164,27 @@
         },
         "type" : "object"
       },
+      "ApiResponseEmailVerificationResendResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/EmailVerificationResendResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseEphemeralModelProfile" : {
         "properties" : {
           "code" : {
@@ -2617,6 +2638,14 @@
           },
           "worldRevisionId" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "EmailVerificationResendResponse" : {
+        "properties" : {
+          "accepted" : {
+            "type" : "boolean"
           }
         },
         "type" : "object"
@@ -6835,6 +6864,32 @@
           }
         },
         "tags" : [ "adventure-controller" ]
+      }
+    },
+    "/api/v1/auth/email-verification-resends" : {
+      "post" : {
+        "operationId" : "resendOwnVerification",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseEmailVerificationResendResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
       }
     },
     "/api/v1/auth/login" : {

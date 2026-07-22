@@ -5,6 +5,7 @@ import com.intavern.auth.dto.LoginRequest;
 import com.intavern.auth.dto.RegisterRequest;
 import com.intavern.auth.dto.VerifyEmailRequest;
 import com.intavern.auth.model.AuthPayloads.AuthResponse;
+import com.intavern.auth.AuthService.EmailVerificationResendResponse;
 import com.intavern.auth.model.AuthPayloads.LogoutResponse;
 import com.intavern.auth.model.AuthPayloads.MeResponse;
 import com.intavern.auth.model.AuthPayloads.RegistrationResponse;
@@ -120,6 +121,18 @@ public class AuthController {
     AuthResponse response = authService.verifyEmail(request.token(), requestMeta(servletRequest));
     setRefreshCookie(servletResponse, response.refreshToken());
     return responses.ok(response, traceId(servletRequest));
+  }
+
+  @PostMapping("/email-verification-resends")
+  @SaCheckLogin
+  public ApiResponse<EmailVerificationResendResponse> resendOwnVerification(
+    @RequestHeader(name = "Authorization", required = false) String authorization,
+    HttpServletRequest request
+  ) {
+    return responses.ok(
+      authService.resendOwnVerification(BearerTokens.require(authorization), traceId(request)),
+      traceId(request)
+    );
   }
 
   @PostMapping("/refresh")

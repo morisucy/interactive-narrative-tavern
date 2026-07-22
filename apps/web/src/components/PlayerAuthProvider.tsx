@@ -8,6 +8,7 @@ import {
   logoutPlayer,
   playerAuthQueryKey,
   registerPlayer,
+  resendPlayerVerificationEmail,
   restorePlayerAuthentication,
   resetPlayerAccountQueries,
   setPlayerAuthentication,
@@ -24,6 +25,7 @@ type PlayerAuthContextValue = {
   loginWithPassword: (email: string, password: string) => Promise<boolean>;
   registerUser: (email: string, password: string, nickname: string) => Promise<RegistrationOutcome>;
   verifyEmail: (token: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -66,6 +68,9 @@ export function PlayerAuthProvider({
       setPlayerAuthentication(queryClient, authentication);
     },
   });
+  const resendVerificationMutation = useMutation({
+    mutationFn: resendPlayerVerificationEmail,
+  });
   const logoutMutation = useMutation({
     mutationFn: logoutPlayer,
   });
@@ -73,8 +78,10 @@ export function PlayerAuthProvider({
   const value = useMemo<PlayerAuthContextValue>(() => ({
     authentication: authenticationQuery.data ?? null,
     isReady: !authenticationQuery.isPending,
-    isLoading: loginMutation.isPending || registrationMutation.isPending || verificationMutation.isPending || logoutMutation.isPending,
-    error: errorMessage(loginMutation.error ?? registrationMutation.error ?? verificationMutation.error ?? logoutMutation.error),
+    isLoading: loginMutation.isPending || registrationMutation.isPending || verificationMutation.isPending
+      || resendVerificationMutation.isPending || logoutMutation.isPending,
+    error: errorMessage(loginMutation.error ?? registrationMutation.error ?? verificationMutation.error
+      ?? resendVerificationMutation.error ?? logoutMutation.error),
     loginWithPassword: async (email, password) => {
       try {
         await loginMutation.mutateAsync({ email, password });
@@ -94,6 +101,9 @@ export function PlayerAuthProvider({
     verifyEmail: async (token) => {
       await verificationMutation.mutateAsync(token);
     },
+    resendVerificationEmail: async () => {
+      await resendVerificationMutation.mutateAsync();
+    },
     logout: async () => {
       try {
         await logoutMutation.mutateAsync();
@@ -109,6 +119,7 @@ export function PlayerAuthProvider({
     logoutMutation,
     queryClient,
     registrationMutation,
+    resendVerificationMutation,
     resetForLogout,
     verificationMutation,
   ]);

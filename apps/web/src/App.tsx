@@ -83,7 +83,7 @@ function App() {
     activeGeneration,
     setActiveGeneration,
   } = useGameStore();
-  const { authentication, isReady: isAuthReady, logout } = usePlayerAuth();
+  const { authentication, isReady: isAuthReady, logout, resendVerificationEmail } = usePlayerAuth();
   const queryClient = useQueryClient();
   const [setupPhase, setSetupPhase] = useState<SetupPhase>('setup');
   const [backgroundPreset, setBackgroundPreset] = useState<FluidBackgroundPreset>(getInitialBackgroundPreset);
@@ -683,6 +683,7 @@ function App() {
             <AccountAccessStatus
               email={authUser?.email}
               pendingVerification={authUser?.status === 'PENDING_VERIFICATION'}
+              onResendVerification={resendVerificationEmail}
               onLogout={() => void logout()}
             />
           ) : (
@@ -1018,12 +1019,26 @@ function formatQuotaReset(value: string): string {
 function AccountAccessStatus({
   email,
   pendingVerification,
+  onResendVerification,
   onLogout,
 }: {
   email?: string | null;
   pendingVerification: boolean;
+  onResendVerification: () => Promise<void>;
   onLogout: () => void;
 }) {
+  const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+
+  const resend = async () => {
+    setResendState('sending');
+    try {
+      await onResendVerification();
+      setResendState('sent');
+    } catch {
+      setResendState('failed');
+    }
+  };
+
   return (
     <main className="flex min-h-screen w-full items-center justify-center p-4 sm:p-6">
       <section className="glass-card neon-container w-full max-w-md p-6 text-center sm:p-8">
@@ -1036,6 +1051,30 @@ function AccountAccessStatus({
             ? `验证邮件已发送至 ${email ?? '你的邮箱'}。验证完成后重新登录即可继续。`
             : '当前账号尚未获得冒险权限。'}
         </p>
+        {pendingVerification ? (
+          <div className="mt-5">
+            <button
+              type="button"
+              onClick={() => void resend()}
+              disabled={resendState === 'sending' || resendState === 'sent'}
+              className="rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {resendState === 'sending'
+                ? '正在发送...'
+                : resendState === 'sent'
+                  ? '已发送'
+                  : '重新发送验证邮件'}
+            </button>
+            <div aria-live="polite">
+              {resendState === 'sent' ? (
+                <p className="mt-3 text-sm text-emerald-200">新的验证邮件已加入发送队列，请检查收件箱。</p>
+              ) : null}
+              {resendState === 'failed' ? (
+                <p className="mt-3 text-sm text-rose-200">暂时无法重新发送，请稍后再试。</p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
         <button
           type="button"
           onClick={onLogout}

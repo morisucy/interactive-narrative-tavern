@@ -1140,6 +1140,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email-verification-resends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resendOwnVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1792,6 +1808,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseEmailVerificationResendResponse: {
+            code?: string;
+            data?: components["schemas"]["EmailVerificationResendResponse"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseEphemeralModelProfile: {
             code?: string;
             data?: components["schemas"]["EphemeralModelProfile"];
@@ -2284,6 +2308,9 @@ export interface components {
             validationErrors?: string[];
             worldId?: string;
             worldRevisionId?: string;
+        };
+        EmailVerificationResendResponse: {
+            accepted?: boolean;
         };
         EphemeralModelProfile: {
             /** Format: date-time */
@@ -4832,6 +4859,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseAdventurePayload"];
+                };
+            };
+        };
+    };
+    resendOwnVerification: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEmailVerificationResendResponse"];
                 };
             };
         };

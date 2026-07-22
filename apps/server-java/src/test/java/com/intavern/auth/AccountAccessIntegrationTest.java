@@ -157,6 +157,55 @@ class AccountAccessIntegrationTest {
   }
 
   @Test
+  void pendingAccountCanResendItsOwnVerificationWithinAuthenticatedBoundaries() throws Exception {
+    assertThat(authorizedPost("/api/v1/auth/email-verification-resends", "invalid-access-token").statusCode())
+      .isEqualTo(401);
+
+    String email = "owner-resend@example.com";
+    assertThat(register(email, "OwnerResend123456!", "owner-resend").statusCode()).isEqualTo(200);
+    jdbcTemplate.update("""
+      UPDATE "AccountMailDelivery"
+      SET "createdAt" = "createdAt" - INTERVAL '2 minutes',
+          "updatedAt" = "updatedAt" - INTERVAL '2 minutes'
+      WHERE "userId" = (SELECT "id" FROM "User" WHERE "email" = ?)
+        AND "kind" = 'EMAIL_VERIFICATION'
+      """, email);
+
+    String pendingToken = login(email, "OwnerResend123456!");
+    HttpResponse<String> resent = authorizedPost("/api/v1/auth/email-verification-resends", pendingToken);
+
+    assertThat(resent.statusCode()).as(resent.body()).isEqualTo(200);
+    assertThat(OBJECT_MAPPER.readTree(resent.body()).at("/data/accepted").asBoolean()).isTrue();
+    assertThat(jdbcTemplate.queryForObject("""
+      SELECT COUNT(*) FROM "AccountMailDelivery"
+      WHERE "userId" = (SELECT "id" FROM "User" WHERE "email" = ?)
+        AND "kind" = 'EMAIL_VERIFICATION'
+      """, Integer.class, email)).isEqualTo(2);
+    assertThat(jdbcTemplate.queryForObject("""
+      SELECT COUNT(*) FROM "AccountVerificationToken"
+      WHERE "userId" = (SELECT "id" FROM "User" WHERE "email" = ?)
+        AND "usedAt" IS NULL AND "invalidatedAt" IS NULL
+      """, Integer.class, email)).isEqualTo(1);
+    assertThat(jdbcTemplate.queryForObject("""
+      SELECT COUNT(*) FROM "AuditLog"
+      WHERE "operatorUserId" = (SELECT "id" FROM "User" WHERE "email" = ?)
+        AND "targetId" = "operatorUserId"
+        AND "action" = 'ACCOUNT_VERIFICATION_DELIVERY_RESENT_BY_OWNER'
+      """, Integer.class, email)).isEqualTo(1);
+
+    HttpResponse<String> cooldown = authorizedPost("/api/v1/auth/email-verification-resends", pendingToken);
+    assertThat(cooldown.statusCode()).isEqualTo(429);
+    assertThat(OBJECT_MAPPER.readTree(cooldown.body()).at("/code").asText()).isEqualTo("RATE_LIMITED");
+
+    String activeToken = login("user@example.com", "User123456!");
+    HttpResponse<String> activeAccount = authorizedPost(
+      "/api/v1/auth/email-verification-resends", activeToken
+    );
+    assertThat(activeAccount.statusCode()).isEqualTo(409);
+    assertThat(OBJECT_MAPPER.readTree(activeAccount.body()).at("/code").asText()).isEqualTo("CONFLICT");
+  }
+
+  @Test
   void registrationIsRateLimitedWithAStableErrorEnvelope() throws Exception {
     String email = "rate-limited@example.com";
     for (int attempt = 1; attempt <= 5; attempt++) {

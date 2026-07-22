@@ -161,6 +161,10 @@ export async function verifyEmailToken(token: string) {
   return response;
 }
 
+export async function resendOwnVerificationEmail(): Promise<void> {
+  unwrap(await javaApi.POST('/api/v1/auth/email-verification-resends'));
+}
+
 export async function refreshAuthSession() {
   const response = authentication(unwrap(await javaApi.POST('/api/v1/auth/refresh')));
   persistAuthTokens(response.accessToken);

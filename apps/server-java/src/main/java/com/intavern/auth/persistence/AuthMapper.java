@@ -39,6 +39,16 @@ public interface AuthMapper {
 
   List<VerificationMailDeliveryRecord> listVerificationMailDeliveries(@Param("accountId") String accountId);
 
+  void insertAccountAudit(
+    @Param("id") String id,
+    @Param("actorAccountId") String actorAccountId,
+    @Param("action") String action,
+    @Param("targetAccountId") String targetAccountId,
+    @Param("requestId") String requestId,
+    @Param("outcome") String outcome,
+    @Param("createdAt") Instant createdAt
+  );
+
   int markVerificationMailDeliverySent(
     @Param("deliveryId") String deliveryId,
     @Param("attemptedAt") Instant attemptedAt
