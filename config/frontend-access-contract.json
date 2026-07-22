@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "surfaces": [
+    {
+      "id": "player-adventures",
+      "client": "PLAYER_WEB",
+      "label": "冒险",
+      "menus": ["adventures"],
+      "routes": [{ "path": "/", "permissions": ["adventure.play"] }],
+      "permissions": ["adventure.play", "world.private.manage"],
+      "sources": ["apps/web/src/App.tsx", "apps/web/src/services/adventureClient.ts", "apps/web/src/services/worldClient.ts", "apps/web/src/services/streamClient.ts"],
+      "endpointPatterns": [
+        "^(GET|POST|PATCH) /api/v1/adventures(?:$|/.*)",
+        "^(GET|POST) /api/v1/worlds/private(?:$|/.*)"
+      ]
+    },
+    {
+      "id": "player-account",
+      "client": "PLAYER_WEB",
+      "label": "账号",
+      "menus": ["account"],
+      "routes": [{ "path": "/account", "permissions": ["auth.me.read"] }],
+      "permissions": ["auth.me.read", "quota.usage.read"],
+      "sources": ["apps/web/src/App.tsx", "apps/web/src/services/quotaClient.ts"],
+      "endpointPatterns": ["^GET /api/v1/account/me/quota$"]
+    },
+    {
+      "id": "admin-accounts",
+      "client": "ADMIN_CONSOLE",
+      "label": "玩家支持",
+      "menus": ["accounts"],
+      "routes": [
+        { "path": "/player-support/accounts", "permissions": ["account.read"] },
+        { "path": "/player-support/accounts/:accountId/sessions", "permissions": ["account.support.manage"] },
+        { "path": "/player-support/accounts/:accountId/features", "permissions": ["feature.manage"] }
+      ],
+      "permissions": ["account.read", "access.role.assign", "account.support.manage", "feature.manage"],
+      "sources": ["apps/admin/src/pages/Accounts.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": [
+        "^GET /api/v1/admin/accounts$",
+        "^(PUT|DELETE) /api/v1/admin/accounts/\\{accountId\\}/roles/\\{roleCode\\}$",
+        "^POST /api/v1/admin/accounts/\\{accountId\\}/(disable|restore)$",
+        "^(GET|POST) /api/v1/admin/accounts/\\{accountId\\}/sessions(?:$|/.*)",
+        "^(GET|PUT) /api/v1/admin/accounts/\\{accountId\\}/features(?:$|/.*)"
+      ]
+    },
+    {
+      "id": "admin-adventures",
+      "client": "ADMIN_CONSOLE",
+      "label": "冒险诊断",
+      "menus": ["adventures"],
+      "routes": [
+        { "path": "/player-support/adventures", "permissions": ["adventure.read"] },
+        { "path": "/player-support/adventures/:adventureId/:diagnostic", "permissions": ["adventure.read"] }
+      ],
+      "permissions": ["adventure.read", "account.support.manage"],
+      "sources": ["apps/admin/src/pages/Adventures.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": ["^(GET|POST) /api/v1/admin/adventures(?:$|/.*)"]
+    },
+    {
+      "id": "admin-quota",
+      "client": "ADMIN_CONSOLE",
+      "label": "配额与用量",
+      "menus": ["quota"],
+      "routes": [{ "path": "/quota", "permissions": ["account.read"] }],
+      "permissions": ["account.read", "quota.adjustment.create"],
+      "sources": ["apps/admin/src/pages/Quota.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": ["^(GET|POST) /api/v1/admin/accounts/\\{accountId\\}/quota(?:$|-adjustments$)"]
+    },
+    {
+      "id": "admin-quota-governance",
+      "client": "ADMIN_CONSOLE",
+      "label": "配额方案治理",
+      "menus": ["quota-governance"],
+      "routes": [{ "path": "/quota-governance", "permissions": ["quota.plan.read"] }],
+      "permissions": ["quota.plan.read", "quota.plan.create", "quota.plan.validate", "quota.plan.activate", "quota.plan.retire", "quota.plan.reactivate", "quota.assignment.read", "quota.assignment.create", "quota.assignment.migrate"],
+      "sources": ["apps/admin/src/pages/QuotaGovernance.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": ["^(GET|POST) /api/v1/admin/quota-governance(?:$|/.*)"]
+    },
+    {
+      "id": "admin-generation-governance",
+      "client": "ADMIN_CONSOLE",
+      "label": "生成治理",
+      "menus": ["generation-governance"],
+      "routes": [{ "path": "/generation-governance", "permissions": ["generation.config.read", "provider-route.read", "generation.attempt.diagnostics.read"] }],
+      "permissions": ["generation.config.read", "provider-route.read", "generation.attempt.diagnostics.read", "model-profile.create", "model-profile.validate", "model-profile.activate", "model-profile.retire", "model-profile.reactivate", "generation-policy.create", "generation-policy.validate", "generation-policy.activate", "generation-policy.retire", "generation-policy.reactivate"],
+      "sources": ["apps/admin/src/pages/GenerationGovernance.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": ["^(GET|POST) /api/v1/admin/generation-governance(?:$|/.*)"]
+    },
+    {
+      "id": "admin-reference-data",
+      "client": "ADMIN_CONSOLE",
+      "label": "版本化配置",
+      "menus": ["reference-data"],
+      "routes": [{ "path": "/reference-data", "permissions": ["reference.config.read"] }],
+      "permissions": ["reference.config.read", "reference.config.validate", "reference.config.activate", "reference.config.retire"],
+      "sources": ["apps/admin/src/pages/ReferenceData.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": ["^(GET|POST) /api/v1/admin/reference-data(?:$|/.*)"]
+    },
+    {
+      "id": "admin-content-governance",
+      "client": "ADMIN_CONSOLE",
+      "label": "内容治理",
+      "menus": ["content-governance", "content-governance-safety"],
+      "routes": [{ "path": "/content-governance", "permissions": ["world.review.manage", "world.safety.block"] }],
+      "permissions": ["world.review.manage", "world.safety.block"],
+      "sources": ["apps/admin/src/pages/ContentGovernance.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": ["^(GET|POST) /api/v1/admin/world-governance(?:$|/.*)"]
+    },
+    {
+      "id": "admin-audit",
+      "client": "ADMIN_CONSOLE",
+      "label": "审计日志",
+      "menus": ["audit-logs"],
+      "routes": [{ "path": "/audit-logs", "permissions": ["audit.read"] }],
+      "permissions": ["audit.read"],
+      "sources": ["apps/admin/src/pages/AuditLogs.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": ["^GET /api/v1/admin/audit-logs$"]
+    },
+    {
+      "id": "admin-access-control",
+      "client": "ADMIN_CONSOLE",
+      "label": "访问控制",
+      "menus": ["access-control"],
+      "routes": [{ "path": "/access-control", "permissions": ["access.role.assign"] }],
+      "permissions": ["access.role.assign"],
+      "sources": ["apps/admin/src/pages/AccessControl.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": ["^(GET|POST|PUT) /api/v1/admin/access(?:$|/.*)"]
+    },
+    {
+      "id": "admin-test-console",
+      "client": "ADMIN_CONSOLE",
+      "label": "测试控制台",
+      "menus": ["test-console"],
+      "routes": [{ "path": "/test-console", "permissions": ["test-console.read"] }],
+      "permissions": ["test-console.read", "test-console.manage"],
+      "sources": ["apps/admin/src/pages/TestConsole.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": ["^(GET|POST|PUT|DELETE) /api/v1/admin/test-console(?:$|/.*)"]
+    }
+  ]
+}

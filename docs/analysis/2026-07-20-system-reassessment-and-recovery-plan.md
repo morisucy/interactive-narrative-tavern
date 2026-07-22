@@ -65,7 +65,7 @@
 
 - legacy migration replay 已固化为独立、可重复、使用临时 PostgreSQL 的 CI/本地命令；运行与证据边界见 `docs/migration/legacy-database-replay.md`。
 - 将 fixture 的旧 ID 兼容补成永久回归测试。
-- 验证 Permission、Role、Menu、前端 route 和后端 endpoint 的 drift gate。
+- [x] Permission、Menu、前端 route/action 和后端 endpoint 的 drift gate 已实现：`npm run test:access-drift` 交叉检查 Player/Admin surface、Flyway 菜单最终状态、可静态识别的 Java Controller Permission、提交的 OpenAPI 和前端调用定义；同一 CI 中的 `OpenApiContractTest` 保证每个 Java endpoint 恰好一个访问策略，Role 组合的运行时有效权限仍由 PostgreSQL 集成测试覆盖。
 - 对真实 Provider 验证超时、取消、迟到结果丢弃、幂等 commandId 和恢复执行。
 - 验证 Quota Reservation 在成功、失败、取消、超时后的守恒。
 - [x] SSE 客户端断开后的二次异常已修复：传输写失败不再二次发送或调用 `completeWithError`，已提交的 SSE 异步错误分发也不会构造 JSON 错误信封；真实 HTTP 在收到首事件后断连的 PostgreSQL/Testcontainers 回归测试通过 5/5，未再出现 `HttpMessageNotWritableException`。
@@ -116,7 +116,7 @@
 | P0-C | legacy DB replay | 已完成：tracked Prisma `0_init` 隔离升级到 V32，全程无手工改表，第二次重跑幂等 | 无 |
 | P0-D | 真实模型链路 | 部分完成：短旅程及假服务已覆盖 Opening、Choice、FreeText、Usage、显式取消和失败清理编排；仍需使用新 Key 做真实执行与故障验收 | P0-A、真实 Provider 凭据 |
 | P1-A | fixture 回归 | 旧 CUID 管理员可恢复且冲突账号拒绝 | 无 |
-| P1-B | access drift gate | 页面、菜单、API、Permission 映射可自动检测漂移 | P0-B |
+| P1-B | access drift gate | 已完成：页面、菜单、API、Permission 映射由 `npm run test:access-drift` 自动检测未知、孤儿和重复漂移，并已接入 CI | P0-B |
 | P1-C | generation invariants | 幂等、取消、迟到结果、Reservation 守恒 | P0-D |
 | P1-D | SSE 断连错误收口 | 已完成：已提交 SSE 不再进入普通 JSON writer，真实断连回归 5/5 | 无 |
 

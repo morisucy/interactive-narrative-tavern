@@ -38,6 +38,9 @@ jobs:
       - name: Fast P0 script regression gates
         run: npm run test:p0:unit
 
+      - name: Frontend access drift gate
+        run: npm run test:access-drift
+
       - name: Java unit and PostgreSQL integration tests
         run: mvn -f apps/server-java/pom.xml test
 

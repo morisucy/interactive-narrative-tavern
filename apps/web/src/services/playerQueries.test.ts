@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import type { AuthMeResponse, UserCapabilities } from '../types'
 import {
   clearPlayerAuthentication,
+  PLAYER_ROUTE_PATHS,
   playerAuthQueryKey,
   projectPlayerMenus,
+  resolvePlayerRoute,
   setPlayerAuthentication,
 } from './playerQueries'
 
@@ -48,5 +50,11 @@ describe('Player authentication query state', () => {
       { code: 'adventures', label: '冒险', path: '/' },
       { code: 'account', label: '账号', path: '/account' },
     ])
+  })
+
+  it('makes every dynamic menu destination explicit', () => {
+    expect(resolvePlayerRoute(PLAYER_ROUTE_PATHS.account)).toBe('account')
+    expect(resolvePlayerRoute(PLAYER_ROUTE_PATHS.adventures)).toBe('adventures')
+    expect(resolvePlayerRoute('/unknown')).toBe('adventures')
   })
 })

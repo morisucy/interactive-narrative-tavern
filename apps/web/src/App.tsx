@@ -10,7 +10,7 @@ import { FLUID_BACKGROUND_PRESET_OPTIONS, FluidBackground, type FluidBackgroundP
 import { LoginView } from './components/LoginView';
 import { usePlayerAuth } from './components/PlayerAuthProvider';
 import { generatePrivateWorld } from './services/worldClient';
-import { projectPlayerMenus, type PlayerMenuItem } from './services/playerQueries';
+import { projectPlayerMenus, resolvePlayerRoute, type PlayerMenuItem } from './services/playerQueries';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMyQuota, playerQuotaQueryKey } from './services/quotaClient';
 import {
@@ -667,7 +667,7 @@ function App() {
           ) : (
             <>
               <PlayerMenuNavigation items={playerMenus} activePath={activePath} onNavigate={navigate} />
-              {activePath === '/account' ? (
+              {resolvePlayerRoute(activePath) === 'account' ? (
                 <PlayerAccountView
                   email={authUser?.email}
                   nickname={authUser?.profile?.displayName || authUser?.nickname || 'Player'}

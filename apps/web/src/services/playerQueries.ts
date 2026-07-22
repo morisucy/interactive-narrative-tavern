@@ -43,6 +43,17 @@ export type PlayerMenuItem = {
   path: string;
 };
 
+export const PLAYER_ROUTE_PATHS = {
+  adventures: '/',
+  account: '/account',
+} as const;
+
+export type PlayerRoute = keyof typeof PLAYER_ROUTE_PATHS;
+
+export function resolvePlayerRoute(path: string): PlayerRoute {
+  return path === PLAYER_ROUTE_PATHS.account ? 'account' : 'adventures';
+}
+
 export function setPlayerAuthentication(
   queryClient: QueryClient,
   authentication: AuthMeResponse,
