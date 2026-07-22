@@ -74,11 +74,20 @@ public class TestConsoleService {
     String model,
     String apiKey,
     long ttlSeconds,
-    String expectedRevisionId
+    String expectedRevisionId,
+    String revisionId
   ) {
     char[] credential = apiKey.toCharArray();
     try {
-      return ephemeralProvider.configure(scope, baseUrl, model, credential, ttlSeconds, expectedRevisionId);
+      return ephemeralProvider.configure(
+        scope,
+        baseUrl,
+        model,
+        credential,
+        ttlSeconds,
+        expectedRevisionId,
+        revisionId
+      );
     } catch (EphemeralProviderRegistry.RevisionConflictException exception) {
       throw new BusinessException(ErrorCode.CONFLICT);
     } catch (IllegalArgumentException exception) {

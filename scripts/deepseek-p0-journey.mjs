@@ -6,6 +6,37 @@ const DEFAULT_API_BASE_URL = 'http://127.0.0.1:3000'
 const DEFAULT_MODEL = 'deepseek-chat'
 const DEFAULT_WORLD_CODE = 'NEON_ABYSS'
 const PROVIDER_TTL_SECONDS = 900
+const PROVIDER_ATTEMPT_BUDGET_MS = 2 * 30000
+const DEFAULT_REQUEST_TIMEOUT_MS = PROVIDER_ATTEMPT_BUDGET_MS + 30000
+const NOT_FOUND_RETRY_ATTEMPTS = 5
+const NOT_FOUND_RETRY_DELAY_MS = 100
+const TERMINAL_ATTEMPT_STATUSES = new Set([
+  'SUCCEEDED',
+  'FAILED',
+  'TIMED_OUT',
+  'INVALID_OUTPUT',
+  'CANCELLED',
+])
+
+class ApiRequestError extends Error {
+  constructor(label, status, code) {
+    super(`${label} returned HTTP ${status}${code ? ` (${code})` : ''}`)
+    this.name = 'ApiRequestError'
+    this.status = status
+    this.code = code
+  }
+}
+
+class UnsettledAttemptError extends Error {
+  constructor(requestError, cancellationError) {
+    super(
+      `${errorMessage(requestError)}; Attempt cancellation failed: ${errorMessage(cancellationError)}; `
+        + 'Provider and Session cleanup was deferred because no terminal Attempt was confirmed',
+      { cause: requestError },
+    )
+    this.name = 'UnsettledAttemptError'
+  }
+}
 
 function requireLoopbackApiUrl(value) {
   const url = new URL(value)
@@ -110,13 +141,98 @@ function createApiClient(baseUrl, requestTimeoutMs) {
     }
     if (!response.ok) {
       const code = safeErrorCode(payload)
-      throw new Error(`${label} returned HTTP ${response.status}${code ? ` (${code})` : ''}`)
+      throw new ApiRequestError(label, response.status, code)
     }
     if (payload === null || !Object.hasOwn(payload, 'data')) {
       throw new Error(`${label} returned an invalid API envelope`)
     }
     return payload.data
   }
+}
+
+function delay(milliseconds) {
+  return new Promise(resolve => setTimeout(resolve, milliseconds))
+}
+
+async function cancelAttemptAfterRequestFailure(request, {
+  label,
+  adventureId,
+  commandId,
+  accessToken,
+}) {
+  const path = `/api/v1/adventures/${encodeURIComponent(adventureId)}`
+    + `/attempts/by-command/${encodeURIComponent(commandId)}/cancellation`
+  for (let requestNo = 1; requestNo <= NOT_FOUND_RETRY_ATTEMPTS; requestNo += 1) {
+    try {
+      const attempt = await request(`${label} cancellation`, path, {
+        method: 'POST',
+        accessToken,
+      })
+      const status = typeof attempt?.status === 'string' ? attempt.status : 'MISSING'
+      if (!TERMINAL_ATTEMPT_STATUSES.has(status)) {
+        throw new Error(`${label} cancellation returned non-terminal status ${status}`)
+      }
+      return attempt
+    } catch (error) {
+      if (!(error instanceof ApiRequestError)
+        || error.status !== 404
+        || requestNo === NOT_FOUND_RETRY_ATTEMPTS) {
+        throw error
+      }
+      await delay(NOT_FOUND_RETRY_DELAY_MS)
+    }
+  }
+  throw new Error(`${label} cancellation did not resolve`)
+}
+
+async function requestGenerationAttempt(request, {
+  label,
+  path,
+  accessToken,
+  adventureId,
+  commandId,
+  body,
+}) {
+  try {
+    return await request(label, path, { method: 'POST', accessToken, body })
+  } catch (requestError) {
+    try {
+      await cancelAttemptAfterRequestFailure(request, {
+        label,
+        adventureId,
+        commandId,
+        accessToken,
+      })
+    } catch (cancellationError) {
+      throw new UnsettledAttemptError(requestError, cancellationError)
+    }
+    throw requestError
+  }
+}
+
+async function disableOwnedProvider(request, { scope, revisionId, accessToken }) {
+  const path = '/api/v1/admin/test-console/ephemeral-provider'
+    + `?scope=${encodeURIComponent(scope)}&revisionId=${encodeURIComponent(revisionId)}`
+  for (let requestNo = 1; requestNo <= NOT_FOUND_RETRY_ATTEMPTS; requestNo += 1) {
+    try {
+      await request('Temporary DeepSeek Provider cleanup', path, {
+        method: 'DELETE',
+        accessToken,
+      })
+      return 'DISABLED'
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 409) {
+        return 'SUPERSEDED'
+      }
+      if (!(error instanceof ApiRequestError)
+        || error.status !== 404
+        || requestNo === NOT_FOUND_RETRY_ATTEMPTS) {
+        throw error
+      }
+      await delay(NOT_FOUND_RETRY_DELAY_MS)
+    }
+  }
+  throw new Error('Temporary DeepSeek Provider cleanup did not resolve')
 }
 
 async function login(request, email, password, label) {
@@ -254,6 +370,7 @@ async function runJourney(config) {
   let testerScope = null
   let providerRevisionId = null
   let providerConfigurationAttempted = false
+  let cleanupBlockedByUnsettledAttempt = false
   let primaryFailure = null
   let report = null
 
@@ -287,6 +404,7 @@ async function runJourney(config) {
       { accessToken: tester.accessToken },
     ), 'Initial Account usage')
 
+    providerRevisionId = requireProviderRevisionId(`test-ephemeral-${randomUUID()}`)
     providerConfigurationAttempted = true
     const configuredProvider = await request(
       'Temporary DeepSeek Provider configuration',
@@ -300,10 +418,13 @@ async function runJourney(config) {
           model: config.model,
           apiKey: config.apiKey,
           ttlSeconds: PROVIDER_TTL_SECONDS,
+          revisionId: providerRevisionId,
         },
       },
     )
-    providerRevisionId = requireProviderRevisionId(configuredProvider?.revisionId)
+    if (requireProviderRevisionId(configuredProvider?.revisionId) !== providerRevisionId) {
+      throw new Error('Temporary DeepSeek Provider configuration returned an unexpected revision')
+    }
     cleanup.provider = 'CONFIGURED'
     const probe = await request(
       'Temporary DeepSeek Provider probe',
@@ -346,41 +467,43 @@ async function runJourney(config) {
       throw new Error('Synthetic Adventure creation returned an invalid Draft')
     }
 
-    const opening = requireAttempt(await request(
-      'DeepSeek Opening Attempt',
-      `/api/v1/adventures/${encodeURIComponent(draft.adventureId)}/opening-attempts`,
-      {
-        method: 'POST',
-        accessToken: tester.accessToken,
-        body: { commandId: `p0-deepseek-opening-${randomUUID()}`, expectedVersion: 0 },
+    const commandIds = {
+      opening: `p0-deepseek-opening-${randomUUID()}`,
+      choice: `p0-deepseek-choice-${randomUUID()}`,
+      freeText: `p0-deepseek-free-text-${randomUUID()}`,
+    }
+    const opening = requireAttempt(await requestGenerationAttempt(request, {
+      label: 'DeepSeek Opening Attempt',
+      path: `/api/v1/adventures/${encodeURIComponent(draft.adventureId)}/opening-attempts`,
+      accessToken: tester.accessToken,
+      adventureId: draft.adventureId,
+      commandId: commandIds.opening,
+      body: { commandId: commandIds.opening, expectedVersion: 0 },
+    }), 'OPENING', 1)
+    const choice = requireAttempt(await requestGenerationAttempt(request, {
+      label: 'DeepSeek Choice Attempt',
+      path: `/api/v1/adventures/${encodeURIComponent(draft.adventureId)}/intents`,
+      accessToken: tester.accessToken,
+      adventureId: draft.adventureId,
+      commandId: commandIds.choice,
+      body: {
+        commandId: commandIds.choice,
+        expectedVersion: opening.version,
+        choiceId: opening.choiceId,
       },
-    ), 'OPENING', 1)
-    const choice = requireAttempt(await request(
-      'DeepSeek Choice Attempt',
-      `/api/v1/adventures/${encodeURIComponent(draft.adventureId)}/intents`,
-      {
-        method: 'POST',
-        accessToken: tester.accessToken,
-        body: {
-          commandId: `p0-deepseek-choice-${randomUUID()}`,
-          expectedVersion: opening.version,
-          choiceId: opening.choiceId,
-        },
+    }), 'CHOICE', 2)
+    const freeText = requireAttempt(await requestGenerationAttempt(request, {
+      label: 'DeepSeek FreeText Attempt',
+      path: `/api/v1/adventures/${encodeURIComponent(draft.adventureId)}/intents`,
+      accessToken: tester.accessToken,
+      adventureId: draft.adventureId,
+      commandId: commandIds.freeText,
+      body: {
+        commandId: commandIds.freeText,
+        expectedVersion: choice.version,
+        freeText: '观察四周并等待。',
       },
-    ), 'CHOICE', 2)
-    const freeText = requireAttempt(await request(
-      'DeepSeek FreeText Attempt',
-      `/api/v1/adventures/${encodeURIComponent(draft.adventureId)}/intents`,
-      {
-        method: 'POST',
-        accessToken: tester.accessToken,
-        body: {
-          commandId: `p0-deepseek-free-text-${randomUUID()}`,
-          expectedVersion: choice.version,
-          freeText: '观察四周并等待。',
-        },
-      },
-    ), 'FREE_TEXT', 3)
+    }), 'FREE_TEXT', 3)
 
     const usageAfter = requireUsage(await request(
       'Final Account usage',
@@ -395,15 +518,22 @@ async function runJourney(config) {
     }
   } catch (error) {
     primaryFailure = error
+    cleanupBlockedByUnsettledAttempt = error instanceof UnsettledAttemptError
   } finally {
-    if (providerConfigurationAttempted && testerScope && adminToken && providerRevisionId) {
+    if (cleanupBlockedByUnsettledAttempt) {
+      cleanup.provider = providerConfigurationAttempted
+        ? 'DEFERRED_UNSETTLED_ATTEMPT'
+        : cleanup.provider
+      cleanup.sessions = activeSessionTokens.length > 0
+        ? 'DEFERRED_UNSETTLED_ATTEMPT'
+        : cleanup.sessions
+    } else if (providerConfigurationAttempted && testerScope && adminToken && providerRevisionId) {
       try {
-        await request(
-          'Temporary DeepSeek Provider cleanup',
-          `/api/v1/admin/test-console/ephemeral-provider?scope=${encodeURIComponent(testerScope)}&revisionId=${encodeURIComponent(providerRevisionId)}`,
-          { method: 'DELETE', accessToken: adminToken },
-        )
-        cleanup.provider = 'DISABLED'
+        cleanup.provider = await disableOwnedProvider(request, {
+          scope: testerScope,
+          revisionId: providerRevisionId,
+          accessToken: adminToken,
+        })
       } catch (error) {
         cleanupFailures.push(error)
         cleanup.provider = 'CLEANUP_FAILED'
@@ -415,16 +545,18 @@ async function runJourney(config) {
       ))
     }
 
-    const uniqueTokens = [...new Set(activeSessionTokens)].reverse()
-    const sessionCleanup = await Promise.allSettled(uniqueTokens.map(token => logout(request, token)))
-    if (uniqueTokens.length > 0) {
-      cleanup.sessions = sessionCleanup.every(result => result.status === 'fulfilled')
-        ? 'REVOKED'
-        : 'CLEANUP_FAILED'
+    if (!cleanupBlockedByUnsettledAttempt) {
+      const uniqueTokens = [...new Set(activeSessionTokens)].reverse()
+      const sessionCleanup = await Promise.allSettled(uniqueTokens.map(token => logout(request, token)))
+      if (uniqueTokens.length > 0) {
+        cleanup.sessions = sessionCleanup.every(result => result.status === 'fulfilled')
+          ? 'REVOKED'
+          : 'CLEANUP_FAILED'
+      }
+      cleanupFailures.push(...sessionCleanup
+        .filter(result => result.status === 'rejected')
+        .map(result => result.reason))
     }
-    cleanupFailures.push(...sessionCleanup
-      .filter(result => result.status === 'rejected')
-      .map(result => result.reason))
   }
 
   if (primaryFailure !== null) {
@@ -452,7 +584,7 @@ const deepseekBaseUrl = requireDeepSeekBaseUrl(
   process.env.DEEPSEEK_BASE_URL ?? EXPECTED_DEEPSEEK_BASE_URL,
 )
 const requestTimeoutMs = requirePositiveNumber(
-  process.env.DEEPSEEK_P0_REQUEST_TIMEOUT_MS ?? '45000',
+  process.env.DEEPSEEK_P0_REQUEST_TIMEOUT_MS ?? String(DEFAULT_REQUEST_TIMEOUT_MS),
   'DEEPSEEK_P0_REQUEST_TIMEOUT_MS',
 )
 const model = requireModel(process.env.DEEPSEEK_MODEL ?? DEFAULT_MODEL)

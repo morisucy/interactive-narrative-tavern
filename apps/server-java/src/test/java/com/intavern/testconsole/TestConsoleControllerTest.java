@@ -89,6 +89,51 @@ class TestConsoleControllerTest {
   }
 
   @Test
+  void requestedRevisionsAreReturnedAndCannotBeReused() throws Exception {
+    String initialRevisionId = "test-ephemeral-controller-initial";
+    String replacementRevisionId = "test-ephemeral-controller-replacement";
+    mockMvc.perform(put("/api/v1/admin/test-console/ephemeral-provider")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(providerJson("initial-model", null, initialRevisionId)))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.data.revisionId").value(initialRevisionId));
+    mockMvc.perform(put("/api/v1/admin/test-console/ephemeral-provider")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(providerJson("replacement-model", initialRevisionId, replacementRevisionId)))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.data.revisionId").value(replacementRevisionId));
+    mockMvc.perform(delete("/api/v1/admin/test-console/ephemeral-provider")
+        .queryParam("scope", "owned-scope")
+        .queryParam("revisionId", replacementRevisionId))
+      .andExpect(status().isOk());
+
+    mockMvc.perform(put("/api/v1/admin/test-console/ephemeral-provider")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(providerJson("reused-model", null, initialRevisionId)))
+      .andExpect(status().isConflict())
+      .andExpect(jsonPath("$.code").value("CONFLICT"));
+  }
+
+  @Test
+  void replacementCannotReuseTheExpectedRevision() throws Exception {
+    String revisionId = "test-ephemeral-controller-same";
+    mockMvc.perform(put("/api/v1/admin/test-console/ephemeral-provider")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(providerJson("initial-model", null, revisionId)))
+      .andExpect(status().isOk());
+
+    mockMvc.perform(put("/api/v1/admin/test-console/ephemeral-provider")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(providerJson("replacement-model", revisionId, revisionId)))
+      .andExpect(status().isConflict())
+      .andExpect(jsonPath("$.code").value("CONFLICT"));
+    mockMvc.perform(get("/api/v1/admin/test-console"))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.data.ephemeralProviders[0].revisionId").value(revisionId))
+      .andExpect(jsonPath("$.data.ephemeralProviders[0].model").value("initial-model"));
+  }
+
+  @Test
   void disableRequiresTheCurrentRevision() throws Exception {
     MvcResult created = mockMvc.perform(put("/api/v1/admin/test-console/ephemeral-provider")
         .contentType(MediaType.APPLICATION_JSON)
@@ -120,8 +165,8 @@ class TestConsoleControllerTest {
     mockMvc.perform(delete("/api/v1/admin/test-console/ephemeral-provider")
         .queryParam("scope", "owned-scope")
         .queryParam("revisionId", revisionId))
-      .andExpect(status().isNotFound())
-      .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.data.disabled").value(true));
   }
 
   @Test
@@ -144,6 +189,14 @@ class TestConsoleControllerTest {
   }
 
   private String providerJson(String model, String expectedRevisionId) throws Exception {
+    return providerJson(model, expectedRevisionId, null);
+  }
+
+  private String providerJson(
+    String model,
+    String expectedRevisionId,
+    String revisionId
+  ) throws Exception {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("scope", "owned-scope");
     body.put("baseUrl", "https://provider.example/v1");
@@ -152,6 +205,9 @@ class TestConsoleControllerTest {
     body.put("ttlSeconds", 60);
     if (expectedRevisionId != null) {
       body.put("expectedRevisionId", expectedRevisionId);
+    }
+    if (revisionId != null) {
+      body.put("revisionId", revisionId);
     }
     return OBJECT_MAPPER.writeValueAsString(body);
   }

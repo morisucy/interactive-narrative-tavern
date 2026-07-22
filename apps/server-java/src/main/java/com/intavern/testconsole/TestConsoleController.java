@@ -94,7 +94,8 @@ public class TestConsoleController {
         body.model(),
         body.apiKey(),
         body.ttlSeconds(),
-        body.expectedRevisionId()
+        body.expectedRevisionId(),
+        body.revisionId()
       ),
       traceId(request)
     );
@@ -157,7 +158,8 @@ public class TestConsoleController {
     @NotBlank String model,
     @NotBlank String apiKey,
     @Min(1) @Max(86400) long ttlSeconds,
-    @Pattern(regexp = "[A-Za-z0-9_-]{1,160}") String expectedRevisionId
+    @Pattern(regexp = "[A-Za-z0-9_-]{1,160}") String expectedRevisionId,
+    @Pattern(regexp = "test-ephemeral-[A-Za-z0-9_-]{1,145}") String revisionId
   ) {
   }
 }

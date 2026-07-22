@@ -2168,6 +2168,10 @@
           "model" : {
             "type" : "string"
           },
+          "revisionId" : {
+            "pattern" : "test-ephemeral-[A-Za-z0-9_-]{1,145}",
+            "type" : "string"
+          },
           "scope" : {
             "type" : "string"
           },

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,7 +26,9 @@ import com.intavern.auth.model.AuthPayloads.ProfilePayload;
 import com.intavern.auth.model.AuthPayloads.QuotaPayload;
 import com.intavern.auth.model.AuthPayloads.SessionPayload;
 import com.intavern.generation.GenerationProviderOverrideResolver;
+import com.intavern.generation.GenerationProviderOverrideResolver.ResolvedProviderPrompt;
 import com.intavern.generation.GenerationPolicyRules;
+import com.intavern.generation.NoOpGenerationProviderOverrideResolver;
 import com.intavern.quota.QuotaService;
 import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.world.WorldGenerationAttemptStarter;
@@ -37,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
 class GenerationTransactionServiceTest {
@@ -171,6 +175,37 @@ class GenerationTransactionServiceTest {
   }
 
   @Test
+  void noOpProviderPersistsTheOriginalOpeningPromptWithoutAnyRewrite() {
+    AdventureMapper creationMapper = mock(AdventureMapper.class);
+    QuotaService quota = mock(QuotaService.class);
+    NoOpGenerationProviderOverrideResolver overrides = spy(
+      new NoOpGenerationProviderOverrideResolver()
+    );
+    when(creationMapper.lockAdventureWorldRevision("account-1", "adventure-1"))
+      .thenReturn(Optional.of("world-r1"));
+    when(creationMapper.findOwnedAdventureForUpdate("account-1", "adventure-1"))
+      .thenReturn(Optional.of(adventure("DRAFT", 0)));
+    when(creationMapper.findOpeningReference("account-1", "adventure-1", Instant.EPOCH))
+      .thenReturn(Optional.of(reference()));
+    AdventureTransactionService adventures = adventureService(creationMapper, quota, overrides);
+
+    var opening = adventures.startOpening(
+      principal(), "adventure-1", new StartOpeningRequest("opening-command", 0), "trace-opening"
+    );
+
+    ArgumentCaptor<String> resolverPrompt = ArgumentCaptor.forClass(String.class);
+    verify(overrides).resolveAdventurePrompt(eq("account-1"), resolverPrompt.capture());
+    ArgumentCaptor<String> persistedPrompt = ArgumentCaptor.forClass(String.class);
+    verify(creationMapper).insertOpeningAttempt(
+      anyString(), eq("adventure-1"), eq("account-1"), eq("opening-command"), eq(0),
+      eq("model-r1"), eq(null), eq("policy-r1"), persistedPrompt.capture(),
+      eq("trace-opening"), eq(Instant.EPOCH)
+    );
+    assertThat(persistedPrompt.getValue()).isSameAs(resolverPrompt.getValue());
+    assertThat(opening.prompt()).isSameAs(resolverPrompt.getValue());
+  }
+
+  @Test
   void snapshotsTheAdventureProviderRevisionBeforeOpeningAttemptInsert() {
     AdventureMapper creationMapper = mock(AdventureMapper.class);
     QuotaService quota = mock(QuotaService.class);
@@ -181,8 +216,11 @@ class GenerationTransactionServiceTest {
       .thenReturn(Optional.of(adventure("DRAFT", 0)));
     when(creationMapper.findOpeningReference("account-1", "adventure-1", Instant.EPOCH))
       .thenReturn(Optional.of(reference()));
-    when(overrides.activeRevisionId("account-1"))
-      .thenReturn(Optional.of("test-ephemeral-opening"));
+    when(overrides.resolveAdventurePrompt(eq("account-1"), anyString()))
+      .thenAnswer(invocation -> Optional.of(new ResolvedProviderPrompt(
+        "test-ephemeral-opening",
+        shortAvailabilityPrompt(invocation.getArgument(1))
+      )));
     AdventureTransactionService adventures = adventureService(creationMapper, quota, overrides);
 
     adventures.startOpening(
@@ -190,7 +228,7 @@ class GenerationTransactionServiceTest {
     );
 
     InOrder order = inOrder(overrides, creationMapper);
-    order.verify(overrides).activeRevisionId("account-1");
+    order.verify(overrides).resolveAdventurePrompt(eq("account-1"), anyString());
     order.verify(creationMapper).insertOpeningAttempt(
       anyString(), eq("adventure-1"), eq("account-1"), eq("opening-command"), eq(0),
       eq("model-r1"), eq("test-ephemeral-opening"), eq("policy-r1"),
@@ -210,8 +248,11 @@ class GenerationTransactionServiceTest {
       .thenReturn(Optional.of(adventure("ACTIVE", 1)));
     when(creationMapper.findOpeningReference("account-1", "adventure-1", Instant.EPOCH))
       .thenReturn(Optional.of(reference()));
-    when(overrides.activeRevisionId("account-1"))
-      .thenReturn(Optional.of("test-ephemeral-intent"));
+    when(overrides.resolveAdventurePrompt(eq("account-1"), anyString()))
+      .thenAnswer(invocation -> Optional.of(new ResolvedProviderPrompt(
+        "test-ephemeral-intent",
+        shortAvailabilityPrompt(invocation.getArgument(1))
+      )));
     AdventureTransactionService adventures = adventureService(creationMapper, quota, overrides);
 
     adventures.startIntent(
@@ -221,7 +262,7 @@ class GenerationTransactionServiceTest {
     );
 
     InOrder order = inOrder(overrides, creationMapper);
-    order.verify(overrides).activeRevisionId("account-1");
+    order.verify(overrides).resolveAdventurePrompt(eq("account-1"), anyString());
     order.verify(creationMapper).insertIntentAttempt(
       anyString(), eq("adventure-1"), eq("account-1"), eq("intent-command"), eq(1),
       eq("FREE_TEXT"), eq("FREE_TEXT"), eq(null), eq("inspect the gate"), eq("model-r1"),
@@ -279,6 +320,14 @@ class GenerationTransactionServiceTest {
       && prompt.contains("narrative must contain 20-120 Chinese characters.")
       && prompt.contains("choices must contain exactly one distinct non-empty option")
       && prompt.endsWith("Return only the JSON object.");
+  }
+
+  private static String shortAvailabilityPrompt(String prompt) {
+    return """
+      Return ONLY one compact raw JSON object.
+      narrative must contain 20-120 Chinese characters.
+      choices must contain exactly one distinct non-empty option.
+      """ + prompt + "\nReturn only the JSON object.";
   }
 
   private AdventureRow adventure(String status, int version) {

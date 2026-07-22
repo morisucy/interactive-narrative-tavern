@@ -2105,6 +2105,7 @@ export interface components {
             baseUrl: string;
             expectedRevisionId?: string;
             model: string;
+            revisionId?: string;
             scope: string;
             /** Format: int64 */
             ttlSeconds?: number;

@@ -1,6 +1,6 @@
 # Local Docker Services
 
-This project now includes a local infrastructure stack for serious development.
+This project includes a local infrastructure stack for Java development. The canonical full-stack instructions are in the root [README](../README.md).
 
 ## Services
 
@@ -32,6 +32,12 @@ These credentials are for local development only.
 - password: `admin123456`
 
 ## Start services
+
+Create the ignored local configuration once. `dev-up.sh` renders the generated `infra/env/*.env` files from this source before invoking Compose; those credential files are intentionally not tracked.
+
+```bash
+cp config/local-stack.env.example config/local-stack.env
+```
 
 Base stack:
 
@@ -81,4 +87,4 @@ http://localhost:9000
 
 - `pgAdmin` is optional and is behind the `tools` profile.
 - The MinIO bucket is created automatically by the `create-bucket` init service.
-- These services are infrastructure only. The backend application is still the next layer to add.
+- These services are infrastructure only. Start the Java API, Player Web, and Admin Console with `npm run stack:deploy`, or use the separate development commands documented in the root README.

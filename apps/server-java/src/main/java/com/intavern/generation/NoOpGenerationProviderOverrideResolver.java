@@ -10,4 +10,9 @@ public class NoOpGenerationProviderOverrideResolver implements GenerationProvide
   public Optional<String> activeRevisionId(String scope) {
     return Optional.empty();
   }
+
+  @Override
+  public Optional<ResolvedProviderPrompt> resolveAdventurePrompt(String scope, String prompt) {
+    return Optional.empty();
+  }
 }

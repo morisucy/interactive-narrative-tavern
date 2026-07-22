@@ -1,5 +1,7 @@
 # API Local Setup
 
+> 历史资料：本文记录早期 NestJS/Prisma Phase 1，不是当前运行指南。当前产品后端、数据库迁移和本地启动入口均为 Java/Flyway，请使用仓库根 [README](../README.md)。不要按本文执行 `dev:api`、`prisma db push` 或 NestJS seed。
+
 ## What this adds
 
 This repo now includes a backend phase-1 persistence layer under `apps/api` with:

@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class EphemeralProviderRegistryTest {
@@ -120,6 +120,169 @@ class EphemeralProviderRegistryTest {
     )).isInstanceOf(IllegalArgumentException.class);
     assertThat(registry.snapshot("owned-scope")).contains(existing);
     assertThat(registry.withCredential("owned-scope", String::new)).contains("existing-key");
+  }
+
+  @Test
+  void honorsUniqueRequestedRevisionsForInitialAndReplacementConfigurations() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+
+    EphemeralModelProfile initial = registry.configure(
+      "owned-scope",
+      "https://provider.example/v1",
+      "initial-model",
+      "initial-key".toCharArray(),
+      60,
+      null,
+      "test-ephemeral-requested-initial"
+    );
+    EphemeralModelProfile replacement = registry.configure(
+      "owned-scope",
+      "https://provider.example/v1",
+      "replacement-model",
+      "replacement-key".toCharArray(),
+      60,
+      initial.revisionId(),
+      "test-ephemeral-requested-replacement"
+    );
+
+    assertThat(initial.revisionId()).isEqualTo("test-ephemeral-requested-initial");
+    assertThat(replacement.revisionId()).isEqualTo("test-ephemeral-requested-replacement");
+    assertThat(registry.withResolved(
+      "owned-scope",
+      initial.revisionId(),
+      (profile, key) -> profile.model()
+    )).isEmpty();
+  }
+
+  @Test
+  void rejectsARequestedRevisionThatWasAlreadyUsed() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    String revisionId = "test-ephemeral-no-aba";
+    EphemeralModelProfile initial = registry.configure(
+      "owned-scope",
+      "https://provider.example/v1",
+      "initial-model",
+      "initial-key".toCharArray(),
+      60,
+      null,
+      revisionId
+    );
+    registry.disable("owned-scope", initial.revisionId());
+
+    assertThatThrownBy(() -> registry.configure(
+      "other-scope",
+      "https://provider.example/v1",
+      "reused-model",
+      "reused-key".toCharArray(),
+      60,
+      null,
+      revisionId
+    )).isInstanceOf(EphemeralProviderRegistry.RevisionConflictException.class);
+    assertThat(registry.snapshot("other-scope")).isEmpty();
+  }
+
+  @Test
+  void rejectsUsingTheExpectedRevisionAsItsOwnReplacement() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile initial = registry.configure(
+      "owned-scope",
+      "https://provider.example/v1",
+      "initial-model",
+      "initial-key".toCharArray(),
+      60,
+      null,
+      "test-ephemeral-same-revision"
+    );
+
+    assertThatThrownBy(() -> registry.configure(
+      "owned-scope",
+      "https://provider.example/v1",
+      "replacement-model",
+      "replacement-key".toCharArray(),
+      60,
+      initial.revisionId(),
+      initial.revisionId()
+    )).isInstanceOf(EphemeralProviderRegistry.RevisionConflictException.class);
+    assertThat(registry.snapshot("owned-scope")).contains(initial);
+    assertThat(registry.withCredential("owned-scope", String::new)).contains("initial-key");
+  }
+
+  @Test
+  void disableBeforeConfigureTombstonesTheRequestedRevision() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    String revisionId = "test-ephemeral-delete-before-put";
+
+    assertThat(registry.disable("owned-scope", revisionId)).isTrue();
+    assertThat(registry.disable("owned-scope", revisionId)).isTrue();
+    assertThatThrownBy(() -> registry.configure(
+      "owned-scope",
+      "https://provider.example/v1",
+      "late-model",
+      "late-key".toCharArray(),
+      60,
+      null,
+      revisionId
+    )).isInstanceOf(EphemeralProviderRegistry.RevisionConflictException.class);
+    assertThat(registry.snapshot("owned-scope")).isEmpty();
+  }
+
+  @Test
+  void supersededCleanupTombstonesALateRevisionWithoutRemovingTheCurrentOne() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile current = registry.configure(
+      "owned-scope", "https://provider.example/v1", "current-model", "current-key".toCharArray(), 60
+    );
+    String lateRevisionId = "test-ephemeral-late-after-conflict";
+
+    assertThatThrownBy(() -> registry.disable("owned-scope", lateRevisionId))
+      .isInstanceOf(EphemeralProviderRegistry.RevisionConflictException.class);
+    assertThat(registry.snapshot("owned-scope")).contains(current);
+    assertThat(registry.disable("owned-scope", current.revisionId())).isTrue();
+    assertThatThrownBy(() -> registry.configure(
+      "owned-scope",
+      "https://provider.example/v1",
+      "late-model",
+      "late-key".toCharArray(),
+      60,
+      null,
+      lateRevisionId
+    )).isInstanceOf(EphemeralProviderRegistry.RevisionConflictException.class);
+  }
+
+  @Test
+  void revisionRegisteredToAnotherScopeReturnsConflict() throws Exception {
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> new java.net.InetAddress[] {
+      java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    EphemeralModelProfile configured = registry.configure(
+      "scope-one",
+      "https://provider.example/v1",
+      "model",
+      "key".toCharArray(),
+      60,
+      null,
+      "test-ephemeral-cross-scope"
+    );
+
+    assertThatThrownBy(() -> registry.disable("scope-two", configured.revisionId()))
+      .isInstanceOf(EphemeralProviderRegistry.RevisionConflictException.class);
+    assertThat(registry.snapshot("scope-one")).contains(configured);
   }
 
   @Test
@@ -331,6 +494,47 @@ class EphemeralProviderRegistryTest {
       assertThatThrownBy(() -> configure.get(1, TimeUnit.SECONDS))
         .hasCauseInstanceOf(IllegalArgumentException.class);
       assertThat(registry.resolvedSnapshot("account:new")).isEmpty();
+    } finally {
+      releaseResolution.countDown();
+    }
+  }
+
+  @Test
+  void disableCancelsAnInFlightConfigurationByItsRequestedRevision() throws Exception {
+    CountDownLatch resolutionStarted = new CountDownLatch(1);
+    CountDownLatch releaseResolution = new CountDownLatch(1);
+    ModelEndpointPolicy policy = new ModelEndpointPolicy(host -> {
+      resolutionStarted.countDown();
+      try {
+        releaseResolution.await();
+      } catch (InterruptedException exception) {
+        Thread.currentThread().interrupt();
+      }
+      return new java.net.InetAddress[] {
+        java.net.InetAddress.getByAddress(new byte[] { 8, 8, 8, 8 })
+      };
+    });
+    EphemeralProviderRegistry registry = new EphemeralProviderRegistry(Instant::now, policy);
+    String revisionId = "test-ephemeral-pending-delete";
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var configure = executor.submit(() -> registry.configure(
+        "account:pending",
+        "https://provider.example/v1",
+        "model",
+        "key".toCharArray(),
+        60,
+        null,
+        revisionId
+      ));
+      assertThat(resolutionStarted.await(1, TimeUnit.SECONDS)).isTrue();
+
+      assertThat(registry.disable("account:pending", revisionId)).isTrue();
+      releaseResolution.countDown();
+
+      assertThatThrownBy(() -> configure.get(1, TimeUnit.SECONDS))
+        .hasCauseInstanceOf(EphemeralProviderRegistry.RevisionConflictException.class);
+      assertThat(registry.snapshot("account:pending")).isEmpty();
     } finally {
       releaseResolution.countDown();
     }

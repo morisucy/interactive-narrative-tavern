@@ -58,15 +58,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AdventureTransactionService {
 
-  private static final String EPHEMERAL_AVAILABILITY_RESPONSE_CONTRACT = """
-    Return ONLY one compact raw JSON object. No Markdown, code fence, explanation, or extra fields.
-    Schema: {"narrative":"...","choices":["..."]}.
-    Use Simplified Chinese and no emoji.
-    narrative must contain 20-120 Chinese characters.
-    choices must contain exactly one distinct non-empty option of 2-20 Chinese characters.
-    The combined narrative and choice text must not exceed 140 Chinese characters.
-    """;
-
   private static final TypeReference<Map<String, Integer>> ATTRIBUTE_MAP = new TypeReference<>() {
   };
   private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
@@ -387,9 +378,15 @@ public class AdventureTransactionService {
     Instant now = clock.instant();
     OpeningReferenceRecord reference = mapper.findOpeningReference(principal.accountId(), adventureId, now)
       .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
-    String ephemeralRevisionId = providerOverrides.activeRevisionId(principal.accountId()).orElse(null);
+    String basePrompt = openingPrompt(reference, adventure);
+    var providerOverride = providerOverrides.resolveAdventurePrompt(principal.accountId(), basePrompt);
+    String ephemeralRevisionId = providerOverride
+      .map(GenerationProviderOverrideResolver.ResolvedProviderPrompt::revisionId)
+      .orElse(null);
     String attemptId = UUID.randomUUID().toString();
-    String prompt = providerPrompt(openingPrompt(reference, adventure), ephemeralRevisionId);
+    String prompt = providerOverride
+      .map(GenerationProviderOverrideResolver.ResolvedProviderPrompt::prompt)
+      .orElse(basePrompt);
     mapper.insertOpeningAttempt(
       attemptId,
       adventureId,
@@ -484,12 +481,17 @@ public class AdventureTransactionService {
     OpeningReferenceRecord reference = mapper.findOpeningReference(principal.accountId(), adventureId, now)
       .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
     String kind = hasChoice ? "CHOICE" : "FREE_TEXT";
-    String ephemeralRevisionId = providerOverrides.activeRevisionId(principal.accountId()).orElse(null);
-    String attemptId = UUID.randomUUID().toString();
-    String prompt = providerPrompt(
-      intentPrompt(reference, adventure, hasChoice ? request.choiceId().trim() : freeText),
-      ephemeralRevisionId
+    String basePrompt = intentPrompt(
+      reference, adventure, hasChoice ? request.choiceId().trim() : freeText
     );
+    var providerOverride = providerOverrides.resolveAdventurePrompt(principal.accountId(), basePrompt);
+    String ephemeralRevisionId = providerOverride
+      .map(GenerationProviderOverrideResolver.ResolvedProviderPrompt::revisionId)
+      .orElse(null);
+    String attemptId = UUID.randomUUID().toString();
+    String prompt = providerOverride
+      .map(GenerationProviderOverrideResolver.ResolvedProviderPrompt::prompt)
+      .orElse(basePrompt);
     mapper.insertIntentAttempt(
       attemptId,
       adventureId,
@@ -843,16 +845,6 @@ public class AdventureTransactionService {
       Current Adventure Snapshot: %s
       Player Intent: %s
       """.formatted(reference.worldManifestJson(), adventure.snapshotJson(), intent);
-  }
-
-  private String providerPrompt(String prompt, String ephemeralRevisionId) {
-    if (ephemeralRevisionId == null) {
-      return prompt;
-    }
-    return EPHEMERAL_AVAILABILITY_RESPONSE_CONTRACT
-      + "\n"
-      + prompt
-      + "\nReturn only the JSON object.";
   }
 
   private BusinessException conflict(AdventureRow adventure) {

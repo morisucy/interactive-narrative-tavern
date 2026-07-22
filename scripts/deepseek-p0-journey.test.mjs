@@ -40,14 +40,24 @@ function sendJson(response, status, data) {
 async function startJourneyServer({
   invalidOpening = false,
   openingNarrative = null,
+  openingRequestHangs = false,
   loginRedirectUrl = null,
   failProviderCleanup = false,
+  providerCleanupConflict = false,
   failSessionCleanup = false,
-  probeRevisionId = 'temporary-revision',
+  providerConfigurationResponseLost = false,
+  providerCleanupNotFoundResponses = 0,
+  cancellationNotFoundResponses = 0,
+  cancellationStatus = 'CANCELLED',
+  failAttemptCancellation = false,
+  probeRevisionId = null,
 } = {}) {
   const events = []
   let adminLoginCount = 0
   let usageCount = 0
+  let configuredRevisionId = null
+  let providerCleanupCount = 0
+  let cancellationCount = 0
   const server = http.createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
@@ -86,19 +96,30 @@ async function startJourneyServer({
       }
       if (request.method === 'PUT' && url.pathname === '/api/v1/admin/test-console/ephemeral-provider') {
         assert.equal(request.headers.authorization, 'Bearer admin-after-fixture')
+        assert.match(body.revisionId, /^test-ephemeral-[0-9a-f-]{36}$/)
+        configuredRevisionId = body.revisionId
         assert.deepEqual(body, {
           scope: 'actual-tester-account-id',
           baseUrl: 'https://api.deepseek.com',
           model: 'deepseek-chat',
           apiKey: fakeKey,
           ttlSeconds: 900,
+          revisionId: configuredRevisionId,
         })
-        sendJson(response, 200, { revisionId: 'temporary-revision' })
+        if (providerConfigurationResponseLost) {
+          response.socket?.destroy()
+          return
+        }
+        sendJson(response, 200, { revisionId: configuredRevisionId })
         return
       }
       if (request.method === 'POST' && url.pathname === '/api/v1/admin/test-console/ephemeral-provider/probe') {
         assert.equal(url.searchParams.get('scope'), 'actual-tester-account-id')
-        sendJson(response, 200, { revisionId: probeRevisionId, providerStatus: 200, latencyMs: 1 })
+        sendJson(response, 200, {
+          revisionId: probeRevisionId ?? configuredRevisionId,
+          providerStatus: 200,
+          latencyMs: 1,
+        })
         return
       }
       if (request.method === 'GET' && url.pathname === '/api/v1/account/me/usage') {
@@ -128,6 +149,8 @@ async function startJourneyServer({
       }
       if (request.method === 'POST' && url.pathname === '/api/v1/adventures/adventure-1/opening-attempts') {
         assert.equal(body.expectedVersion, 0)
+        assert.match(body.commandId, /^p0-deepseek-opening-[0-9a-f-]{36}$/)
+        if (openingRequestHangs) return
         sendJson(response, 200, attempt(
           openingNarrative ?? (invalidOpening
             ? '这'.repeat(121)
@@ -141,6 +164,7 @@ async function startJourneyServer({
       if (request.method === 'POST' && url.pathname === '/api/v1/adventures/adventure-1/intents' && body.choiceId) {
         assert.equal(body.expectedVersion, 1)
         assert.equal(body.choiceId, 'choice-1')
+        assert.match(body.commandId, /^p0-deepseek-choice-[0-9a-f-]{36}$/)
         sendJson(response, 200, attempt(
           '门后传来轻微的机械声，走廊尽头亮起一盏微弱的红灯。',
           '保持安静',
@@ -152,6 +176,7 @@ async function startJourneyServer({
       if (request.method === 'POST' && url.pathname === '/api/v1/adventures/adventure-1/intents' && body.freeText) {
         assert.equal(body.expectedVersion, 2)
         assert.equal(body.freeText, '观察四周并等待。')
+        assert.match(body.commandId, /^p0-deepseek-free-text-[0-9a-f-]{36}$/)
         sendJson(response, 200, attempt(
           '旅人安静观察四周，走廊暂时没有新的动静，远处仍有雨声。',
           '继续等待',
@@ -160,10 +185,33 @@ async function startJourneyServer({
         ))
         return
       }
+      if (request.method === 'POST'
+        && /^\/api\/v1\/adventures\/adventure-1\/attempts\/by-command\/[^/]+\/cancellation$/.test(url.pathname)) {
+        cancellationCount += 1
+        if (failAttemptCancellation) {
+          sendJson(response, 500, { code: 'CANCELLATION_FAILED' })
+          return
+        }
+        if (cancellationCount <= cancellationNotFoundResponses) {
+          sendJson(response, 404, { code: 'NOT_FOUND' })
+          return
+        }
+        sendJson(response, 200, { status: cancellationStatus })
+        return
+      }
       if (request.method === 'DELETE' && url.pathname === '/api/v1/admin/test-console/ephemeral-provider') {
         assert.equal(url.searchParams.get('scope'), 'actual-tester-account-id')
-        assert.equal(url.searchParams.get('revisionId'), 'temporary-revision')
+        assert.equal(url.searchParams.get('revisionId'), configuredRevisionId)
         assert.equal(request.headers.authorization, 'Bearer admin-after-fixture')
+        providerCleanupCount += 1
+        if (providerCleanupCount <= providerCleanupNotFoundResponses) {
+          sendJson(response, 404, { code: 'NOT_FOUND' })
+          return
+        }
+        if (providerCleanupConflict) {
+          sendJson(response, 409, { code: 'REVISION_CONFLICT' })
+          return
+        }
         if (failProviderCleanup) {
           sendJson(response, 500, { code: 'PROVIDER_CLEANUP_FAILED' })
           return
@@ -353,6 +401,113 @@ test('DeepSeek P0 journey removes the provider and sessions after a validation f
     assert.equal(events.filter(event => event.method === 'DELETE').length, 1)
     assert.equal(events.filter(event => event.path === '/api/v1/auth/logout').length, 2)
     assert.equal(events.some(event => event.body?.choiceId), false)
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 journey cleans up its predeclared revision when the PUT response is lost', async () => {
+  const { server, events, apiUrl } = await startJourneyServer({
+    providerConfigurationResponseLost: true,
+    providerCleanupNotFoundResponses: 1,
+  })
+  try {
+    await assert.rejects(
+      execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+        cwd: root,
+        env: journeyEnv({
+          DEEPSEEK_P0_EXECUTE: 'true',
+          DEEPSEEK_API_KEY: fakeKey,
+          API_BASE_URL: apiUrl,
+        }),
+      }),
+      error => !error.stderr.includes('OWNERSHIP_UNKNOWN') && !error.stderr.includes(fakeKey),
+    )
+    const configured = events.find(event => event.method === 'PUT')
+    const cleanupEvents = events.filter(event => event.method === 'DELETE')
+    assert.equal(cleanupEvents.length, 2)
+    assert.equal(cleanupEvents.at(-1).query.get('revisionId'), configured.body.revisionId)
+    assert.equal(events.filter(event => event.path === '/api/v1/auth/logout').length, 2)
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 journey does not delete or report a concurrently superseding Provider revision', async () => {
+  const { server, apiUrl } = await startJourneyServer({ providerCleanupConflict: true })
+  try {
+    const result = await execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+      cwd: root,
+      env: journeyEnv({
+        DEEPSEEK_P0_EXECUTE: 'true',
+        DEEPSEEK_API_KEY: fakeKey,
+        API_BASE_URL: apiUrl,
+      }),
+    })
+    const report = JSON.parse(result.stdout)
+    assert.equal(report.status, 'SUCCEEDED')
+    assert.equal(report.cleanup.provider, 'SUPERSEDED')
+    assert.equal(report.cleanup.sessions, 'REVOKED')
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 request timeout cancels to a terminal state before provider and Session cleanup', async () => {
+  const { server, events, apiUrl } = await startJourneyServer({
+    openingRequestHangs: true,
+    cancellationNotFoundResponses: 2,
+  })
+  try {
+    await assert.rejects(
+      execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+        cwd: root,
+        env: journeyEnv({
+          DEEPSEEK_P0_EXECUTE: 'true',
+          DEEPSEEK_API_KEY: fakeKey,
+          DEEPSEEK_P0_REQUEST_TIMEOUT_MS: '25',
+          API_BASE_URL: apiUrl,
+        }),
+      }),
+      error => !error.stderr.includes(fakeKey),
+    )
+    const paths = events.map(event => `${event.method} ${event.path}`)
+    const openingIndex = paths.indexOf('POST /api/v1/adventures/adventure-1/opening-attempts')
+    const cancellationIndexes = paths
+      .map((path, index) => path.includes('/cancellation') ? index : -1)
+      .filter(index => index >= 0)
+    const providerCleanupIndex = paths.indexOf('DELETE /api/v1/admin/test-console/ephemeral-provider')
+    const logoutIndex = paths.indexOf('POST /api/v1/auth/logout')
+    assert.ok(openingIndex >= 0)
+    assert.equal(cancellationIndexes.length, 3)
+    assert.ok(cancellationIndexes.every(index => index > openingIndex && index < providerCleanupIndex))
+    assert.ok(providerCleanupIndex < logoutIndex)
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 defers Provider and Session cleanup when Attempt settlement is unconfirmed', async () => {
+  const { server, events, apiUrl } = await startJourneyServer({
+    openingRequestHangs: true,
+    failAttemptCancellation: true,
+  })
+  try {
+    await assert.rejects(
+      execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+        cwd: root,
+        env: journeyEnv({
+          DEEPSEEK_P0_EXECUTE: 'true',
+          DEEPSEEK_API_KEY: fakeKey,
+          DEEPSEEK_P0_REQUEST_TIMEOUT_MS: '25',
+          API_BASE_URL: apiUrl,
+        }),
+      }),
+      error => /cleanup was deferred because no terminal Attempt was confirmed/.test(error.stderr)
+        && !error.stderr.includes(fakeKey),
+    )
+    assert.equal(events.some(event => event.method === 'DELETE'), false)
+    assert.equal(events.some(event => event.path === '/api/v1/auth/logout'), false)
   } finally {
     await close(server)
   }

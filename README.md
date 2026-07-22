@@ -143,7 +143,7 @@ npm run test:p0:legacy-db-replay
 
 ## DeepSeek P0 短旅程
 
-该旅程只用于验证真实 Provider 的连通性和 Java 生成链路，不评估内容质量。它使用官方 `NEON_ABYSS` World 以及合成 Character/测试输入，依次验证 Opening、Choice、FreeText 和 Usage；取消与失败恢复仍是后续验收项。
+该旅程只用于验证真实 Provider 的连通性和 Java 生成链路，不评估内容质量。它使用官方 `NEON_ABYSS` World 以及合成 Character/测试输入，依次验证 Opening、Choice、FreeText 和 Usage。runner 已实现请求失败后的显式取消与清理编排，但真实 Provider 下的取消和失败恢复仍需使用新 Key 验收。
 
 默认命令是惰性的：
 
@@ -165,8 +165,8 @@ unset DEEPSEEK_API_KEY
 
 - 本地 API 必须是 loopback HTTP origin，Provider 必须是 `https://api.deepseek.com`。
 - 默认模型是 `deepseek-chat`，Key 只提交给本地 Java Test Console，服务端只保存在进程内存。
-- 临时 Provider 使用测试账号精确 scope、900 秒 TTL 和 revision compare-and-set；清理只删除本次创建的 revision。
-- 所有客户端请求拒绝 HTTP redirect；失败时同时报告 Provider 和 Session 清理失败。
+- 临时 Provider 使用测试账号精确 scope、900 秒 TTL 和 revision compare-and-set；runner 在 PUT 前预声明唯一 revision，服务端会阻止已取消或已使用 revision 再次激活，清理不会删除并发替换的新 revision。
+- 所有客户端请求拒绝 HTTP redirect；生成请求失败时先按预生成的 command ID 将 Attempt 取消到终态，再清理 Provider 和 Session。无法确认 Attempt 终态时会延后凭据和 Session 清理并明确报错，避免仍运行的 Attempt 使用已删除配置。
 - 成功输出只记录状态、字数和 token 数，不输出 Key、Prompt 或模型原文。
 - 旅程要求 20-120 字中文 narrative 和恰好一个 2-20 字中文选项。
 

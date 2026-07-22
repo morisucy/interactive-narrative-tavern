@@ -6,4 +6,9 @@ import java.util.Optional;
 public interface GenerationProviderOverrideResolver {
 
   Optional<String> activeRevisionId(String scope);
+
+  Optional<ResolvedProviderPrompt> resolveAdventurePrompt(String scope, String prompt);
+
+  record ResolvedProviderPrompt(String revisionId, String prompt) {
+  }
 }

@@ -23,7 +23,7 @@
 | 本地完整栈 | 内置 P0 连续两次通过 | 两次真实执行 `stack-deploy.sh` 均完成 Admin/Player 登录、10 个官方 World 和 Admin 三项核心查询；这证明本次命令生命周期内链路可用，不等于已证明 Codex 命令退出后的进程持续存活 |
 | Admin 前端 | P0 关键页面已通过真实 Java API smoke | Admin 单测 15/15、production build 通过；real-API Playwright 1/1 覆盖登录、refresh、账号、冒险、Test Console 和退出 |
 | Java 测试 | 全量通过 | `mvn verify` 224/224，0 failure、0 error、0 skip；包含使用 PostgreSQL/Testcontainers 的 `OpenApiContractTest` 2/2 |
-| 快速 P0 门禁 | 全量通过 | `npm run test:p0:unit` 25/25，通过；测试自身约 3 秒 |
+| 快速 P0 门禁 | 全量通过 | `npm run test:p0:unit` 29/29，通过；测试自身约 4 秒 |
 | DeepSeek 真实调用 | 尚未执行 | 默认 `npm run test:p0:deepseek` 只返回 `{"status":"NOT_RUN"}`；本轮没有提供或使用新的真实 Key，不能据此声称 DeepSeek 连通性或回复质量已验证 |
 
 ## 本次定位并修复的问题
@@ -57,7 +57,7 @@
 - `stack-deploy.sh` 退出后 API/Web/Admin 的持续存活需要在用户真实终端做一次验收；Codex 执行环境会回收后台子进程，不能据此判断脚本在普通终端的行为。
 - [x] Admin Console 真实浏览器 smoke：`npm run test:e2e:admin:real` 会先确认 Java health，再验证登录、refresh、菜单、账号、冒险和 Test Console，并拒绝登录后的 401/403/5xx、API 网络失败和页面空白。
 - legacy replay 已固化为 `npm run test:p0:legacy-db-replay`：tracked Prisma `0_init` 在随机 loopback/tmpfs PostgreSQL 中由 V1 接管并升级到 V32，10 类 durable fixture 保留，第二次运行幂等。真实历史环境的其他 Prisma `db push` 时点仍需各自的脱敏 dump 才能验证。
-- DeepSeek P0 短旅程命令已经覆盖 Opening、Choice、FreeText 和 Usage 的脚本、临时 Provider revision 所有权及清理边界，但默认保持 `NOT_RUN`，本轮没有真实 Key，因此 P0-D 尚未完成。还需要真实执行，并补齐取消和失败恢复。
+- DeepSeek P0 短旅程命令已经覆盖 Opening、Choice、FreeText、Usage、请求失败后的显式取消以及 Provider/Session 清理顺序。runner 会预声明唯一 revision 和三个 command ID；服务端以 tombstone、在途取消和禁止 revision 重用封住晚到 PUT/ABA，无法确认 Attempt 终态时严格延后清理。默认仍保持 `NOT_RUN`，本轮没有真实 Key，因此 P0-D 尚未完成，还需要在真实 DeepSeek 下执行并验收取消和失败恢复。
 - [x] `stack-deploy.sh` 打包仍跳过全量 Maven 测试，但部署前默认先运行约两至三秒的 `test:p0:unit`；部署后再运行真实 P0 smoke。两层门禁职责不同，均不重复执行全部 Testcontainers。
 - 当前 P0 smoke 已纳入 `stack-deploy.sh`，默认校验 10 个官方 World；可通过 `P0_EXPECTED_WORLD_CODES` 和 `RUN_P0_SMOKE` 覆盖或关闭。
 
@@ -114,7 +114,7 @@
 | P0-A | 真实终端 stack 持续运行 | 脚本退出后 3000/5173/5174 均存活，status/stop 可用 | 无 |
 | P0-B | Admin 浏览器 smoke | 已于 2026-07-21 通过：登录、refresh、菜单、账号、冒险、Test Console 无登录后 401/403/5xx 或空白 | P0-A |
 | P0-C | legacy DB replay | 已完成：tracked Prisma `0_init` 隔离升级到 V32，全程无手工改表，第二次重跑幂等 | 无 |
-| P0-D | 真实模型链路 | 部分完成：短旅程已覆盖 Opening、Choice、FreeText、Usage；仍需使用新 Key 真实执行，并补停止、失败恢复 | P0-A、真实 Provider 凭据 |
+| P0-D | 真实模型链路 | 部分完成：短旅程及假服务已覆盖 Opening、Choice、FreeText、Usage、显式取消和失败清理编排；仍需使用新 Key 做真实执行与故障验收 | P0-A、真实 Provider 凭据 |
 | P1-A | fixture 回归 | 旧 CUID 管理员可恢复且冲突账号拒绝 | 无 |
 | P1-B | access drift gate | 页面、菜单、API、Permission 映射可自动检测漂移 | P0-B |
 | P1-C | generation invariants | 幂等、取消、迟到结果、Reservation 守恒 | P0-D |

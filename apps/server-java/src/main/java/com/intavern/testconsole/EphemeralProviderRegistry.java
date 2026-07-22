@@ -6,10 +6,12 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -21,6 +23,7 @@ public class EphemeralProviderRegistry {
 
   private static final Pattern SCOPE = Pattern.compile("[A-Za-z0-9:_-]{1,128}");
   private static final Pattern REVISION_ID = Pattern.compile("[A-Za-z0-9_-]{1,160}");
+  private static final Pattern NEW_REVISION_ID = Pattern.compile("test-ephemeral-[A-Za-z0-9_-]{1,145}");
   private static final String CUSTOM_WORLD_SCOPE_PREFIX = "custom-world:";
 
   private final SystemTimeSource systemTime;
@@ -28,6 +31,9 @@ public class EphemeralProviderRegistry {
   private final long maxTtlSeconds;
   private final Map<String, ProviderEntry> entries = new HashMap<>();
   private final Map<String, Long> configurationEpochs = new HashMap<>();
+  private final Map<String, PendingConfiguration> pendingConfigurations = new HashMap<>();
+  private final Map<String, RevisionRegistration> revisionRegistrations = new HashMap<>();
+  private final Set<String> usedRevisionIds = new HashSet<>();
 
   @Autowired
   public EphemeralProviderRegistry(TestConsoleProperties properties, ModelEndpointPolicy endpointPolicy) {
@@ -55,7 +61,7 @@ public class EphemeralProviderRegistry {
     char[] apiKey,
     long ttlSeconds
   ) {
-    return configure(scope, baseUrl, model, apiKey, ttlSeconds, null);
+    return configure(scope, baseUrl, model, apiKey, ttlSeconds, null, null);
   }
 
   public EphemeralModelProfile configure(
@@ -66,8 +72,21 @@ public class EphemeralProviderRegistry {
     long ttlSeconds,
     String expectedRevisionId
   ) {
+    return configure(scope, baseUrl, model, apiKey, ttlSeconds, expectedRevisionId, null);
+  }
+
+  public EphemeralModelProfile configure(
+    String scope,
+    String baseUrl,
+    String model,
+    char[] apiKey,
+    long ttlSeconds,
+    String expectedRevisionId,
+    String revisionId
+  ) {
     requireScope(scope);
     requireOptionalRevision(expectedRevisionId);
+    requireOptionalNewRevision(revisionId);
     if (model == null || model.isBlank() || model.length() > 160) {
       throw new IllegalArgumentException("Temporary provider model is invalid");
     }
@@ -79,40 +98,67 @@ public class EphemeralProviderRegistry {
     }
 
     long configurationEpoch;
+    String reservedRevisionId;
     synchronized (this) {
       purgeExpired();
       requireExpectedRevision(scope, expectedRevisionId);
+      reservedRevisionId = reserveRevision(revisionId, expectedRevisionId);
       configurationEpoch = configurationEpochs.merge(scope, 1L, Long::sum);
+      supersedePendingConfigurations(scope);
+      pendingConfigurations.put(
+        reservedRevisionId,
+        new PendingConfiguration(scope, configurationEpoch)
+      );
+      revisionRegistrations.put(
+        reservedRevisionId,
+        new RevisionRegistration(scope, RevisionState.PENDING)
+      );
     }
 
-    URI endpoint = endpointPolicy.requirePublicHttps(baseUrl);
-    Instant activatedAt = systemTime.instant();
     char[] credential = Arrays.copyOf(apiKey, apiKey.length);
-    EphemeralModelProfile profile = new EphemeralModelProfile(
-      "test-ephemeral-" + UUID.randomUUID(),
-      "TEST_EPHEMERAL",
-      scope,
-      endpoint,
-      model.trim(),
-      activatedAt,
-      activatedAt.plusSeconds(ttlSeconds)
-    );
+    boolean activated = false;
+    try {
+      URI endpoint = endpointPolicy.requirePublicHttps(baseUrl);
+      Instant activatedAt = systemTime.instant();
+      EphemeralModelProfile profile = new EphemeralModelProfile(
+        reservedRevisionId,
+        "TEST_EPHEMERAL",
+        scope,
+        endpoint,
+        model.trim(),
+        activatedAt,
+        activatedAt.plusSeconds(ttlSeconds)
+      );
 
-    synchronized (this) {
-      if (configurationEpochs.getOrDefault(scope, 0L) != configurationEpoch) {
-        Arrays.fill(credential, '\0');
-        throw new RevisionConflictException();
-      }
-      purgeExpired();
-      try {
+      synchronized (this) {
+        PendingConfiguration pending = pendingConfigurations.get(reservedRevisionId);
+        if (
+          configurationEpochs.getOrDefault(scope, 0L) != configurationEpoch
+            || pending == null
+            || !pending.matches(scope, configurationEpoch)
+        ) {
+          throw new RevisionConflictException();
+        }
+        purgeExpired();
         requireExpectedRevision(scope, expectedRevisionId);
-      } catch (RuntimeException exception) {
-        Arrays.fill(credential, '\0');
-        throw exception;
+        remove(scope, RevisionState.SUPERSEDED);
+        entries.put(scope, new ProviderEntry(profile, credential));
+        pendingConfigurations.remove(reservedRevisionId);
+        transitionRevision(reservedRevisionId, RevisionState.ACTIVE);
+        activated = true;
+        return profile;
       }
-      remove(scope);
-      entries.put(scope, new ProviderEntry(profile, credential));
-      return profile;
+    } finally {
+      if (!activated) {
+        Arrays.fill(credential, '\0');
+        synchronized (this) {
+          PendingConfiguration pending = pendingConfigurations.get(reservedRevisionId);
+          if (pending != null && pending.matches(scope, configurationEpoch)) {
+            pendingConfigurations.remove(reservedRevisionId);
+            transitionRevision(reservedRevisionId, RevisionState.DISABLED);
+          }
+        }
+      }
     }
   }
 
@@ -208,16 +254,42 @@ public class EphemeralProviderRegistry {
     requireScope(scope);
     requireRevision(expectedRevisionId);
     purgeExpired();
-    ProviderEntry current = entries.get(scope);
-    if (current == null) {
-      return false;
-    }
-    if (!current.profile().revisionId().equals(expectedRevisionId)) {
+    RevisionRegistration registration = revisionRegistrations.get(expectedRevisionId);
+    if (registration != null && !registration.scope().equals(scope)) {
       throw new RevisionConflictException();
     }
-    configurationEpochs.merge(scope, 1L, Long::sum);
-    remove(scope);
-    return true;
+    PendingConfiguration pending = pendingConfigurations.get(expectedRevisionId);
+    if (pending != null && pending.scope().equals(scope)) {
+      pendingConfigurations.remove(expectedRevisionId);
+      if (configurationEpochs.getOrDefault(scope, 0L) == pending.configurationEpoch()) {
+        configurationEpochs.merge(scope, 1L, Long::sum);
+      }
+      transitionRevision(expectedRevisionId, RevisionState.DISABLED);
+      return true;
+    }
+    ProviderEntry current = entries.get(scope);
+    if (current != null && !current.profile().revisionId().equals(expectedRevisionId)) {
+      tombstoneUnknownRevision(scope, expectedRevisionId);
+      throw new RevisionConflictException();
+    }
+    if (current != null) {
+      configurationEpochs.merge(scope, 1L, Long::sum);
+      supersedePendingConfigurations(scope);
+      remove(scope, RevisionState.DISABLED);
+      return true;
+    }
+    if (hasPendingConfigurationForScope(scope)) {
+      tombstoneUnknownRevision(scope, expectedRevisionId);
+      throw new RevisionConflictException();
+    }
+    if (registration != null) {
+      if (registration.state() == RevisionState.SUPERSEDED) {
+        throw new RevisionConflictException();
+      }
+      transitionRevision(expectedRevisionId, RevisionState.DISABLED);
+      return true;
+    }
+    return tombstoneUnknownRevision(scope, expectedRevisionId);
   }
 
   public synchronized void disableAll() {
@@ -225,7 +297,11 @@ public class EphemeralProviderRegistry {
     // configuration could become active after the disable-all operation.
     List.copyOf(configurationEpochs.keySet())
       .forEach(scope -> configurationEpochs.merge(scope, 1L, Long::sum));
-    List.copyOf(entries.keySet()).forEach(this::remove);
+    List.copyOf(pendingConfigurations.keySet()).forEach(revisionId -> {
+      pendingConfigurations.remove(revisionId);
+      transitionRevision(revisionId, RevisionState.DISABLED);
+    });
+    List.copyOf(entries.keySet()).forEach(scope -> remove(scope, RevisionState.DISABLED));
   }
 
   private ProviderEntry resolvedEntry(String scope) {
@@ -274,19 +350,71 @@ public class EphemeralProviderRegistry {
     }
   }
 
+  private String reserveRevision(String requestedRevisionId, String expectedRevisionId) {
+    if (requestedRevisionId != null) {
+      if (requestedRevisionId.equals(expectedRevisionId) || !usedRevisionIds.add(requestedRevisionId)) {
+        throw new RevisionConflictException();
+      }
+      return requestedRevisionId;
+    }
+
+    String generatedRevisionId;
+    do {
+      generatedRevisionId = "test-ephemeral-" + UUID.randomUUID();
+    } while (!usedRevisionIds.add(generatedRevisionId));
+    return generatedRevisionId;
+  }
+
+  private void supersedePendingConfigurations(String scope) {
+    pendingConfigurations.entrySet().stream()
+      .filter(entry -> entry.getValue().scope().equals(scope))
+      .map(Map.Entry::getKey)
+      .toList()
+      .forEach(revisionId -> {
+        pendingConfigurations.remove(revisionId);
+        transitionRevision(revisionId, RevisionState.SUPERSEDED);
+      });
+  }
+
+  private boolean hasPendingConfigurationForScope(String scope) {
+    return pendingConfigurations.values().stream()
+      .anyMatch(pending -> pending.scope().equals(scope));
+  }
+
+  private boolean tombstoneUnknownRevision(String scope, String revisionId) {
+    if (!NEW_REVISION_ID.matcher(revisionId).matches()) {
+      return false;
+    }
+    if (usedRevisionIds.add(revisionId)) {
+      revisionRegistrations.put(
+        revisionId,
+        new RevisionRegistration(scope, RevisionState.DISABLED)
+      );
+    }
+    return true;
+  }
+
+  private void transitionRevision(String revisionId, RevisionState state) {
+    RevisionRegistration registration = revisionRegistrations.get(revisionId);
+    if (registration != null) {
+      revisionRegistrations.put(revisionId, new RevisionRegistration(registration.scope(), state));
+    }
+  }
+
   private void purgeExpired() {
     Instant now = systemTime.instant();
     entries.entrySet().stream()
       .filter(entry -> !entry.getValue().profile().expiresAt().isAfter(now))
       .map(Map.Entry::getKey)
       .toList()
-      .forEach(this::remove);
+      .forEach(scope -> remove(scope, RevisionState.DISABLED));
   }
 
-  private void remove(String scope) {
+  private void remove(String scope, RevisionState state) {
     ProviderEntry removed = entries.remove(scope);
     if (removed != null) {
       Arrays.fill(removed.credential(), '\0');
+      transitionRevision(removed.profile().revisionId(), state);
     }
   }
 
@@ -298,6 +426,12 @@ public class EphemeralProviderRegistry {
 
   private void requireOptionalRevision(String revisionId) {
     if (revisionId != null && !REVISION_ID.matcher(revisionId).matches()) {
+      throw new IllegalArgumentException("Temporary provider revision is invalid");
+    }
+  }
+
+  private void requireOptionalNewRevision(String revisionId) {
+    if (revisionId != null && !NEW_REVISION_ID.matcher(revisionId).matches()) {
       throw new IllegalArgumentException("Temporary provider revision is invalid");
     }
   }
@@ -316,6 +450,23 @@ public class EphemeralProviderRegistry {
   }
 
   private record ProviderEntry(EphemeralModelProfile profile, char[] credential) {
+  }
+
+  private record PendingConfiguration(String scope, long configurationEpoch) {
+
+    private boolean matches(String expectedScope, long expectedConfigurationEpoch) {
+      return scope.equals(expectedScope) && configurationEpoch == expectedConfigurationEpoch;
+    }
+  }
+
+  private record RevisionRegistration(String scope, RevisionState state) {
+  }
+
+  private enum RevisionState {
+    PENDING,
+    ACTIVE,
+    DISABLED,
+    SUPERSEDED
   }
 
   @FunctionalInterface
