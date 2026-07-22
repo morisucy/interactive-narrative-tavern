@@ -122,7 +122,7 @@ bash scripts/stack-deploy.sh config/local-stack.env
 
 - Java 全量 `mvn verify`：224/224，0 failure、0 error、0 skip，用时约 1 分 31 秒。
 - PostgreSQL/Testcontainers OpenAPI 合约：2/2 通过；OpenAPI drift check 通过。
-- 快速 P0 聚合门禁 `npm run test:p0:unit`：29/29 通过，测试自身约 4 秒。
+- 快速 P0 聚合门禁 `npm run test:p0:unit`：31/31 通过，测试自身约 3 秒。
 - Admin 单测：15/15 通过；Admin production build 通过。
 - `stack-deploy.sh` 真实运行连续两次通过内置 P0：Admin/Player 登录成功、10 个官方 World 可用、Admin 三项核心查询成功。
 - Admin real Playwright：1/1 通过，覆盖登录、refresh、账号、冒险、Test Console 和退出。
@@ -136,7 +136,7 @@ bash scripts/stack-deploy.sh config/local-stack.env
 
 - `npm run test:p0:deepseek` 默认是惰性命令，只输出 `{"status":"NOT_RUN"}`。
 - 本轮没有提供或使用新的真实 DeepSeek Key，因此尚未验证 DeepSeek 网络连通性、协议兼容性或回复质量。
-- 脚本和假服务测试覆盖 Opening、Choice、FreeText、Usage、短中文输出约束、临时 Provider revision compare-and-set、晚到 PUT 防复活、请求失败后的显式取消，以及 Attempt 终态先于 Provider/Session 清理；默认模型为 `deepseek-chat`。
+- 脚本和假服务测试覆盖 Opening、Choice、FreeText、Usage、短中文输出约束、Draft 创建响应丢失恢复、临时 Provider revision compare-and-set、晚到 PUT 防复活、请求失败后的显式取消，以及 Attempt 终态先于 Provider/Authentication Session 清理；默认模型为 `deepseek-chat`，runner 默认请求超时为 110 秒。
 - 显式取消和失败恢复编排已经实现并由假服务覆盖，但尚未在真实 DeepSeek 下验收，不能将 P0-D 标为完成。
 
 ### 已发现但未修复的 SSE P1 问题

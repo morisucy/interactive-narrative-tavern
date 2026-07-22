@@ -41,6 +41,8 @@ async function startJourneyServer({
   invalidOpening = false,
   openingNarrative = null,
   openingRequestHangs = false,
+  adventureCreationResponseLost = false,
+  adventureRecoveryNotFoundResponses = 0,
   loginRedirectUrl = null,
   failProviderCleanup = false,
   providerCleanupConflict = false,
@@ -58,6 +60,8 @@ async function startJourneyServer({
   let configuredRevisionId = null
   let providerCleanupCount = 0
   let cancellationCount = 0
+  let adventureRecoveryCount = 0
+  let createdAdventureId = null
   const server = http.createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
@@ -140,14 +144,33 @@ async function startJourneyServer({
       }
       if (request.method === 'POST' && url.pathname === '/api/v1/adventures') {
         assert.equal(request.headers.authorization, 'Bearer tester-token')
+        assert.match(body.adventureId, /^[0-9a-f-]{36}$/)
+        createdAdventureId = body.adventureId
         assert.equal(body.worldRevisionId, 'world-neon-r1')
         assert.equal(body.modelProfileCode, 'STANDARD_LOCAL')
         assert.deepEqual(body.character.attributes, { hp: 3, credits: 2 })
         assert.deepEqual(body.character.talentIds, [])
-        sendJson(response, 200, { adventureId: 'adventure-1', version: 0 })
+        if (adventureCreationResponseLost) {
+          response.socket?.destroy()
+          return
+        }
+        sendJson(response, 200, { adventureId: createdAdventureId, version: 0 })
         return
       }
-      if (request.method === 'POST' && url.pathname === '/api/v1/adventures/adventure-1/opening-attempts') {
+      if (request.method === 'GET'
+        && createdAdventureId
+        && url.pathname === `/api/v1/adventures/${createdAdventureId}`) {
+        adventureRecoveryCount += 1
+        if (adventureRecoveryCount <= adventureRecoveryNotFoundResponses) {
+          sendJson(response, 404, { code: 'NOT_FOUND' })
+          return
+        }
+        sendJson(response, 200, { adventureId: createdAdventureId, version: 0 })
+        return
+      }
+      if (request.method === 'POST'
+        && createdAdventureId
+        && url.pathname === `/api/v1/adventures/${createdAdventureId}/opening-attempts`) {
         assert.equal(body.expectedVersion, 0)
         assert.match(body.commandId, /^p0-deepseek-opening-[0-9a-f-]{36}$/)
         if (openingRequestHangs) return
@@ -161,7 +184,10 @@ async function startJourneyServer({
         ))
         return
       }
-      if (request.method === 'POST' && url.pathname === '/api/v1/adventures/adventure-1/intents' && body.choiceId) {
+      if (request.method === 'POST'
+        && createdAdventureId
+        && url.pathname === `/api/v1/adventures/${createdAdventureId}/intents`
+        && body.choiceId) {
         assert.equal(body.expectedVersion, 1)
         assert.equal(body.choiceId, 'choice-1')
         assert.match(body.commandId, /^p0-deepseek-choice-[0-9a-f-]{36}$/)
@@ -173,7 +199,10 @@ async function startJourneyServer({
         ))
         return
       }
-      if (request.method === 'POST' && url.pathname === '/api/v1/adventures/adventure-1/intents' && body.freeText) {
+      if (request.method === 'POST'
+        && createdAdventureId
+        && url.pathname === `/api/v1/adventures/${createdAdventureId}/intents`
+        && body.freeText) {
         assert.equal(body.expectedVersion, 2)
         assert.equal(body.freeText, '观察四周并等待。')
         assert.match(body.commandId, /^p0-deepseek-free-text-[0-9a-f-]{36}$/)
@@ -186,7 +215,9 @@ async function startJourneyServer({
         return
       }
       if (request.method === 'POST'
-        && /^\/api\/v1\/adventures\/adventure-1\/attempts\/by-command\/[^/]+\/cancellation$/.test(url.pathname)) {
+        && createdAdventureId
+        && url.pathname.startsWith(`/api/v1/adventures/${createdAdventureId}/attempts/by-command/`)
+        && url.pathname.endsWith('/cancellation')) {
         cancellationCount += 1
         if (failAttemptCancellation) {
           sendJson(response, 500, { code: 'CANCELLATION_FAILED' })
@@ -359,6 +390,7 @@ test('DeepSeek P0 journey uses the tester account scope and emits only metrics',
     assert.ok(!result.stdout.includes('actual-tester-account-id'))
     assert.ok(!result.stdout.includes('雨夜'))
 
+    const adventureId = events.find(event => event.path === '/api/v1/adventures').body.adventureId
     const paths = events.map(event => `${event.method} ${event.path}`)
     assert.deepEqual(paths, [
       'GET /api/health',
@@ -371,9 +403,9 @@ test('DeepSeek P0 journey uses the tester account scope and emits only metrics',
       'POST /api/v1/admin/test-console/ephemeral-provider/probe',
       'GET /api/v1/adventures/options',
       'POST /api/v1/adventures',
-      'POST /api/v1/adventures/adventure-1/opening-attempts',
-      'POST /api/v1/adventures/adventure-1/intents',
-      'POST /api/v1/adventures/adventure-1/intents',
+      `POST /api/v1/adventures/${adventureId}/opening-attempts`,
+      `POST /api/v1/adventures/${adventureId}/intents`,
+      `POST /api/v1/adventures/${adventureId}/intents`,
       'GET /api/v1/account/me/usage',
       'DELETE /api/v1/admin/test-console/ephemeral-provider',
       'POST /api/v1/auth/logout',
@@ -384,7 +416,64 @@ test('DeepSeek P0 journey uses the tester account scope and emits only metrics',
   }
 })
 
-test('DeepSeek P0 journey removes the provider and sessions after a validation failure', async () => {
+test('DeepSeek P0 journey recovers a committed Draft when its creation response is lost', async () => {
+  const { server, events, apiUrl } = await startJourneyServer({
+    adventureCreationResponseLost: true,
+    adventureRecoveryNotFoundResponses: 2,
+  })
+  try {
+    const result = await execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+      cwd: root,
+      env: journeyEnv({
+        DEEPSEEK_P0_EXECUTE: 'true',
+        DEEPSEEK_API_KEY: fakeKey,
+        API_BASE_URL: apiUrl,
+      }),
+    })
+    assert.equal(JSON.parse(result.stdout).status, 'SUCCEEDED')
+    const creation = events.find(event => event.path === '/api/v1/adventures')
+    const recovery = events.filter(event => event.method === 'GET'
+      && event.path === `/api/v1/adventures/${creation.body.adventureId}`)
+    assert.equal(recovery.length, 3)
+    assert.equal(events.filter(event => event.method === 'DELETE').length, 1)
+    assert.equal(events.filter(event => event.path === '/api/v1/auth/logout').length, 2)
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 journey preserves a lost creation failure when recovery cannot find the Draft', async () => {
+  const { server, events, apiUrl } = await startJourneyServer({
+    adventureCreationResponseLost: true,
+    adventureRecoveryNotFoundResponses: 5,
+  })
+  try {
+    await assert.rejects(
+      execFileAsync(process.execPath, ['scripts/deepseek-p0-journey.mjs'], {
+        cwd: root,
+        env: journeyEnv({
+          DEEPSEEK_P0_EXECUTE: 'true',
+          DEEPSEEK_API_KEY: fakeKey,
+          API_BASE_URL: apiUrl,
+        }),
+      }),
+      error => /fetch failed/.test(error.stderr)
+        && !/Synthetic Adventure creation recovery returned HTTP 404/.test(error.stderr)
+        && !error.stderr.includes(fakeKey),
+    )
+    const creation = events.find(event => event.path === '/api/v1/adventures')
+    const recovery = events.filter(event => event.method === 'GET'
+      && event.path === `/api/v1/adventures/${creation.body.adventureId}`)
+    assert.equal(recovery.length, 5)
+    assert.equal(events.some(event => event.path.includes('/cancellation')), false)
+    assert.equal(events.filter(event => event.method === 'DELETE').length, 1)
+    assert.equal(events.filter(event => event.path === '/api/v1/auth/logout').length, 2)
+  } finally {
+    await close(server)
+  }
+})
+
+test('DeepSeek P0 journey removes the Provider and Authentication Sessions after a validation failure', async () => {
   const { server, events, apiUrl } = await startJourneyServer({ invalidOpening: true })
   try {
     await assert.rejects(
@@ -453,7 +542,7 @@ test('DeepSeek P0 journey does not delete or report a concurrently superseding P
   }
 })
 
-test('DeepSeek P0 request timeout cancels to a terminal state before provider and Session cleanup', async () => {
+test('DeepSeek P0 request timeout cancels before Provider and Authentication Session cleanup', async () => {
   const { server, events, apiUrl } = await startJourneyServer({
     openingRequestHangs: true,
     cancellationNotFoundResponses: 2,
@@ -472,7 +561,7 @@ test('DeepSeek P0 request timeout cancels to a terminal state before provider an
       error => !error.stderr.includes(fakeKey),
     )
     const paths = events.map(event => `${event.method} ${event.path}`)
-    const openingIndex = paths.indexOf('POST /api/v1/adventures/adventure-1/opening-attempts')
+    const openingIndex = paths.findIndex(path => path.endsWith('/opening-attempts'))
     const cancellationIndexes = paths
       .map((path, index) => path.includes('/cancellation') ? index : -1)
       .filter(index => index >= 0)
@@ -487,7 +576,7 @@ test('DeepSeek P0 request timeout cancels to a terminal state before provider an
   }
 })
 
-test('DeepSeek P0 defers Provider and Session cleanup when Attempt settlement is unconfirmed', async () => {
+test('DeepSeek P0 defers Provider and Authentication Session cleanup when Attempt settlement is unconfirmed', async () => {
   const { server, events, apiUrl } = await startJourneyServer({
     openingRequestHangs: true,
     failAttemptCancellation: true,

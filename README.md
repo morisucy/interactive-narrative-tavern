@@ -121,7 +121,7 @@ npm run test:p0:unit
 它覆盖：
 
 - stack readiness 竞态和有界 HTTP 等待
-- P0 smoke 凭据重定向与 Session 清理
+- P0 smoke 凭据重定向与 Authentication Session 清理
 - DeepSeek 短旅程的假服务、revision 所有权和清理边界
 - legacy replay 的隔离约束
 - Admin real-E2E runner 的安全与超时边界
@@ -166,7 +166,8 @@ unset DEEPSEEK_API_KEY
 - 本地 API 必须是 loopback HTTP origin，Provider 必须是 `https://api.deepseek.com`。
 - 默认模型是 `deepseek-chat`，Key 只提交给本地 Java Test Console，服务端只保存在进程内存。
 - 临时 Provider 使用测试账号精确 scope、900 秒 TTL 和 revision compare-and-set；runner 在 PUT 前预声明唯一 revision，服务端会阻止已取消或已使用 revision 再次激活，清理不会删除并发替换的新 revision。
-- 所有客户端请求拒绝 HTTP redirect；生成请求失败时先按预生成的 command ID 将 Attempt 取消到终态，再清理 Provider 和 Session。无法确认 Attempt 终态时会延后凭据和 Session 清理并明确报错，避免仍运行的 Attempt 使用已删除配置。
+- runner 在创建前预声明 Adventure UUID 和三条 command ID；Draft 创建响应丢失时会按 UUID 有界恢复。默认请求超时为 110 秒，覆盖两次 10 秒连接加 30 秒响应预算，并保留 30 秒收敛余量。
+- 所有客户端请求拒绝 HTTP redirect；生成请求失败时先按预生成的 command ID 将 Attempt 取消到终态，再清理 Provider 和 Authentication Session。无法确认 Attempt 终态时会延后凭据和 Authentication Session 清理并明确报错，避免仍运行的 Attempt 使用已删除配置。
 - 成功输出只记录状态、字数和 token 数，不输出 Key、Prompt 或模型原文。
 - 旅程要求 20-120 字中文 narrative 和恰好一个 2-20 字中文选项。
 

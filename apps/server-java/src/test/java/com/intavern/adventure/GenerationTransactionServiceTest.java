@@ -14,12 +14,16 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import com.intavern.adventure.dto.CreateAdventureRequest;
+import com.intavern.adventure.dto.CreateCharacterRequest;
+import com.intavern.adventure.dto.StartOpeningRequest;
+import com.intavern.adventure.dto.SubmitIntentRequest;
+import com.intavern.adventure.persistence.AdventureInsert;
 import com.intavern.adventure.persistence.AdventureMapper;
+import com.intavern.adventure.persistence.AdventureReferenceSelectionRecord;
 import com.intavern.adventure.persistence.AdventureRow;
 import com.intavern.adventure.persistence.OpeningReferenceRecord;
 import com.intavern.adventure.persistence.ProviderRequestContext;
-import com.intavern.adventure.dto.StartOpeningRequest;
-import com.intavern.adventure.dto.SubmitIntentRequest;
 import com.intavern.auth.model.AuthPayloads.AccountPayload;
 import com.intavern.auth.model.AuthPayloads.CapabilitiesPayload;
 import com.intavern.auth.model.AuthPayloads.ProfilePayload;
@@ -172,6 +176,47 @@ class GenerationTransactionServiceTest {
     verify(mapper).insertProviderRequest(
       "attempt-1", 2, "model-r1", null, "local-fallback", Instant.EPOCH
     );
+  }
+
+  @Test
+  void createDraftUsesTheOptionalClientGeneratedAdventureId() {
+    AdventureMapper creationMapper = mock(AdventureMapper.class);
+    ObjectMapper objectMapper = new ObjectMapper();
+    AdventureRules rules = new AdventureRules(objectMapper);
+    String requestedAdventureId = "018f3f18-4bf3-7b35-8f7a-c53e91f5ec40";
+    when(creationMapper.lockWorldRevision("world-r1")).thenReturn(Optional.of("world-r1"));
+    when(creationMapper.findEligibleSelection(
+      "account-1", "world-r1", "STANDARD_LOCAL", Instant.EPOCH
+    )).thenReturn(Optional.of(new AdventureReferenceSelectionRecord(
+      "world-r1", "WORLD", "World", minimalWorldManifest(), "profile-1", "model-r1", 2048,
+      "STANDARD_LOCAL", "Standard Local", "policy-r1", "quota-r1"
+    )));
+    when(creationMapper.findOwnedAdventure("account-1", requestedAdventureId))
+      .thenReturn(Optional.of(adventure(requestedAdventureId, "DRAFT", 0)));
+    AdventureTransactionService adventures = new AdventureTransactionService(
+      creationMapper,
+      objectMapper,
+      Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+      rules,
+      mock(GenerationTransactionService.class),
+      mock(QuotaService.class),
+      new NoOpGenerationProviderOverrideResolver()
+    );
+    CreateCharacterRequest character = new CreateCharacterRequest(
+      "Mira", "Wayfarer", null, null, null, null, null, Map.of("hp", 3), List.of()
+    );
+
+    var created = adventures.createDraft(
+      principal(),
+      new CreateAdventureRequest(
+        requestedAdventureId, "world-r1", "STANDARD_LOCAL", character
+      )
+    );
+
+    ArgumentCaptor<AdventureInsert> inserted = ArgumentCaptor.forClass(AdventureInsert.class);
+    verify(creationMapper).insertAdventure(inserted.capture());
+    assertThat(inserted.getValue().id()).isEqualTo(requestedAdventureId);
+    assertThat(created.adventureId()).isEqualTo(requestedAdventureId);
   }
 
   @Test
@@ -330,9 +375,33 @@ class GenerationTransactionServiceTest {
       """ + prompt + "\nReturn only the JSON object.";
   }
 
+  private static String minimalWorldManifest() {
+    return """
+      {
+        "talents": [],
+        "rules": {
+          "ruleSet": "intavern.adventure.v1",
+          "initialAttributes": {"hp": 3},
+          "attributeMinimum": 0,
+          "attributeMaximum": 10,
+          "maximumChangeMagnitude": 2,
+          "maxTurns": 2,
+          "choices": {"minimumCount": 1, "maximumCount": 2, "maximumTextLength": 80},
+          "actionEffects": {"OPENING": {}, "OPTION": {}, "FREE_TEXT": {}},
+          "events": [],
+          "endings": []
+        }
+      }
+      """;
+  }
+
   private AdventureRow adventure(String status, int version) {
+    return adventure("adventure-1", status, version);
+  }
+
+  private AdventureRow adventure(String adventureId, String status, int version) {
     return new AdventureRow(
-      "adventure-1", status, version, "world-r1", "{\"schemaVersion\":\"intavern.world.v1\"}",
+      adventureId, status, version, "world-r1", "{\"schemaVersion\":\"intavern.world.v1\"}",
       "WORLD", "World", "profile-1", "STANDARD_LOCAL", "{}", "{}",
       Instant.EPOCH, Instant.EPOCH, "character-1", "Mira", "Wayfarer", "Bio",
       null, null, null, null, "{}", "[]"

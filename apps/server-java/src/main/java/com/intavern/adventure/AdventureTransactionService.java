@@ -103,7 +103,9 @@ public class AdventureTransactionService {
     ).orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED));
 
     String characterId = UUID.randomUUID().toString();
-    String adventureId = UUID.randomUUID().toString();
+    String adventureId = request.adventureId() == null
+      ? UUID.randomUUID().toString()
+      : request.adventureId();
     CreateCharacterRequest character = request.character();
     try {
       AdventureRules.RulesConfig rules = adventureRules.parseConfig(selection.worldManifestJson());

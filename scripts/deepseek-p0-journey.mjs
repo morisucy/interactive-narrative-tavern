@@ -6,8 +6,13 @@ const DEFAULT_API_BASE_URL = 'http://127.0.0.1:3000'
 const DEFAULT_MODEL = 'deepseek-chat'
 const DEFAULT_WORLD_CODE = 'NEON_ABYSS'
 const PROVIDER_TTL_SECONDS = 900
-const PROVIDER_ATTEMPT_BUDGET_MS = 2 * 30000
-const DEFAULT_REQUEST_TIMEOUT_MS = PROVIDER_ATTEMPT_BUDGET_MS + 30000
+const PROVIDER_REQUEST_ATTEMPT_COUNT = 2
+const PROVIDER_CONNECT_BUDGET_MS = 10000
+const PROVIDER_RESPONSE_BUDGET_MS = 30000
+const JOURNEY_SETTLEMENT_MARGIN_MS = 30000
+const DEFAULT_REQUEST_TIMEOUT_MS = PROVIDER_REQUEST_ATTEMPT_COUNT
+  * (PROVIDER_CONNECT_BUDGET_MS + PROVIDER_RESPONSE_BUDGET_MS)
+  + JOURNEY_SETTLEMENT_MARGIN_MS
 const NOT_FOUND_RETRY_ATTEMPTS = 5
 const NOT_FOUND_RETRY_DELAY_MS = 100
 const TERMINAL_ATTEMPT_STATUSES = new Set([
@@ -31,7 +36,7 @@ class UnsettledAttemptError extends Error {
   constructor(requestError, cancellationError) {
     super(
       `${errorMessage(requestError)}; Attempt cancellation failed: ${errorMessage(cancellationError)}; `
-        + 'Provider and Session cleanup was deferred because no terminal Attempt was confirmed',
+        + 'Provider and Authentication Session cleanup was deferred because no terminal Attempt was confirmed',
       { cause: requestError },
     )
     this.name = 'UnsettledAttemptError'
@@ -152,6 +157,35 @@ function createApiClient(baseUrl, requestTimeoutMs) {
 
 function delay(milliseconds) {
   return new Promise(resolve => setTimeout(resolve, milliseconds))
+}
+
+async function createOrRecoverDraft(request, {
+  adventureId,
+  accessToken,
+  body,
+}) {
+  try {
+    return await request('Synthetic Adventure creation', '/api/v1/adventures', {
+      method: 'POST',
+      accessToken,
+      body,
+    })
+  } catch (creationError) {
+    const path = `/api/v1/adventures/${encodeURIComponent(adventureId)}`
+    for (let requestNo = 1; requestNo <= NOT_FOUND_RETRY_ATTEMPTS; requestNo += 1) {
+      try {
+        return await request('Synthetic Adventure creation recovery', path, { accessToken })
+      } catch (recoveryError) {
+        if (!(recoveryError instanceof ApiRequestError)
+          || recoveryError.status !== 404
+          || requestNo === NOT_FOUND_RETRY_ATTEMPTS) {
+          throw creationError
+        }
+        await delay(NOT_FOUND_RETRY_DELAY_MS)
+      }
+    }
+    throw creationError
+  }
 }
 
 async function cancelAttemptAfterRequestFailure(request, {
@@ -387,7 +421,7 @@ async function runJourney(config) {
       method: 'POST',
       accessToken: initialAdminToken,
     })
-    // M1_ACTIVE restores the fixture Accounts and revokes their existing Sessions.
+    // M1_ACTIVE restores the fixture Accounts and revokes their existing Authentication Sessions.
     activeSessionTokens.splice(activeSessionTokens.indexOf(initialAdminToken), 1)
     initialAdminToken = null
 
@@ -444,10 +478,17 @@ async function runJourney(config) {
       accessToken: tester.accessToken,
     })
     const selected = selectAdventureOption(options, config.worldCode)
-    const draft = await request('Synthetic Adventure creation', '/api/v1/adventures', {
-      method: 'POST',
+    const adventureId = randomUUID()
+    const commandIds = {
+      opening: `p0-deepseek-opening-${randomUUID()}`,
+      choice: `p0-deepseek-choice-${randomUUID()}`,
+      freeText: `p0-deepseek-free-text-${randomUUID()}`,
+    }
+    const draft = await createOrRecoverDraft(request, {
+      adventureId,
       accessToken: tester.accessToken,
       body: {
+        adventureId,
         worldRevisionId: selected.option.worldRevisionId,
         modelProfileCode: selected.modelProfileCode,
         character: {
@@ -463,15 +504,10 @@ async function runJourney(config) {
         },
       },
     })
-    if (typeof draft?.adventureId !== 'string' || !draft.adventureId || draft.version !== 0) {
+    if (draft?.adventureId !== adventureId || draft.version !== 0) {
       throw new Error('Synthetic Adventure creation returned an invalid Draft')
     }
 
-    const commandIds = {
-      opening: `p0-deepseek-opening-${randomUUID()}`,
-      choice: `p0-deepseek-choice-${randomUUID()}`,
-      freeText: `p0-deepseek-free-text-${randomUUID()}`,
-    }
     const opening = requireAttempt(await requestGenerationAttempt(request, {
       label: 'DeepSeek Opening Attempt',
       path: `/api/v1/adventures/${encodeURIComponent(draft.adventureId)}/opening-attempts`,

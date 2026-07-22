@@ -2111,6 +2111,7 @@ export interface components {
             ttlSeconds?: number;
         };
         CreateAdventureRequest: {
+            adventureId?: string;
             character: components["schemas"]["CreateCharacterRequest"];
             modelProfileCode: string;
             worldRevisionId: string;
