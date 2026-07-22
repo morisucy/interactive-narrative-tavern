@@ -51,7 +51,7 @@ class AccountAccessIntegrationTest {
   private JdbcTemplate jdbcTemplate;
 
   @MockBean
-  private VerificationDelivery verificationDelivery;
+  private AccountMailDelivery verificationDelivery;
 
   @DynamicPropertySource
   static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -201,10 +201,13 @@ class AccountAccessIntegrationTest {
       ))
       .build());
 
-    ArgumentCaptor<String> tokenCaptor = ArgumentCaptor.forClass(String.class);
-    verify(verificationDelivery, timeout(5_000))
-      .deliver(eq(email), tokenCaptor.capture(), org.mockito.ArgumentMatchers.any(Instant.class));
-    String verificationToken = tokenCaptor.getValue();
+    ArgumentCaptor<AccountMailDeliveryCommand> commandCaptor =
+      ArgumentCaptor.forClass(AccountMailDeliveryCommand.class);
+    verify(verificationDelivery, timeout(5_000)).deliver(commandCaptor.capture());
+    AccountMailDeliveryCommand command = commandCaptor.getValue();
+    assertThat(command.purpose()).isEqualTo(MailDeliveryPurpose.EMAIL_VERIFICATION);
+    assertThat(command.recipient()).isEqualTo(email);
+    String verificationToken = command.rawToken();
     await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
       assertThat(jdbcTemplate.queryForMap("""
         SELECT "status", "attemptCount", "lastErrorCode"
@@ -245,7 +248,9 @@ class AccountAccessIntegrationTest {
   void mailOutageLeavesThePendingAccountAndRetryableDeliveryState() throws Exception {
     String email = "mail-outage@example.com";
     doThrow(new IllegalStateException("simulated mail outage"))
-      .when(verificationDelivery).deliver(eq(email), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+      .when(verificationDelivery).deliver(org.mockito.ArgumentMatchers.argThat(command ->
+        command.purpose() == MailDeliveryPurpose.EMAIL_VERIFICATION && email.equals(command.recipient())
+      ));
 
     HttpResponse<String> registration = register(email, "MailOutage123456!", "mail-outage");
 

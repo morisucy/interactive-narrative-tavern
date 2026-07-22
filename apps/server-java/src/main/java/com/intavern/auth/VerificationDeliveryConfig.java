@@ -12,11 +12,14 @@ public class VerificationDeliveryConfig {
   private static final Logger LOGGER = LoggerFactory.getLogger(VerificationDeliveryConfig.class);
 
   @Bean
-  @ConditionalOnMissingBean(VerificationDelivery.class)
-  VerificationDelivery deferredVerificationDelivery() {
-    return (email, verificationToken, expiresAt) -> {
-      LOGGER.warn("Email verification delivery is unavailable expiresAt={}", expiresAt);
-      throw new IllegalStateException("Email verification delivery is unavailable");
+  @ConditionalOnMissingBean(AccountMailDelivery.class)
+  AccountMailDelivery deferredAccountMailDelivery() {
+    return command -> {
+      LOGGER.warn(
+        "Account mail delivery is unavailable deliveryId={} purpose={} expiresAt={}",
+        command.deliveryId(), command.purpose(), command.expiresAt()
+      );
+      throw new IllegalStateException("Account mail delivery is unavailable");
     };
   }
 }

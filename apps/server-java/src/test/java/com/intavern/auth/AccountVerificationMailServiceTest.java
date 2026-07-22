@@ -33,13 +33,13 @@ class AccountVerificationMailServiceTest {
   private static final Instant NOW = Instant.parse("2026-07-22T04:00:00Z");
 
   private AuthMapper authMapper;
-  private VerificationDelivery verificationDelivery;
+  private AccountMailDelivery verificationDelivery;
   private AccountVerificationMailService service;
 
   @BeforeEach
   void setUp() {
     authMapper = Mockito.mock(AuthMapper.class);
-    verificationDelivery = Mockito.mock(VerificationDelivery.class);
+    verificationDelivery = Mockito.mock(AccountMailDelivery.class);
     service = new AccountVerificationMailService(
       authMapper,
       new TokenService(),
@@ -53,7 +53,7 @@ class AccountVerificationMailServiceTest {
   @Test
   void deliveryFailureLeavesADurableRetryableStatus() {
     doThrow(new IllegalStateException("mail offline"))
-      .when(verificationDelivery).deliver(eq("pending@example.com"), any(), any());
+      .when(verificationDelivery).deliver(any());
 
     service.queueInitial("account-pending", "pending@example.com", NOW);
 
@@ -85,7 +85,11 @@ class AccountVerificationMailServiceTest {
     assertThat(queued).hasSize(1);
     verifyNoInteractions(verificationDelivery);
     queued.get(0).run();
-    verify(verificationDelivery).deliver(eq("pending@example.com"), any(), eq(NOW.plusSeconds(1_800)));
+    verify(verificationDelivery).deliver(org.mockito.ArgumentMatchers.argThat(command ->
+      command.purpose() == MailDeliveryPurpose.EMAIL_VERIFICATION
+        && "pending@example.com".equals(command.recipient())
+        && NOW.plusSeconds(1_800).equals(command.expiresAt())
+    ));
   }
 
   @Test
@@ -116,7 +120,11 @@ class AccountVerificationMailServiceTest {
     assertThat(result.status()).isEqualTo("PENDING");
     assertThat(result.expiresAt()).isEqualTo(NOW.plusSeconds(1_800));
     verify(authMapper).invalidateUnusedVerificationTokens("account-pending", NOW);
-    verify(verificationDelivery).deliver(eq("pending@example.com"), any(), eq(NOW.plusSeconds(1_800)));
+    verify(verificationDelivery).deliver(org.mockito.ArgumentMatchers.argThat(command ->
+      command.purpose() == MailDeliveryPurpose.EMAIL_VERIFICATION
+        && "pending@example.com".equals(command.recipient())
+        && NOW.plusSeconds(1_800).equals(command.expiresAt())
+    ));
     verify(authMapper).markVerificationMailDeliverySent(result.deliveryId(), NOW);
   }
 

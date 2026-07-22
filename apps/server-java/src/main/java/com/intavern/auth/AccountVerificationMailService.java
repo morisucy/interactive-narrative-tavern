@@ -35,7 +35,7 @@ public class AccountVerificationMailService {
   private final Clock clock;
   private final long tokenTtlSeconds;
   private final long resendCooldownSeconds;
-  private final VerificationDelivery verificationDelivery;
+  private final AccountMailDelivery mailDelivery;
   private final VerificationDeliveryStatusService deliveryStatusService;
   private final TaskExecutor deliveryExecutor;
 
@@ -45,7 +45,7 @@ public class AccountVerificationMailService {
     TokenService tokenService,
     Clock clock,
     EmailVerificationProperties properties,
-    VerificationDelivery verificationDelivery,
+    AccountMailDelivery mailDelivery,
     VerificationDeliveryStatusService deliveryStatusService,
     @Qualifier("verificationDeliveryExecutor") TaskExecutor deliveryExecutor
   ) {
@@ -55,7 +55,7 @@ public class AccountVerificationMailService {
       clock,
       properties.tokenTtlSeconds(),
       properties.resendCooldownSeconds(),
-      verificationDelivery,
+      mailDelivery,
       deliveryStatusService,
       deliveryExecutor
     );
@@ -67,11 +67,11 @@ public class AccountVerificationMailService {
     Clock clock,
     long tokenTtlSeconds,
     long resendCooldownSeconds,
-    VerificationDelivery verificationDelivery
+    AccountMailDelivery mailDelivery
   ) {
     this(
       authMapper, tokenService, clock, tokenTtlSeconds, resendCooldownSeconds,
-      verificationDelivery, new VerificationDeliveryStatusService(authMapper), new SyncTaskExecutor()
+      mailDelivery, new VerificationDeliveryStatusService(authMapper), new SyncTaskExecutor()
     );
   }
 
@@ -81,7 +81,7 @@ public class AccountVerificationMailService {
     Clock clock,
     long tokenTtlSeconds,
     long resendCooldownSeconds,
-    VerificationDelivery verificationDelivery,
+    AccountMailDelivery mailDelivery,
     VerificationDeliveryStatusService deliveryStatusService,
     TaskExecutor deliveryExecutor
   ) {
@@ -90,7 +90,7 @@ public class AccountVerificationMailService {
     this.clock = clock;
     this.tokenTtlSeconds = tokenTtlSeconds;
     this.resendCooldownSeconds = resendCooldownSeconds;
-    this.verificationDelivery = verificationDelivery;
+    this.mailDelivery = mailDelivery;
     this.deliveryStatusService = deliveryStatusService;
     this.deliveryExecutor = deliveryExecutor;
   }
@@ -178,7 +178,9 @@ public class AccountVerificationMailService {
   private void attemptDelivery(String deliveryId, String email, String token, Instant expiresAt) {
     Instant attemptedAt = clock.instant();
     try {
-      verificationDelivery.deliver(email, token, expiresAt);
+      mailDelivery.deliver(new AccountMailDeliveryCommand(
+        deliveryId, MailDeliveryPurpose.EMAIL_VERIFICATION, email, token, expiresAt
+      ));
     } catch (RuntimeException exception) {
       LOGGER.warn("Verification mail delivery failed deliveryId={}", deliveryId);
       markRetryableFailure(deliveryId, attemptedAt);

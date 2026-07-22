@@ -89,6 +89,12 @@
     WHERE u."email" = #{email}
   </select>
 
+  <select id="findAccountByEmailForUpdate" resultMap="AuthAccountRecordMap">
+    <include refid="AuthAccountSelect"/>
+    WHERE u."email" = #{email}
+    FOR UPDATE OF u
+  </select>
+
   <select id="findAccountById" resultMap="AuthAccountRecordMap">
     <include refid="AuthAccountSelect"/>
     WHERE u."id" = #{accountId}
@@ -164,10 +170,10 @@
 
   <insert id="insertVerificationMailDelivery">
     INSERT INTO "AccountMailDelivery" (
-      "id", "userId", "verificationTokenId", "kind", "status",
+      "id", "userId", "verificationTokenId", "tokenReferenceId", "kind", "status",
       "attemptCount", "expiresAt", "createdAt", "updatedAt"
     ) VALUES (
-      #{id}, #{accountId}, #{verificationTokenId}, 'EMAIL_VERIFICATION', 'PENDING',
+      #{id}, #{accountId}, #{verificationTokenId}, #{verificationTokenId}, 'EMAIL_VERIFICATION', 'PENDING',
       0, #{expiresAt}, #{createdAt}, #{createdAt}
     )
   </insert>

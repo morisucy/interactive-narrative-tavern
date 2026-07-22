@@ -23,6 +23,7 @@ class FlywaySchemaTest {
     "User",
     "AuthSession",
     "AccountMailDelivery",
+    "AccountPasswordResetToken",
     "Permission",
     "RoleDefinition",
     "RoleTemplate",
@@ -64,7 +65,8 @@ class FlywaySchemaTest {
       migrationSql("db/migration/V19__world_publication_review_and_safety_blocks.sql"),
       migrationSql("db/migration/V20__adventure_legacy.sql"),
       migrationSql("db/migration/V21__m1_fast_local_model_profile.sql"),
-      migrationSql("db/migration/V33__account_verification_mail_delivery.sql")
+      migrationSql("db/migration/V33__account_verification_mail_delivery.sql"),
+      migrationSql("db/migration/V34__account_password_reset.sql")
     );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");

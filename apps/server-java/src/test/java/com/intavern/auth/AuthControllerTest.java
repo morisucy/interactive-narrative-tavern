@@ -64,7 +64,7 @@ class AuthControllerTest {
       new TestAccessTokenLoginState(),
       true,
       1_800,
-      (email, token, expiresAt) -> { }
+      command -> { }
     );
     mockMvc = MockMvcBuilders
       .standaloneSetup(new AuthController(authService, false, responses))
@@ -190,6 +190,11 @@ class AuthControllerTest {
     @Override
     public Optional<AuthAccountRecord> findAccountByEmail(String email) {
       return accountsById.values().stream().filter(account -> account.email().equals(email)).findFirst();
+    }
+
+    @Override
+    public Optional<AuthAccountRecord> findAccountByEmailForUpdate(String email) {
+      return findAccountByEmail(email);
     }
 
     @Override

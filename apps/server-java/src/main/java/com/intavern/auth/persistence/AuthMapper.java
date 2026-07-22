@@ -11,6 +11,8 @@ public interface AuthMapper {
 
   Optional<AuthAccountRecord> findAccountByEmail(@Param("email") String email);
 
+  Optional<AuthAccountRecord> findAccountByEmailForUpdate(@Param("email") String email);
+
   Optional<AuthAccountRecord> findAccountById(@Param("accountId") String accountId);
 
   Optional<AuthAccountRecord> findAccountByIdForUpdate(@Param("accountId") String accountId);

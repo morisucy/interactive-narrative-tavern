@@ -101,7 +101,7 @@ public class AuthService {
     AccessTokenLoginState accessTokenLoginState,
     boolean emailVerificationBypass,
     long emailVerificationTokenTtlSeconds,
-    VerificationDelivery verificationDelivery
+    AccountMailDelivery mailDelivery
   ) {
     this(
       authMapper,
@@ -118,7 +118,7 @@ public class AuthService {
         clock,
         emailVerificationTokenTtlSeconds,
         60,
-        verificationDelivery
+        mailDelivery
       ),
       true,
       null
@@ -157,7 +157,8 @@ public class AuthService {
 
   @Transactional
   public AuthResponse login(String email, String password, RequestMeta requestMeta) {
-    AuthAccountRecord account = authMapper.findAccountByEmail(email)
+    // Password reset takes the same Account row lock before replacing credentials and revoking sessions.
+    AuthAccountRecord account = authMapper.findAccountByEmailForUpdate(email)
       .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
     assertLoginAllowed(account);
     if (!passwordHasher.matches(password, account.passwordHash())) {

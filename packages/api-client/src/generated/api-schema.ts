@@ -1188,6 +1188,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password-reset-confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -1980,6 +2012,22 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponsePasswordResetConfirmationResponse: {
+            code?: string;
+            data?: components["schemas"]["PasswordResetConfirmationResponse"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponsePasswordResetRequestResponse: {
+            code?: string;
+            data?: components["schemas"]["PasswordResetRequestResponse"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponsePrivateWorldRevisionPayload: {
             code?: string;
             data?: components["schemas"]["PrivateWorldRevisionPayload"];
@@ -2483,6 +2531,19 @@ export interface components {
             page?: number;
             /** Format: int64 */
             total?: number;
+        };
+        PasswordResetConfirmationRequest: {
+            newPassword: string;
+            token: string;
+        };
+        PasswordResetConfirmationResponse: {
+            ok?: boolean;
+        };
+        PasswordResetRequest: {
+            email: string;
+        };
+        PasswordResetRequestResponse: {
+            accepted?: boolean;
         };
         PrivateWorldRevisionPayload: {
             /** Format: date-time */
@@ -4839,6 +4900,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseMeResponse"];
+                };
+            };
+        };
+    };
+    confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePasswordResetConfirmationResponse"];
+                };
+            };
+        };
+    };
+    request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePasswordResetRequestResponse"];
                 };
             };
         };

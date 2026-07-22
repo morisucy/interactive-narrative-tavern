@@ -11,6 +11,7 @@ public enum ErrorCode {
   NOT_FOUND("资源不存在", HttpStatus.NOT_FOUND),
   VALIDATION_FAILED("请求参数不合法", HttpStatus.BAD_REQUEST),
   VERIFICATION_TOKEN_INVALID("邮箱验证链接无效或已过期", HttpStatus.BAD_REQUEST),
+  PASSWORD_RESET_TOKEN_INVALID("密码重置链接无效或已过期", HttpStatus.BAD_REQUEST),
   RATE_LIMITED("请求过于频繁，请稍后重试", HttpStatus.TOO_MANY_REQUESTS),
   QUOTA_EXCEEDED("当前配额不足", HttpStatus.TOO_MANY_REQUESTS),
   CAPABILITY_UNAVAILABLE("当前能力暂不可用", HttpStatus.SERVICE_UNAVAILABLE),
