@@ -64,9 +64,9 @@ npm run infra:logs
 | --- | --- |
 | Player Web | `http://127.0.0.1:5173` |
 | Admin Console | `http://127.0.0.1:5174/admin/` |
-| Java API | `http://127.0.0.1:3000` |
-| Java health | `http://127.0.0.1:3000/api/health` |
-| Java readiness | `http://127.0.0.1:3000/actuator/health/readiness` |
+| Java API | `http://127.0.0.1:3100` |
+| Java health | `http://127.0.0.1:3100/api/health` |
+| Java readiness | `http://127.0.0.1:3100/actuator/health/readiness` |
 | MinIO API / Console | `http://127.0.0.1:9000` / `http://127.0.0.1:9001` |
 | pgAdmin | `http://127.0.0.1:5050` |
 | Mailpit（可选） | `http://127.0.0.1:8025`，SMTP `127.0.0.1:1025` |
@@ -92,6 +92,22 @@ INTAVERN_EMAIL_VERIFICATION_BYPASS=false
 重新执行 `npm run stack:deploy` 后，注册验证和密码重置邮件会进入 Mailpit，
 可在 `http://127.0.0.1:8025` 打开链接。默认仍关闭 SMTP 并启用本地验证绕过；
 生产环境不包含 Mailpit，必须显式配置真实 SMTP 和 HTTPS `FRONTEND_URL`。
+
+验证邮件和密码重置邮件会把恢复投递所需的最小载荷加密后写入持久化 Job。
+`config/local-stack.env.example` 中的 `local-v1` key 是公开的本地开发值，只能用于
+local/test profile。production、prod 和 staging 即使暂时设置
+`INTAVERN_MAIL_ENABLED=false`，也必须通过部署 Secret 显式提供：
+
+```dotenv
+INTAVERN_MAIL_PAYLOAD_ACTIVE_KEY_ID=prod-rotation-id
+INTAVERN_MAIL_PAYLOAD_ENCRYPTION_KEYS=prod-rotation-id:<base64-encoded-32-byte-key>
+```
+
+可用 `openssl rand -base64 32` 生成 32-byte key，并只保存到 Secret Manager 或部署
+环境，不要写入仓库。每项格式固定为 `key-id:key`；轮换时先把新旧 key 以逗号分隔
+同时配置，并把 active id 指向新 key。数据库中由旧 key 加密的可恢复 payload
+处理、过期并清理至 0 条之前，不能移除旧 key。生产门禁会拒绝缺失、非法、active
+id 不存在、重复 key id，以及公开的 `local-v1` id 或 key material。
 
 需要验证失败处理时，可在 Admin Test Console 激活 `MAIL_TRANSIENT_FAILURE`、
 `MAIL_PERMANENT_FAILURE` 或 `MAIL_INDETERMINATE`，scope 使用 `account:<id>`
