@@ -196,6 +196,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{accountId}/mail-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mailDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{accountId}/mail-deliveries/{deliveryId}/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reconcileMailDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounts/{accountId}/quota": {
         parameters: {
             query?: never;
@@ -588,6 +620,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["workspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/operations/account-mail-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accountMailJobDiagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/operations/account-mail-jobs/reconciliation-required": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["reconciliationRequired"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1390,6 +1454,64 @@ export interface components {
             roles?: components["schemas"]["AdminRolePayload"][];
             templates?: components["schemas"]["AdminRoleTemplatePayload"][];
         };
+        AccountMailDeliveryAdminRecord: {
+            accountId?: string;
+            /** Format: int32 */
+            attemptCount?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            deliveryId?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** @enum {string} */
+            failureClass?: "TRANSIENT" | "PERMANENT" | "INDETERMINATE";
+            jobStatus?: string;
+            /** Format: date-time */
+            lastAttemptAt?: string;
+            lastErrorCode?: string;
+            /** Format: date-time */
+            providerStartedAt?: string;
+            purpose?: string;
+            reconciliationDecision?: string;
+            replacesDeliveryId?: string;
+            resolutionAction?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            status?: string;
+            successorDeliveryId?: string;
+            terminalReasonCode?: string;
+            tokenState?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        AccountMailJobDiagnosticsPayload: {
+            /** Format: int64 */
+            backlogCount?: number;
+            /** Format: int64 */
+            completedCount?: number;
+            /** Format: int64 */
+            deadLetterCount?: number;
+            /** Format: int64 */
+            dueCount?: number;
+            /** Format: int64 */
+            expiredLeaseCount?: number;
+            /** Format: date-time */
+            nextAttemptAt?: string | null;
+            /** Format: date-time */
+            observedAt?: string;
+            /** Format: int64 */
+            reconciliationRequiredCount?: number;
+            roleAllowsConsumption?: boolean;
+            runnerConfiguredEnabled?: boolean;
+            runnerExpectedActive?: boolean;
+            /** Format: int64 */
+            runningCount?: number;
+            runtimeRole?: string;
+            /** Format: int64 */
+            scheduledRetryCount?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
         AccountPayload: {
             accountId?: string;
             email?: string;
@@ -1704,6 +1826,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseAccountMailJobDiagnosticsPayload: {
+            code?: string;
+            data?: components["schemas"]["AccountMailJobDiagnosticsPayload"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseAccountProfilePayload: {
             code?: string;
             data?: components["schemas"]["AccountProfilePayload"];
@@ -1864,6 +1994,14 @@ export interface components {
             timestamp?: number;
             traceId?: string;
         };
+        ApiResponseListAccountMailDeliveryAdminRecord: {
+            code?: string;
+            data?: components["schemas"]["AccountMailDeliveryAdminRecord"][];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
         ApiResponseListAdminAttemptDiagnosticsPayload: {
             code?: string;
             data?: components["schemas"]["AdminAttemptDiagnosticsPayload"][];
@@ -1979,6 +2117,14 @@ export interface components {
         ApiResponseLogoutResponse: {
             code?: string;
             data?: components["schemas"]["LogoutResponse"];
+            message?: string;
+            /** Format: int64 */
+            timestamp?: number;
+            traceId?: string;
+        };
+        ApiResponseMailDeliveryReconciliationResult: {
+            code?: string;
+            data?: components["schemas"]["MailDeliveryReconciliationResult"];
             message?: string;
             /** Format: int64 */
             timestamp?: number;
@@ -2492,6 +2638,23 @@ export interface components {
         };
         LogoutResponse: {
             ok?: boolean;
+        };
+        MailDeliveryReconciliationRequest: {
+            /** @enum {string} */
+            decision: "CONFIRMED_SENT" | "CONFIRMED_NOT_SENT";
+            evidenceReference: string;
+            /** @enum {string} */
+            evidenceSource: "PROVIDER_CONSOLE" | "PROVIDER_SUPPORT" | "MAIL_LOG" | "RECIPIENT_CONFIRMATION" | "OTHER";
+            reason: string;
+        };
+        MailDeliveryReconciliationResult: {
+            decision?: string;
+            delivery?: components["schemas"]["AccountMailDeliveryAdminRecord"];
+            replayed?: boolean;
+            resolutionAction?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            successorDeliveryId?: string;
         };
         MailHealthSnapshot: {
             /** Format: date-time */
@@ -3285,6 +3448,55 @@ export interface operations {
             };
         };
     };
+    mailDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAccountMailDeliveryAdminRecord"];
+                };
+            };
+        };
+    };
+    reconcileMailDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+                deliveryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailDeliveryReconciliationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMailDeliveryReconciliationResult"];
+                };
+            };
+        };
+    };
     account: {
         parameters: {
             query?: never;
@@ -3952,6 +4164,48 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseWorkspace"];
+                };
+            };
+        };
+    };
+    accountMailJobDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAccountMailJobDiagnosticsPayload"];
+                };
+            };
+        };
+    };
+    reconciliationRequired: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAccountMailDeliveryAdminRecord"];
                 };
             };
         };

@@ -9,6 +9,7 @@ public final class PermissionCatalog {
   public static final String ACCOUNT_PROFILE_UPDATE = "account.profile.update";
   public static final String ACCOUNT_READ = "account.read";
   public static final String ACCOUNT_SUPPORT_MANAGE = "account.support.manage";
+  public static final String ACCOUNT_MAIL_RECONCILIATION_MANAGE = "account.mail.reconciliation.manage";
   public static final String ACCESS_ROLE_ASSIGN = "access.role.assign";
   public static final String FEATURE_MANAGE = "feature.manage";
   public static final String AUTH_ME_READ = "auth.me.read";
@@ -39,6 +40,7 @@ public final class PermissionCatalog {
   public static final String GENERATION_POLICY_REACTIVATE = "generation-policy.reactivate";
   public static final String PROVIDER_ROUTE_READ = "provider-route.read";
   public static final String GENERATION_ATTEMPT_DIAGNOSTICS_READ = "generation.attempt.diagnostics.read";
+  public static final String JOB_DIAGNOSTICS_READ = "job.diagnostics.read";
   public static final String REFERENCE_CONFIG_READ = "reference.config.read";
   public static final String REFERENCE_CONFIG_VALIDATE = "reference.config.validate";
   public static final String REFERENCE_CONFIG_ACTIVATE = "reference.config.activate";
@@ -53,6 +55,7 @@ public final class PermissionCatalog {
     ACCOUNT_PROFILE_UPDATE,
     ACCOUNT_READ,
     ACCOUNT_SUPPORT_MANAGE,
+    ACCOUNT_MAIL_RECONCILIATION_MANAGE,
     ACCESS_ROLE_ASSIGN,
     FEATURE_MANAGE,
     AUTH_ME_READ,
@@ -83,6 +86,7 @@ public final class PermissionCatalog {
     GENERATION_POLICY_REACTIVATE,
     PROVIDER_ROUTE_READ,
     GENERATION_ATTEMPT_DIAGNOSTICS_READ,
+    JOB_DIAGNOSTICS_READ,
     REFERENCE_CONFIG_READ,
     REFERENCE_CONFIG_VALIDATE,
     REFERENCE_CONFIG_ACTIVATE,

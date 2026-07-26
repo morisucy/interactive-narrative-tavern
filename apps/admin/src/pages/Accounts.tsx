@@ -13,7 +13,6 @@ import {
   useRevokeSessionMutation,
   useAccountFeaturesQuery,
   useAssignAccountFeatureMutation,
-  useAccountVerificationDeliveriesQuery,
   useResendAccountVerificationMutation,
 } from '../services/queries'
 
@@ -121,62 +120,7 @@ function AccountSessionsPanel({ accountId, label }: { accountId: string; label: 
   )
 }
 
-function AccountMailPanel({ accountId, label }: { accountId: string; label: string }) {
-  const query = useAccountVerificationDeliveriesQuery(accountId)
-  const deliveries = query.data ?? []
-
-  return (
-    <div className="mt-4 rounded-md border border-neutral-200 bg-white">
-      <div className="border-b border-neutral-200 px-4 py-3">
-        <h2 className="text-sm font-semibold text-neutral-800">邮件投递 · {label}</h2>
-        <p className="mt-1 text-xs text-neutral-400">仅展示验证邮件投递状态，不包含令牌或邮件正文。</p>
-      </div>
-      <div className="p-4">
-        {query.isError && <p role="alert" className="text-sm text-red-700">邮件投递记录加载失败</p>}
-        {query.isPending && <p className="text-sm text-neutral-500">正在加载邮件投递记录...</p>}
-        {query.isSuccess && deliveries.length === 0 && <p className="text-sm text-neutral-400">该账号暂无验证邮件投递记录</p>}
-        {query.isSuccess && deliveries.length > 0 && (
-          <ul className="space-y-2">
-            {deliveries.map(delivery => (
-              <li key={delivery.deliveryId} className="rounded border border-neutral-200 p-3">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                    {delivery.status ?? '-'}
-                  </span>
-                  <span className="min-w-0 break-all font-mono text-xs text-neutral-400">{delivery.deliveryId}</span>
-                </div>
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-xs sm:grid-cols-3">
-                  <div className="min-w-0">
-                    <dt className="text-neutral-400">失败分类</dt>
-                    <dd className="mt-0.5 break-all font-medium text-neutral-700">{delivery.failureClass ?? '-'}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-neutral-400">错误代码</dt>
-                    <dd className="mt-0.5 break-all font-mono text-neutral-700">{delivery.lastErrorCode ?? '-'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-neutral-400">尝试次数</dt>
-                    <dd className="mt-0.5 font-medium text-neutral-700">{delivery.attemptCount ?? 0}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-neutral-400">最后尝试</dt>
-                    <dd className="mt-0.5 text-neutral-700">{formatDateTime(delivery.lastAttemptAt)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-neutral-400">过期时间</dt>
-                    <dd className="mt-0.5 text-neutral-700">{formatDateTime(delivery.expiresAt)}</dd>
-                  </div>
-                </dl>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  )
-}
-
-export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'features' | 'mail' }) {
+export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'features' }) {
   const { hasPermission } = useAdminAuth()
   const navigate = useNavigate()
   const { accountId: selectedAccountId = '' } = useParams()
@@ -192,7 +136,6 @@ export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'fe
   const resendVerificationMutation = useResendAccountVerificationMutation()
   const sessionsAccountId = diagnostic === 'sessions' ? selectedAccountId : ''
   const featuresAccountId = diagnostic === 'features' ? selectedAccountId : ''
-  const mailAccountId = diagnostic === 'mail' ? selectedAccountId : ''
   const accounts = accountsQuery.data?.items ?? []
   const activeMutation = assignRoleMutation.isPending ? assignRoleMutation : revokeRoleMutation
   const busy = activeMutation.isPending
@@ -285,13 +228,11 @@ export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'fe
             </button>
             <button
               type="button"
-              onClick={() => navigate(mailAccountId === accountId
-                ? '/player-support/accounts'
-                : `/player-support/accounts/${accountId}/mail-deliveries`)}
+              onClick={() => navigate(`/player-support/accounts/${accountId}/mail-deliveries`)}
               className="inline-flex items-center gap-1.5 rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50"
             >
               <Mail aria-hidden="true" className="h-4 w-4" />
-              {mailAccountId === accountId ? '收起邮件投递' : '邮件投递'}
+              邮件投递
             </button>
             {account.status === 'PENDING_VERIFICATION' && (
               <button
@@ -441,12 +382,6 @@ export default function Accounts({ diagnostic }: { diagnostic?: 'sessions' | 'fe
             <AccountFeaturesPanel
               accountId={featuresAccountId}
               label={accounts.find(account => account.accountId === featuresAccountId)?.email ?? featuresAccountId}
-            />
-          )}
-          {canManageSupport && mailAccountId && (
-            <AccountMailPanel
-              accountId={mailAccountId}
-              label={accounts.find(account => account.accountId === mailAccountId)?.email ?? mailAccountId}
             />
           )}
         </>

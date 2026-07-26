@@ -11,6 +11,10 @@ import com.intavern.admin.AdminService.VerificationDeliveryPayload;
 import com.intavern.admin.AdminService.VerificationDeliveryCommandPayload;
 import com.intavern.admin.AdminService.AdminRolePayload;
 import com.intavern.admin.AdminService.AdminFeaturePayload;
+import com.intavern.auth.AccountMailDeliveryReconciliationService.Decision;
+import com.intavern.auth.AccountMailDeliveryReconciliationService.EvidenceSource;
+import com.intavern.auth.AccountMailDeliveryReconciliationService.MailDeliveryReconciliationResult;
+import com.intavern.auth.persistence.AccountMailDeliveryAdminRecord;
 import com.intavern.admin.persistence.AdminAdventureRecord;
 import com.intavern.common.api.ApiResponse;
 import com.intavern.common.api.ApiResponseFactory;
@@ -21,6 +25,7 @@ import com.intavern.common.web.TraceIdFilter;
 import com.intavern.security.AuthenticatedPrincipal;
 import com.intavern.security.CurrentUserContext;
 import com.intavern.security.PermissionCatalog;
+import com.intavern.security.PrivilegedActionGuard;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -48,21 +53,24 @@ public class AdminController {
 
   private final AdminService adminService;
   private final AdminGenerationSupportService generationSupportService;
+  private final PrivilegedActionGuard privilegedActionGuard;
   private final ApiResponseFactory responses;
 
   @Autowired
   public AdminController(
     AdminService adminService,
     AdminGenerationSupportService generationSupportService,
+    PrivilegedActionGuard privilegedActionGuard,
     ApiResponseFactory responses
   ) {
     this.adminService = adminService;
     this.generationSupportService = generationSupportService;
+    this.privilegedActionGuard = privilegedActionGuard;
     this.responses = responses;
   }
 
   AdminController(AdminService adminService, ApiResponseFactory responses) {
-    this(adminService, null, responses);
+    this(adminService, null, null, responses);
   }
 
   @GetMapping("/accounts")
@@ -167,6 +175,44 @@ public class AdminController {
     return responses.ok(
       adminService.resendVerification(principal(), accountId, body.reason(), traceId(request)),
       traceId(request)
+    );
+  }
+
+  @GetMapping("/accounts/{accountId}/mail-deliveries")
+  @SaCheckPermission({PermissionCatalog.ACCOUNT_READ, PermissionCatalog.ACCOUNT_SUPPORT_MANAGE})
+  public ApiResponse<List<AccountMailDeliveryAdminRecord>> mailDeliveries(
+    @PathVariable String accountId,
+    HttpServletRequest request
+  ) {
+    return responses.ok(adminService.listMailDeliveries(principal(), accountId), traceId(request));
+  }
+
+  @PostMapping("/accounts/{accountId}/mail-deliveries/{deliveryId}/reconciliation")
+  @SaCheckPermission({
+    PermissionCatalog.ACCOUNT_READ,
+    PermissionCatalog.ACCOUNT_SUPPORT_MANAGE,
+    PermissionCatalog.ACCOUNT_MAIL_RECONCILIATION_MANAGE
+  })
+  public ApiResponse<MailDeliveryReconciliationResult> reconcileMailDelivery(
+    @PathVariable String accountId,
+    @PathVariable String deliveryId,
+    @Valid @RequestBody MailDeliveryReconciliationRequest body,
+    HttpServletRequest request
+  ) {
+    privilegedActionGuard.requireRecentPasswordStepUp();
+    String traceId = traceId(request);
+    return responses.ok(
+      adminService.reconcileMailDelivery(
+        principal(),
+        accountId,
+        deliveryId,
+        body.decision(),
+        body.evidenceSource(),
+        body.evidenceReference(),
+        body.reason(),
+        traceId
+      ),
+      traceId
     );
   }
 
@@ -321,6 +367,14 @@ public class AdminController {
   }
 
   public record AccountSupportRequest(@NotBlank @Size(max = 500) String reason) {
+  }
+
+  public record MailDeliveryReconciliationRequest(
+    @NotNull Decision decision,
+    @NotNull EvidenceSource evidenceSource,
+    @NotBlank @Size(max = 500) String evidenceReference,
+    @NotBlank @Size(max = 500) String reason
+  ) {
   }
 
   public record CreateRoleRequest(

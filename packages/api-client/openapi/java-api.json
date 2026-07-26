@@ -30,6 +30,141 @@
         },
         "type" : "object"
       },
+      "AccountMailDeliveryAdminRecord" : {
+        "properties" : {
+          "accountId" : {
+            "type" : "string"
+          },
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "deliveryId" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "failureClass" : {
+            "enum" : [ "TRANSIENT", "PERMANENT", "INDETERMINATE" ],
+            "type" : "string"
+          },
+          "jobStatus" : {
+            "type" : "string"
+          },
+          "lastAttemptAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "lastErrorCode" : {
+            "type" : "string"
+          },
+          "providerStartedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "purpose" : {
+            "type" : "string"
+          },
+          "reconciliationDecision" : {
+            "type" : "string"
+          },
+          "replacesDeliveryId" : {
+            "type" : "string"
+          },
+          "resolutionAction" : {
+            "type" : "string"
+          },
+          "resolvedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "successorDeliveryId" : {
+            "type" : "string"
+          },
+          "terminalReasonCode" : {
+            "type" : "string"
+          },
+          "tokenState" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AccountMailJobDiagnosticsPayload" : {
+        "properties" : {
+          "backlogCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "completedCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "deadLetterCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expiredLeaseCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "nextAttemptAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "observedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reconciliationRequiredCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "roleAllowsConsumption" : {
+            "type" : "boolean"
+          },
+          "runnerConfiguredEnabled" : {
+            "type" : "boolean"
+          },
+          "runnerExpectedActive" : {
+            "type" : "boolean"
+          },
+          "runningCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "runtimeRole" : {
+            "type" : "string"
+          },
+          "scheduledRetryCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "AccountPayload" : {
         "properties" : {
           "accountId" : {
@@ -891,6 +1026,27 @@
         },
         "type" : "object"
       },
+      "ApiResponseAccountMailJobDiagnosticsPayload" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AccountMailJobDiagnosticsPayload"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseAccountProfilePayload" : {
         "properties" : {
           "code" : {
@@ -1311,6 +1467,30 @@
         },
         "type" : "object"
       },
+      "ApiResponseListAccountMailDeliveryAdminRecord" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountMailDeliveryAdminRecord"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseListAdminAttemptDiagnosticsPayload" : {
         "properties" : {
           "code" : {
@@ -1651,6 +1831,27 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/LogoutResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApiResponseMailDeliveryReconciliationResult" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/MailDeliveryReconciliationResult"
           },
           "message" : {
             "type" : "string"
@@ -3112,6 +3313,54 @@
         "properties" : {
           "ok" : {
             "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "MailDeliveryReconciliationRequest" : {
+        "properties" : {
+          "decision" : {
+            "enum" : [ "CONFIRMED_SENT", "CONFIRMED_NOT_SENT" ],
+            "type" : "string"
+          },
+          "evidenceReference" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "evidenceSource" : {
+            "enum" : [ "PROVIDER_CONSOLE", "PROVIDER_SUPPORT", "MAIL_LOG", "RECIPIENT_CONFIRMATION", "OTHER" ],
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "decision", "evidenceReference", "evidenceSource", "reason" ],
+        "type" : "object"
+      },
+      "MailDeliveryReconciliationResult" : {
+        "properties" : {
+          "decision" : {
+            "type" : "string"
+          },
+          "delivery" : {
+            "$ref" : "#/components/schemas/AccountMailDeliveryAdminRecord"
+          },
+          "replayed" : {
+            "type" : "boolean"
+          },
+          "resolutionAction" : {
+            "type" : "string"
+          },
+          "resolvedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "successorDeliveryId" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -4769,6 +5018,75 @@
         "tags" : [ "admin-controller" ]
       }
     },
+    "/api/v1/admin/accounts/{accountId}/mail-deliveries" : {
+      "get" : {
+        "operationId" : "mailDeliveries",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAccountMailDeliveryAdminRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
+    "/api/v1/admin/accounts/{accountId}/mail-deliveries/{deliveryId}/reconciliation" : {
+      "post" : {
+        "operationId" : "reconcileMailDelivery",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "deliveryId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MailDeliveryReconciliationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseMailDeliveryReconciliationResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-controller" ]
+      }
+    },
     "/api/v1/admin/accounts/{accountId}/quota" : {
       "get" : {
         "operationId" : "account",
@@ -5714,6 +6032,54 @@
           }
         },
         "tags" : [ "generation-governance-controller" ]
+      }
+    },
+    "/api/v1/admin/operations/account-mail-jobs" : {
+      "get" : {
+        "operationId" : "accountMailJobDiagnostics",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAccountMailJobDiagnosticsPayload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-operations-controller" ]
+      }
+    },
+    "/api/v1/admin/operations/account-mail-jobs/reconciliation-required" : {
+      "get" : {
+        "operationId" : "reconciliationRequired",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAccountMailDeliveryAdminRecord"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-operations-controller" ]
       }
     },
     "/api/v1/admin/quota-governance/accounts/{accountId}/assignments" : {

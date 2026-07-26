@@ -50,6 +50,11 @@ import {
   type WorldReviewDecisionRequest,
   type WorldSafetyActionRequest,
   getAuditLogs,
+  getAccountMailDeliveries,
+  getAccountMailJobDiagnostics,
+  getReconciliationRequiredMailDeliveries,
+  reconcileAccountMailDelivery,
+  type MailDeliveryReconciliationRequest,
   type AuditLogFilters,
   getQuotaPlanRevisions,
   createQuotaPlanRevision,
@@ -68,6 +73,7 @@ import {
   transitionGenerationPolicyRelease,
   type CreateModelProfileRequest,
   type CreateGenerationPolicyRequest,
+  type AccountMailDelivery,
   type VerificationDeliveryPayload,
 } from './api'
 
@@ -81,6 +87,7 @@ export const adminQueryKeys = {
   generationGovernance: ['admin', 'generation-governance'] as const,
   worldGovernance: ['admin', 'world-governance'] as const,
   auditLogs: ['admin', 'audit-logs'] as const,
+  operations: ['admin', 'operations'] as const,
   access: ['admin', 'access'] as const,
   features: ['admin', 'features'] as const,
 }
@@ -90,6 +97,110 @@ export function generationGovernanceWorkspaceQueryOptions() {
     queryKey: [...adminQueryKeys.generationGovernance, 'workspace'],
     queryFn: getGenerationGovernanceWorkspace,
   })
+}
+
+export function accountMailJobDiagnosticsQueryOptions() {
+  return queryOptions({
+    queryKey: [...adminQueryKeys.operations, 'account-mail-jobs'],
+    queryFn: getAccountMailJobDiagnostics,
+    refetchInterval: 8_000,
+  })
+}
+
+export function useAccountMailJobDiagnosticsQuery() {
+  return useQuery(accountMailJobDiagnosticsQueryOptions())
+}
+
+export function accountMailDeliveriesQueryOptions(accountId: string) {
+  return queryOptions({
+    queryKey: [...adminQueryKeys.accounts, 'mail-deliveries', accountId],
+    queryFn: () => getAccountMailDeliveries(accountId),
+    enabled: Boolean(accountId),
+    refetchInterval: query => accountMailDeliveriesRefetchInterval(query.state.data),
+  })
+}
+
+export function accountMailDeliveriesRefetchInterval(
+  deliveries: AccountMailDelivery[] | undefined,
+): number | false {
+  return deliveries?.some(delivery =>
+    delivery.status === 'PENDING'
+    || delivery.jobStatus === 'READY'
+    || delivery.jobStatus === 'RUNNING',
+  ) ? 2_000 : false
+}
+
+export function accountMailReconciliationRequiredQueryOptions(limit = 50) {
+  return queryOptions({
+    queryKey: [
+      ...adminQueryKeys.operations,
+      'account-mail-jobs',
+      'reconciliation-required',
+      limit,
+    ],
+    queryFn: () => getReconciliationRequiredMailDeliveries(limit),
+    refetchInterval: 8_000,
+  })
+}
+
+export function useAccountMailDeliveriesQuery(accountId: string) {
+  return useQuery(accountMailDeliveriesQueryOptions(accountId))
+}
+
+export function useReconciliationRequiredMailDeliveriesQuery(limit = 50) {
+  return useQuery(accountMailReconciliationRequiredQueryOptions(limit))
+}
+
+export function invalidateAccountMailReconciliationStateQueries(
+  queryClient: QueryClient,
+  accountId: string,
+) {
+  return Promise.all([
+    invalidateAccountMailDeliveries(queryClient, accountId),
+    queryClient.invalidateQueries({
+      queryKey: [...adminQueryKeys.operations, 'account-mail-jobs'],
+      exact: true,
+    }),
+    queryClient.invalidateQueries({
+      queryKey: [
+        ...adminQueryKeys.operations,
+        'account-mail-jobs',
+        'reconciliation-required',
+      ],
+    }),
+  ])
+}
+
+export function invalidateAccountMailReconciliationQueries(
+  queryClient: QueryClient,
+  accountId: string,
+) {
+  return Promise.all([
+    invalidateAccountMailReconciliationStateQueries(queryClient, accountId),
+    queryClient.invalidateQueries({ queryKey: adminQueryKeys.auditLogs }),
+  ])
+}
+
+type ReconcileAccountMailDeliveryVariables = {
+  accountId: string
+  deliveryId: string
+  body: MailDeliveryReconciliationRequest
+}
+
+export function reconcileAccountMailDeliveryMutationOptions(queryClient: QueryClient) {
+  return {
+    mutationFn: ({ accountId, deliveryId, body }: ReconcileAccountMailDeliveryVariables) =>
+      reconcileAccountMailDelivery(accountId, deliveryId, body),
+    onSuccess: (_result: unknown, variables: ReconcileAccountMailDeliveryVariables) =>
+      invalidateAccountMailReconciliationQueries(queryClient, variables.accountId),
+    onError: (_error: unknown, variables: ReconcileAccountMailDeliveryVariables) =>
+      invalidateAccountMailReconciliationStateQueries(queryClient, variables.accountId),
+  }
+}
+
+export function useReconcileAccountMailDeliveryMutation() {
+  const queryClient = useQueryClient()
+  return useMutation(reconcileAccountMailDeliveryMutationOptions(queryClient))
 }
 
 export function generationAttemptDiagnosticsQueryOptions(limit = 50, enabled = true) {
@@ -345,6 +456,13 @@ export function invalidateAccountVerificationDeliveries(queryClient: QueryClient
   })
 }
 
+export function invalidateAccountMailDeliveries(queryClient: QueryClient, accountId: string) {
+  return queryClient.invalidateQueries({
+    queryKey: [...adminQueryKeys.accounts, 'mail-deliveries', accountId],
+    exact: true,
+  })
+}
+
 export function useAccountsQuery(page = 1, limit = 20) {
   return useQuery(accountsQueryOptions(page, limit))
 }
@@ -580,8 +698,10 @@ export function useResendAccountVerificationMutation() {
   return useMutation({
     mutationFn: ({ accountId, reason }: { accountId: string; reason: string }) =>
       resendAccountVerification(accountId, reason),
-    onSuccess: (_result, variables) =>
+    onSuccess: (_result, variables) => Promise.all([
       invalidateAccountVerificationDeliveries(queryClient, variables.accountId),
+      invalidateAccountMailDeliveries(queryClient, variables.accountId),
+    ]),
   })
 }
 

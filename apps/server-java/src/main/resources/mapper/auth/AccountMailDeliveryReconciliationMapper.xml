@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.auth.persistence.AccountMailDeliveryReconciliationMapper">
+
+  <sql id="databaseNow">
+    date_trunc('milliseconds', statement_timestamp())
+  </sql>
+
+  <select id="selectDatabaseNow" resultType="java.time.Instant">
+    SELECT <include refid="databaseNow"/>
+  </select>
+
+  <sql id="adminDeliveryColumns">
+    delivery."id" AS "deliveryId",
+    delivery."userId" AS "accountId",
+    delivery."kind" AS "purpose",
+    delivery."status",
+    delivery."failureClass",
+    delivery."attemptCount",
+    delivery."lastAttemptAt",
+    delivery."lastErrorCode",
+    delivery."terminalReasonCode",
+    delivery."expiresAt",
+    delivery."createdAt",
+    delivery."updatedAt",
+    job."status" AS "jobStatus",
+    job."providerStartedAt",
+    CASE
+      WHEN COALESCE(verification_token."usedAt", reset_token."usedAt") IS NOT NULL THEN 'USED'
+      WHEN COALESCE(verification_token."invalidatedAt", reset_token."invalidatedAt") IS NOT NULL THEN 'INVALIDATED'
+      WHEN COALESCE(verification_token."expiresAt", reset_token."expiresAt") IS NULL THEN 'MISSING'
+      WHEN COALESCE(verification_token."expiresAt", reset_token."expiresAt") &lt;= <include refid="databaseNow"/> THEN 'EXPIRED'
+      ELSE 'ACTIVE'
+    END AS "tokenState",
+    delivery."replacesDeliveryId",
+    reconciliation."decision" AS "reconciliationDecision",
+    reconciliation."resolutionAction",
+    reconciliation."successorDeliveryId",
+    reconciliation."resolvedAt"
+  </sql>
+
+  <sql id="adminDeliveryJoins">
+    JOIN "AccountMailDeliveryJob" job ON job."deliveryId" = delivery."id"
+    LEFT JOIN "AccountVerificationToken" verification_token
+      ON delivery."kind" = 'EMAIL_VERIFICATION'
+      AND verification_token."id" = delivery."tokenReferenceId"
+    LEFT JOIN "AccountPasswordResetToken" reset_token
+      ON delivery."kind" = 'PASSWORD_RESET'
+      AND reset_token."id" = delivery."tokenReferenceId"
+    LEFT JOIN "AccountMailDeliveryReconciliation" reconciliation
+      ON reconciliation."deliveryId" = delivery."id"
+  </sql>
+
+  <select id="findReconciliation"
+          resultType="com.intavern.auth.persistence.AccountMailDeliveryReconciliationRecord">
+    SELECT
+      "deliveryId", "accountId", "purpose", "decision", "evidenceSource", "evidenceReference",
+      "reason", "priorFailureClass", "priorErrorCode", "resolutionAction", "successorDeliveryId",
+      "operatorUserId", "requestId", "resolvedAt"
+    FROM "AccountMailDeliveryReconciliation"
+    WHERE "deliveryId" = #{deliveryId} AND "accountId" = #{accountId}
+  </select>
+
+  <select id="findCandidateForUpdate"
+          resultType="com.intavern.auth.persistence.AccountMailDeliveryReconciliationCandidate">
+    SELECT
+      delivery."id" AS "deliveryId",
+      delivery."userId" AS "accountId",
+      delivery."kind" AS "purpose",
+      delivery."status" AS "deliveryStatus",
+      delivery."failureClass",
+      delivery."lastErrorCode",
+      job."status" AS "jobStatus",
+      delivery."tokenReferenceId"
+    FROM "AccountMailDelivery" delivery
+    JOIN "AccountMailDeliveryJob" job ON job."deliveryId" = delivery."id"
+    WHERE delivery."id" = #{deliveryId}
+      AND delivery."userId" = #{accountId}
+      AND delivery."status" = 'DELIVERY_INDETERMINATE'
+      AND job."status" = 'RECONCILIATION_REQUIRED'
+    FOR UPDATE OF delivery, job
+  </select>
+
+  <select id="findDelivery"
+          resultType="com.intavern.auth.persistence.AccountMailDeliveryAdminRecord">
+    SELECT <include refid="adminDeliveryColumns"/>
+    FROM "AccountMailDelivery" delivery
+    <include refid="adminDeliveryJoins"/>
+    WHERE delivery."id" = #{deliveryId} AND delivery."userId" = #{accountId}
+  </select>
+
+  <select id="listDeliveries"
+          resultType="com.intavern.auth.persistence.AccountMailDeliveryAdminRecord">
+    SELECT <include refid="adminDeliveryColumns"/>
+    FROM "AccountMailDelivery" delivery
+    <include refid="adminDeliveryJoins"/>
+    WHERE delivery."userId" = #{accountId}
+    ORDER BY delivery."createdAt" DESC, delivery."id" DESC
+  </select>
+
+  <select id="listReconciliationRequired"
+          resultType="com.intavern.auth.persistence.AccountMailDeliveryAdminRecord">
+    SELECT <include refid="adminDeliveryColumns"/>
+    FROM "AccountMailDelivery" delivery
+    <include refid="adminDeliveryJoins"/>
+    WHERE delivery."status" = 'DELIVERY_INDETERMINATE'
+      AND job."status" = 'RECONCILIATION_REQUIRED'
+    ORDER BY job."completedAt", delivery."id"
+    LIMIT #{limit}
+  </select>
+
+  <update id="resolveDelivery">
+    UPDATE "AccountMailDelivery"
+    SET "status" = #{status},
+        "failureClass" = #{failureClass},
+        "lastErrorCode" = #{errorCode},
+        "terminalReasonCode" = #{terminalReasonCode},
+        "updatedAt" = <include refid="databaseNow"/>
+    WHERE "id" = #{deliveryId}
+      AND "status" = 'DELIVERY_INDETERMINATE'
+  </update>
+
+  <update id="resolveJob">
+    UPDATE "AccountMailDeliveryJob"
+    SET "status" = #{status},
+        "nextAttemptAt" = NULL,
+        "leaseOwner" = NULL,
+        "leaseExpiresAt" = NULL,
+        "lastFailureClass" = #{failureClass},
+        "lastErrorCode" = #{errorCode},
+        "completedAt" = <include refid="databaseNow"/>,
+        "updatedAt" = <include refid="databaseNow"/>
+    WHERE "deliveryId" = #{deliveryId}
+      AND "status" = 'RECONCILIATION_REQUIRED'
+  </update>
+
+  <insert id="insertReconciliation">
+    INSERT INTO "AccountMailDeliveryReconciliation" (
+      "deliveryId", "accountId", "purpose", "decision", "evidenceSource", "evidenceReference",
+      "reason", "priorFailureClass", "priorErrorCode", "resolutionAction", "successorDeliveryId",
+      "operatorUserId", "requestId", "resolvedAt"
+    ) VALUES (
+      #{deliveryId}, #{accountId}, #{purpose}, #{decision}, #{evidenceSource}, #{evidenceReference},
+      #{reason}, #{priorFailureClass}, #{priorErrorCode}, #{resolutionAction}, #{successorDeliveryId},
+      #{operatorUserId}, #{requestId}, #{resolvedAt}
+    )
+  </insert>
+
+  <insert id="insertAudit">
+    INSERT INTO "AuditLog" (
+      "id", "operatorUserId", "action", "targetType", "targetId", "requestId", "detailJson", "createdAt"
+    ) VALUES (
+      #{id},
+      #{operatorUserId},
+      'ACCOUNT_MAIL_DELIVERY_RECONCILED',
+      'ACCOUNT',
+      #{accountId},
+      #{requestId},
+      jsonb_build_object(
+        'deliveryId', #{deliveryId},
+        'purpose', #{purpose},
+        'decision', #{decision},
+        'evidenceSource', #{evidenceSource},
+        'evidenceReference', #{evidenceReference},
+        'reason', #{reason},
+        'priorErrorCode', #{priorErrorCode},
+        'resolutionAction', #{resolutionAction},
+        'successorDeliveryId', CAST(#{successorDeliveryId} AS TEXT)
+      ),
+      #{createdAt}
+    )
+  </insert>
+
+</mapper>

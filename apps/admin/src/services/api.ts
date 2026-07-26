@@ -67,6 +67,10 @@ export type WorldReviewDecisionRequest = components['schemas']['WorldReviewDecis
 export type WorldSafetyActionRequest = components['schemas']['WorldSafetyActionRequest']
 export type AdminAuditLog = components['schemas']['AdminAuditLogPayload']
 export type AdminAuditLogPage = components['schemas']['PageResponseAdminAuditLogPayload']
+export type AccountMailJobDiagnostics = components['schemas']['AccountMailJobDiagnosticsPayload']
+export type AccountMailDelivery = components['schemas']['AccountMailDeliveryAdminRecord']
+export type MailDeliveryReconciliationRequest = components['schemas']['MailDeliveryReconciliationRequest']
+export type MailDeliveryReconciliationResult = components['schemas']['MailDeliveryReconciliationResult']
 
 export type AuditLogFilters = {
   actor?: string
@@ -308,6 +312,37 @@ export function getAuditLogs(filters: AuditLogFilters = {}): Promise<AdminAuditL
       },
     },
   }))
+}
+
+export function getAccountMailJobDiagnostics(): Promise<AccountMailJobDiagnostics> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/operations/account-mail-jobs'))
+}
+
+export function getAccountMailDeliveries(accountId: string): Promise<AccountMailDelivery[]> {
+  return requestWithRefresh(() => javaApi.GET('/api/v1/admin/accounts/{accountId}/mail-deliveries', {
+    params: { path: { accountId } },
+  }))
+}
+
+export function getReconciliationRequiredMailDeliveries(limit = 50): Promise<AccountMailDelivery[]> {
+  return requestWithRefresh(() => javaApi.GET(
+    '/api/v1/admin/operations/account-mail-jobs/reconciliation-required',
+    { params: { query: { limit } } },
+  ))
+}
+
+export function reconcileAccountMailDelivery(
+  accountId: string,
+  deliveryId: string,
+  body: MailDeliveryReconciliationRequest,
+): Promise<MailDeliveryReconciliationResult> {
+  return requestWithRefresh(() => javaApi.POST(
+    '/api/v1/admin/accounts/{accountId}/mail-deliveries/{deliveryId}/reconciliation',
+    {
+      params: { path: { accountId, deliveryId } },
+      body,
+    },
+  ))
 }
 
 export function getAccountQuota(accountId: string): Promise<QuotaSummary> {

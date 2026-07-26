@@ -13,7 +13,13 @@ import com.intavern.admin.persistence.AdminFeatureRow;
 import com.intavern.admin.persistence.AdminSessionRow;
 import com.intavern.admin.persistence.AdminTurnDiagnosticsRow;
 import com.intavern.auth.AccountVerificationMailService;
+import com.intavern.auth.AccountMailDeliveryReconciliationService;
+import com.intavern.auth.AccountMailDeliveryReconciliationService.Command;
+import com.intavern.auth.AccountMailDeliveryReconciliationService.Decision;
+import com.intavern.auth.AccountMailDeliveryReconciliationService.EvidenceSource;
+import com.intavern.auth.AccountMailDeliveryReconciliationService.MailDeliveryReconciliationResult;
 import com.intavern.auth.MailDeliveryFailureClass;
+import com.intavern.auth.persistence.AccountMailDeliveryAdminRecord;
 import com.intavern.auth.persistence.VerificationMailDeliveryRecord;
 import com.intavern.common.api.PageResponse;
 import com.intavern.common.error.BusinessException;
@@ -37,20 +43,23 @@ public class AdminService {
   private final AdminMapper adminMapper;
   private final Clock clock;
   private final AccountVerificationMailService verificationMailService;
+  private final AccountMailDeliveryReconciliationService mailDeliveryReconciliation;
 
   @Autowired
   public AdminService(
     AdminMapper adminMapper,
     Clock clock,
-    AccountVerificationMailService verificationMailService
+    AccountVerificationMailService verificationMailService,
+    AccountMailDeliveryReconciliationService mailDeliveryReconciliation
   ) {
     this.adminMapper = adminMapper;
     this.clock = clock;
     this.verificationMailService = verificationMailService;
+    this.mailDeliveryReconciliation = mailDeliveryReconciliation;
   }
 
   AdminService(AdminMapper adminMapper, Clock clock) {
-    this(adminMapper, clock, null);
+    this(adminMapper, clock, null, null);
   }
 
   public PageResponse<AdminAccountPayload> listAccounts(AuthenticatedPrincipal principal, int page, int limit) {
@@ -242,6 +251,39 @@ public class AdminService {
     String accountId
   ) {
     return verificationMailService.list(accountId).stream().map(this::toPayload).toList();
+  }
+
+  public List<AccountMailDeliveryAdminRecord> listMailDeliveries(
+    AuthenticatedPrincipal principal,
+    String accountId
+  ) {
+    if (adminMapper.findAccountById(accountId) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return mailDeliveryReconciliation.list(accountId);
+  }
+
+  @Transactional
+  public MailDeliveryReconciliationResult reconcileMailDelivery(
+    AuthenticatedPrincipal principal,
+    String accountId,
+    String deliveryId,
+    Decision decision,
+    EvidenceSource evidenceSource,
+    String evidenceReference,
+    String reason,
+    String requestId
+  ) {
+    return mailDeliveryReconciliation.reconcile(new Command(
+      accountId,
+      deliveryId,
+      decision,
+      evidenceSource,
+      evidenceReference.trim(),
+      reason.trim(),
+      principal.accountId(),
+      requestId
+    ));
   }
 
   private VerificationDeliveryPayload toPayload(VerificationMailDeliveryRecord delivery) {

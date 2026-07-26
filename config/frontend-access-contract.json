@@ -35,15 +35,17 @@
         { "path": "/player-support/accounts/:accountId/features", "permissions": ["feature.manage"] },
         { "path": "/player-support/accounts/:accountId/mail-deliveries", "permissions": ["account.read", "account.support.manage"], "mode": "all" }
       ],
-      "permissions": ["account.read", "access.role.assign", "account.support.manage", "feature.manage"],
-      "sources": ["apps/admin/src/pages/Accounts.tsx", "apps/admin/src/services/api.ts"],
+      "permissions": ["account.read", "access.role.assign", "account.support.manage", "account.mail.reconciliation.manage", "feature.manage"],
+      "sources": ["apps/admin/src/pages/Accounts.tsx", "apps/admin/src/pages/AccountMailDeliveries.tsx", "apps/admin/src/services/api.ts"],
       "endpointPatterns": [
         "^GET /api/v1/admin/accounts$",
         "^(PUT|DELETE) /api/v1/admin/accounts/\\{accountId\\}/roles/\\{roleCode\\}$",
         "^POST /api/v1/admin/accounts/\\{accountId\\}/(disable|restore)$",
         "^(GET|POST) /api/v1/admin/accounts/\\{accountId\\}/sessions(?:$|/.*)",
         "^(GET|PUT) /api/v1/admin/accounts/\\{accountId\\}/features(?:$|/.*)",
-        "^(GET|POST) /api/v1/admin/accounts/\\{accountId\\}/verification-deliveries$"
+        "^(GET|POST) /api/v1/admin/accounts/\\{accountId\\}/verification-deliveries$",
+        "^GET /api/v1/admin/accounts/\\{accountId\\}/mail-deliveries$",
+        "^POST /api/v1/admin/accounts/\\{accountId\\}/mail-deliveries/\\{deliveryId\\}/reconciliation$"
       ]
     },
     {
@@ -118,6 +120,19 @@
       "permissions": ["audit.read"],
       "sources": ["apps/admin/src/pages/AuditLogs.tsx", "apps/admin/src/services/api.ts"],
       "endpointPatterns": ["^GET /api/v1/admin/audit-logs$"]
+    },
+    {
+      "id": "admin-operations",
+      "client": "ADMIN_CONSOLE",
+      "label": "运行监控",
+      "menus": ["operations"],
+      "routes": [{ "path": "/operations", "permissions": ["job.diagnostics.read"] }],
+      "permissions": ["job.diagnostics.read", "account.read", "account.support.manage"],
+      "sources": ["apps/admin/src/pages/Operations.tsx", "apps/admin/src/services/api.ts"],
+      "endpointPatterns": [
+        "^GET /api/v1/admin/operations/account-mail-jobs$",
+        "^GET /api/v1/admin/operations/account-mail-jobs/reconciliation-required$"
+      ]
     },
     {
       "id": "admin-access-control",

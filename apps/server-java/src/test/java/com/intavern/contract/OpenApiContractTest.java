@@ -73,6 +73,15 @@ class OpenApiContractTest {
     assertThat(actualContract.at("/paths/~1api~1v1~1auth~1login/post").isMissingNode()).isFalse();
     assertThat(actualContract.at("/paths/~1api~1v1~1account~1me/get").isMissingNode()).isFalse();
     assertThat(actualContract.at("/paths/~1api~1v1~1admin~1accounts/get").isMissingNode()).isFalse();
+    assertThat(actualContract.at(
+      "/paths/~1api~1v1~1admin~1accounts~1{accountId}~1mail-deliveries/get"
+    ).isMissingNode()).isFalse();
+    assertThat(actualContract.at(
+      "/paths/~1api~1v1~1admin~1accounts~1{accountId}~1mail-deliveries~1{deliveryId}~1reconciliation/post"
+    ).isMissingNode()).isFalse();
+    assertThat(actualContract.at(
+      "/paths/~1api~1v1~1admin~1operations~1account-mail-jobs~1reconciliation-required/get"
+    ).isMissingNode()).isFalse();
     assertThat(actualContract.at("/paths/~1api~1v1~1admin~1adventures/get").isMissingNode()).isFalse();
     assertThat(actualContract.at("/paths/~1api~1v1~1admin~1adventures~1{id}/delete").isMissingNode()).isTrue();
     assertThat(actualContract.at("/paths/~1api~1v1~1admin~1sessions").isMissingNode()).isTrue();

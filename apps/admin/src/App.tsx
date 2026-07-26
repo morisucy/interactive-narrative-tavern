@@ -3,6 +3,7 @@ import Layout from './components/Layout'
 import LoginGate from './components/LoginGate'
 import RequirePermission from './components/RequirePermission'
 import Accounts from './pages/Accounts'
+import AccountMailDeliveries from './pages/AccountMailDeliveries'
 import Adventures from './pages/Adventures'
 import ReferenceData from './pages/ReferenceData'
 import TestConsole from './pages/TestConsole'
@@ -12,6 +13,7 @@ import AuditLogs from './pages/AuditLogs'
 import AccessControl from './pages/AccessControl'
 import QuotaGovernance from './pages/QuotaGovernance'
 import GenerationGovernance from './pages/GenerationGovernance'
+import Operations from './pages/Operations'
 
 export default function App() {
   return (
@@ -36,7 +38,7 @@ export default function App() {
               path="player-support/accounts/:accountId/mail-deliveries"
               element={(
                 <RequirePermission permission={['account.read', 'account.support.manage']} mode="all">
-                  <Accounts diagnostic="mail" />
+                  <AccountMailDeliveries />
                 </RequirePermission>
               )}
             />
@@ -59,6 +61,10 @@ export default function App() {
             <Route
               path="generation-governance"
               element={<RequirePermission permission={['generation.config.read', 'provider-route.read', 'generation.attempt.diagnostics.read']}><GenerationGovernance /></RequirePermission>}
+            />
+            <Route
+              path="operations"
+              element={<RequirePermission permission="job.diagnostics.read"><Operations /></RequirePermission>}
             />
             <Route
               path="test-console"
