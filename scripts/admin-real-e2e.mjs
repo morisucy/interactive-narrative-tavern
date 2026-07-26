@@ -4,7 +4,7 @@ import net from 'node:net'
 import process from 'node:process'
 
 const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
-const configuredApiUrl = process.env.INTAVERN_ADMIN_REAL_E2E_API_URL ?? 'http://127.0.0.1:3000'
+const configuredApiUrl = process.env.INTAVERN_ADMIN_REAL_E2E_API_URL ?? 'http://127.0.0.1:3100'
 const reuseAdminServer = process.env.INTAVERN_ADMIN_REAL_E2E_REUSE_SERVER === 'true'
 const configuredAdminBaseUrl = process.env.INTAVERN_ADMIN_REAL_E2E_BASE_URL ?? 'http://localhost:5174/admin/'
 const readinessTimeoutMs = Number(process.env.INTAVERN_ADMIN_REAL_E2E_READY_TIMEOUT_MS ?? 30_000)

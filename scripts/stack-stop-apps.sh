@@ -33,7 +33,7 @@ kill_port() {
   fi
 }
 
-kill_port "${API_PORT:-3000}"
+kill_port "${API_PORT:-3100}"
 kill_port "${WEB_PORT:-5173}"
 kill_port "${ADMIN_PORT:-5174}"
 

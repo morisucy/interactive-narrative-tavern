@@ -166,7 +166,7 @@ async function startIsolatedStack() {
 async function main() {
   const urls = reuseServer
     ? {
-        apiUrl: process.env.INTAVERN_E2E_API_URL ?? 'http://127.0.0.1:3000',
+        apiUrl: process.env.INTAVERN_E2E_API_URL ?? 'http://127.0.0.1:3100',
         webUrl: process.env.INTAVERN_E2E_BASE_URL ?? 'http://127.0.0.1:5173',
       }
     : await startIsolatedStack()

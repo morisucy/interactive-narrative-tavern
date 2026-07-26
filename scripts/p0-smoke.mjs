@@ -15,7 +15,7 @@ function requireLoopbackApiUrl(value) {
   return url.origin
 }
 
-const baseUrl = requireLoopbackApiUrl(process.env.API_BASE_URL ?? 'http://127.0.0.1:3000')
+const baseUrl = requireLoopbackApiUrl(process.env.API_BASE_URL ?? 'http://127.0.0.1:3100')
 const requestTimeoutMs = Number(process.env.P0_SMOKE_REQUEST_TIMEOUT_MS ?? 5_000)
 if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs < 1) {
   throw new Error('P0_SMOKE_REQUEST_TIMEOUT_MS must be a positive number')

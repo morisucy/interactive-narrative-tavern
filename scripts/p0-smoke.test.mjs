@@ -33,7 +33,7 @@ test('P0 smoke rejects an invalid request timeout before making a request', asyn
       cwd: root,
       env: {
         ...process.env,
-        API_BASE_URL: 'http://127.0.0.1:3000',
+        API_BASE_URL: 'http://127.0.0.1:3100',
         P0_SMOKE_REQUEST_TIMEOUT_MS: '0',
       },
     }),

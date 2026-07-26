@@ -12,5 +12,5 @@ WORKDIR /app
 
 COPY --from=build /workspace/target/interactive-narrative-tavern-server.jar /app/server.jar
 
-EXPOSE 3000
+EXPOSE 3100
 ENTRYPOINT ["java", "-jar", "/app/server.jar"]

@@ -442,7 +442,7 @@ export function createCutover({
   function migrate(state) {
     const jar = join(config.ROOT_DIR, 'apps/server-java/target/interactive-narrative-tavern-server.jar');
     if (!existsSync(jar)) throw new Error(`Java migration JAR is missing after the build gate: ${jar}`);
-    runCommand('bash', ['-lc', `set -a; source ${shellQuote(join(config.ROOT_DIR, 'apps/server-java/.env'))}; set +a; exec java -jar ${shellQuote(jar)} --spring.main.web-application-type=none --intavern.generation-recovery.scheduling-enabled=false --intavern.cutover.migration-only=true`], { cwd: config.ROOT_DIR });
+    runCommand('bash', ['-lc', `set -a; source ${shellQuote(join(config.ROOT_DIR, 'apps/server-java/.env'))}; set +a; exec java -jar ${shellQuote(jar)} --spring.main.web-application-type=none --intavern.runtime.role=API --intavern.generation-recovery.scheduling-enabled=false --intavern.cutover.migration-only=true`], { cwd: config.ROOT_DIR });
     runCommand('psql', [...postgresArgs(config), '-v', `cutover_run_id=${state.runId}`, '-f', join(config.ROOT_DIR, 'scripts/sql/java-cutover-reconcile.sql')], withDbEnv(config));
     state.migration = { flywayAndStartupImport: true, reconciliation: true, completedAt: now() };
     saveState(state);

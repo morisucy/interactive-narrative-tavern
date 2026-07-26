@@ -64,6 +64,8 @@ test('replay Java environment cannot inherit external Spring or JVM overrides', 
   assert.equal(env.SPRING_DATASOURCE_URL, 'jdbc:postgresql://127.0.0.1:49152/intavern_legacy_replay');
   assert.equal(env.SPRING_DATASOURCE_USERNAME, 'intavern_replay');
   assert.equal(env.SPRING_DATASOURCE_PASSWORD, 'isolated-password');
+  assert.equal(env.INTAVERN_RUNTIME_ROLE, 'API');
+  assert.equal(env.INTAVERN_GENERATION_JOB_SCHEDULING_ENABLED, 'false');
   assert.equal(env.SPRING_FLYWAY_URL, undefined);
   assert.equal(env.SPRING_APPLICATION_JSON, undefined);
   assert.equal(env.JAVA_TOOL_OPTIONS, undefined);

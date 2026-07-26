@@ -127,6 +127,8 @@ export function createReplayJavaEnvironment(baseEnv, datasourceUrl, password) {
     INTAVERN_ADMIN_BOOTSTRAP_ENABLED: 'false',
     INTAVERN_EMAIL_VERIFICATION_BYPASS: 'false',
     INTAVERN_TEST_CONSOLE_ENABLED: 'false',
+    INTAVERN_RUNTIME_ROLE: 'API',
+    INTAVERN_GENERATION_JOB_SCHEDULING_ENABLED: 'false',
   };
 }
 
@@ -263,6 +265,7 @@ function runFlywayThroughJava(port, password) {
       '--spring.flyway.baseline-version=1',
       '--intavern.cutover.migration-only=true',
       '--intavern.reference-data.import-enabled=false',
+      '--intavern.runtime.role=API',
       '--intavern.generation-recovery.scheduling-enabled=false',
     ],
     {

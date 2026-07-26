@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import process from 'node:process'
 
 const EXPECTED_DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
-const DEFAULT_API_BASE_URL = 'http://127.0.0.1:3000'
+const DEFAULT_API_BASE_URL = 'http://127.0.0.1:3100'
 const DEFAULT_MODEL = 'deepseek-chat'
 const DEFAULT_WORLD_CODE = 'NEON_ABYSS'
 const PROVIDER_TTL_SECONDS = 900

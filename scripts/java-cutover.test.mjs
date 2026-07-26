@@ -31,7 +31,7 @@ function fakeConfig(runtimeDir) {
     POSTGRES_DB: 'intavern',
     POSTGRES_USER: 'intavern',
     POSTGRES_PASSWORD: 'secret',
-    API_BASE_URL: 'http://127.0.0.1:3000',
+    API_BASE_URL: 'http://127.0.0.1:3100',
     WEB_BASE_URL: 'http://127.0.0.1:5173',
     MINIO_BACKUP_ENABLED: 'false',
     CUTOVER_E2E_COMMAND: 'true',
@@ -157,6 +157,15 @@ test('a successful cutover records every stage and removes the maintenance lock'
   assert.equal(state.finalEvidence.gitRevision, 'abc123');
   assert.ok(existsSync(join(runtimeDir, 'reports', `${state.runId}.json`)));
   assert.ok(scripted.commands.some((command) => command.join(' ').includes('mvn -f')));
+  const migrationCommand = scripted.commands.find(
+    (command) => command[0] === 'bash' && command.join(' ').includes('migration-only=true'),
+  );
+  assert.match(migrationCommand.join(' '), /--intavern\.runtime\.role=API/);
+  assert.match(migrationCommand.join(' '), /--intavern\.generation-recovery\.scheduling-enabled=false/);
+  const deploymentCommand = scripted.commands.find(
+    (command) => command[0] === 'bash' && command.some((part) => part.endsWith('stack-deploy.sh')),
+  );
+  assert.doesNotMatch(deploymentCommand.join(' '), /intavern\.runtime\.role/);
 });
 
 test('resume continues a failed migration without repeating completed checkpoints', () => {

@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
 
-const apiUrl = process.env.INTAVERN_E2E_API_URL ?? 'http://127.0.0.1:3000'
+const apiUrl = process.env.INTAVERN_E2E_API_URL ?? 'http://127.0.0.1:3100'
 const adminPassword = process.env.INTAVERN_E2E_ADMIN_PASSWORD ?? 'Admin123456!'
 
 type Envelope<T> = { data?: T; code?: string; message?: string }
