@@ -27,6 +27,13 @@ exports_list.txt
 playwright-report/
 test-results/
 
+# Local-only development scratch and tooling
+scratch.js
+scratch.cjs
+test-ui.js
+.claude/
+*.dump
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
