@@ -46,7 +46,10 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+  webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+  properties = "intavern.mail-job.runner.max-attempts=1"
+)
 class PasswordResetIntegrationTest {
 
   @Container
@@ -68,6 +71,9 @@ class PasswordResetIntegrationTest {
 
   @Autowired
   private AccountMailDeliveryStatusService deliveryStatusService;
+
+  @Autowired
+  private AccountMailDeliveryJobRunner mailJobRunner;
 
   @MockBean
   private AccountMailDelivery mailDelivery;
@@ -107,7 +113,7 @@ class PasswordResetIntegrationTest {
     assertThat(OBJECT_MAPPER.readTree(known.body()).path("data"))
       .isEqualTo(OBJECT_MAPPER.readTree(unknown.body()).path("data"));
 
-    AccountMailDeliveryCommand command = awaitDelivery();
+    AccountMailDeliveryCommand command = runSuccessfulPasswordResetDelivery(accountId);
     assertThat(command.accountId()).isEqualTo(accountId);
     assertThat(command.purpose()).isEqualTo(MailDeliveryPurpose.PASSWORD_RESET);
     assertThat(command.recipient()).isEqualTo(email);
@@ -160,9 +166,9 @@ class PasswordResetIntegrationTest {
   @Test
   void oneResetTokenCanOnlyBeConfirmedOnceConcurrently() throws Exception {
     String email = uniqueEmail("concurrent");
-    insertAccount(email, "OldPassword123!");
+    String accountId = insertAccount(email, "OldPassword123!");
     requestReset(email);
-    String rawToken = awaitDelivery().rawToken();
+    String rawToken = runSuccessfulPasswordResetDelivery(accountId).rawToken();
     CountDownLatch start = new CountDownLatch(1);
 
     try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
@@ -179,7 +185,7 @@ class PasswordResetIntegrationTest {
     String email = uniqueEmail("login-race");
     String accountId = insertAccount(email, "OldPassword123!");
     requestReset(email);
-    String rawToken = awaitDelivery().rawToken();
+    String rawToken = runSuccessfulPasswordResetDelivery(accountId).rawToken();
     CountDownLatch loginHoldingAccountLock = new CountDownLatch(1);
     CountDownLatch releaseLogin = new CountDownLatch(1);
     doAnswer(invocation -> {
@@ -236,21 +242,36 @@ class PasswordResetIntegrationTest {
       case PERMANENT -> "PERMANENT_FAILED";
       case INDETERMINATE -> "DELIVERY_INDETERMINATE";
     };
+    String expectedJobStatus = switch (failureClass) {
+      case TRANSIENT, PERMANENT -> "DEAD_LETTER";
+      case INDETERMINATE -> "RECONCILIATION_REQUIRED";
+    };
+    String expectedTerminalReason = failureClass == MailDeliveryFailureClass.TRANSIENT
+      ? "MAIL_RETRY_EXHAUSTED"
+      : errorCode;
 
     HttpResponse<String> response = requestReset(email);
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(OBJECT_MAPPER.readTree(response.body()).at("/data/accepted").asBoolean()).isTrue();
-    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-      assertThat(jdbcTemplate.queryForMap("""
-        SELECT "status", "failureClass", "attemptCount", "lastErrorCode"
-        FROM "AccountMailDelivery"
-        WHERE "userId" = ? AND "kind" = 'PASSWORD_RESET'
-        """, accountId))
-        .containsEntry("status", expectedStatus)
-        .containsEntry("failureClass", failureClass.name())
-        .containsEntry("attemptCount", 1)
-        .containsEntry("lastErrorCode", errorCode)
-    );
+    String deliveryId = runPasswordResetDelivery(accountId);
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "status", "failureClass", "attemptCount", "lastErrorCode", "terminalReasonCode"
+      FROM "AccountMailDelivery"
+      WHERE "id" = ?
+      """, deliveryId))
+      .containsEntry("status", expectedStatus)
+      .containsEntry("failureClass", failureClass.name())
+      .containsEntry("attemptCount", 1)
+      .containsEntry("lastErrorCode", errorCode)
+      .containsEntry("terminalReasonCode", expectedTerminalReason);
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "status", "lastFailureClass", "lastErrorCode"
+      FROM "AccountMailDeliveryJob"
+      WHERE "deliveryId" = ?
+      """, deliveryId))
+      .containsEntry("status", expectedJobStatus)
+      .containsEntry("lastFailureClass", failureClass.name())
+      .containsEntry("lastErrorCode", errorCode);
   }
 
   @Test
@@ -263,16 +284,25 @@ class PasswordResetIntegrationTest {
     HttpResponse<String> response = requestReset(email);
 
     assertThat(response.statusCode()).isEqualTo(200);
-    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-      assertThat(jdbcTemplate.queryForMap("""
-        SELECT "status", "failureClass", "lastErrorCode"
-        FROM "AccountMailDelivery"
-        WHERE "userId" = ? AND "kind" = 'PASSWORD_RESET'
-        """, accountId))
-        .containsEntry("status", "DELIVERY_INDETERMINATE")
-        .containsEntry("failureClass", "INDETERMINATE")
-        .containsEntry("lastErrorCode", "MAIL_DELIVERY_UNCLASSIFIED")
-    );
+    String deliveryId = runPasswordResetDelivery(accountId);
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "status", "failureClass", "attemptCount", "lastErrorCode", "terminalReasonCode"
+      FROM "AccountMailDelivery"
+      WHERE "id" = ?
+      """, deliveryId))
+      .containsEntry("status", "DELIVERY_INDETERMINATE")
+      .containsEntry("failureClass", "INDETERMINATE")
+      .containsEntry("attemptCount", 1)
+      .containsEntry("lastErrorCode", "MAIL_DELIVERY_UNCLASSIFIED")
+      .containsEntry("terminalReasonCode", "MAIL_DELIVERY_UNCLASSIFIED");
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "status", "lastFailureClass", "lastErrorCode"
+      FROM "AccountMailDeliveryJob"
+      WHERE "deliveryId" = ?
+      """, deliveryId))
+      .containsEntry("status", "RECONCILIATION_REQUIRED")
+      .containsEntry("lastFailureClass", "INDETERMINATE")
+      .containsEntry("lastErrorCode", "MAIL_DELIVERY_UNCLASSIFIED");
   }
 
   @Test
@@ -280,15 +310,18 @@ class PasswordResetIntegrationTest {
     String email = uniqueEmail("delivery-retention");
     String accountId = insertAccount(email, "OldPassword123!");
     requestReset(email);
-    AccountMailDeliveryCommand command = awaitDelivery();
+    AccountMailDeliveryCommand command = runSuccessfulPasswordResetDelivery(accountId);
 
-    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-      assertThat(jdbcTemplate.queryForObject(
-        "SELECT \"status\" FROM \"AccountMailDelivery\" WHERE \"id\" = ?",
-        String.class,
-        command.deliveryId()
-      )).isEqualTo("SENT")
-    );
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"status\" FROM \"AccountMailDelivery\" WHERE \"id\" = ?",
+      String.class,
+      command.deliveryId()
+    )).isEqualTo("SENT");
+    assertThat(jdbcTemplate.queryForObject(
+      "SELECT \"status\" FROM \"AccountMailDeliveryJob\" WHERE \"deliveryId\" = ?",
+      String.class,
+      command.deliveryId()
+    )).isEqualTo("COMPLETED");
     deliveryStatusService.markSent(command.deliveryId(), Instant.now());
     assertThatThrownBy(() -> deliveryStatusService.markFailure(
       command.deliveryId(),
@@ -330,9 +363,24 @@ class PasswordResetIntegrationTest {
     return accountId;
   }
 
-  private AccountMailDeliveryCommand awaitDelivery() {
-    await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(deliveries).isNotEmpty());
-    return deliveries.remove();
+  private AccountMailDeliveryCommand runSuccessfulPasswordResetDelivery(String accountId) {
+    String deliveryId = runPasswordResetDelivery(accountId);
+    assertThat(deliveries).hasSize(1);
+    AccountMailDeliveryCommand command = deliveries.remove();
+    assertThat(command.deliveryId()).isEqualTo(deliveryId);
+    return command;
+  }
+
+  private String runPasswordResetDelivery(String accountId) {
+    List<String> deliveryIds = jdbcTemplate.queryForList("""
+      SELECT "id"
+      FROM "AccountMailDelivery"
+      WHERE "userId" = ? AND "kind" = 'PASSWORD_RESET'
+      """, String.class, accountId);
+    assertThat(deliveryIds).singleElement();
+    String deliveryId = deliveryIds.getFirst();
+    assertThat(mailJobRunner.runDelivery(deliveryId)).isTrue();
+    return deliveryId;
   }
 
   private HttpResponse<String> requestReset(String email) throws Exception {

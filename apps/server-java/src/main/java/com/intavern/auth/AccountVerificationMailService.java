@@ -5,6 +5,7 @@ import com.intavern.auth.persistence.AuthAccountRecord;
 import com.intavern.auth.persistence.AuthMapper;
 import com.intavern.auth.persistence.VerificationMailDeliveryInsert;
 import com.intavern.auth.persistence.VerificationMailDeliveryRecord;
+import com.intavern.auth.persistence.VerificationMailReplacementCandidate;
 import com.intavern.common.error.BusinessException;
 import com.intavern.common.error.ErrorCode;
 import com.intavern.config.EmailVerificationProperties;
@@ -13,33 +14,22 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.task.SyncTaskExecutor;
-import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import static com.intavern.common.persistence.DatabaseTime.atMillisecondPrecision;
 
 @Service
 public class AccountVerificationMailService {
-
-  private static final Logger LOGGER = LoggerFactory.getLogger(AccountVerificationMailService.class);
-  private static final String DELIVERY_QUEUE_REJECTED = "DELIVERY_QUEUE_REJECTED";
-  private static final String DELIVERY_STATE_UNCONFIRMED = "DELIVERY_STATE_UNCONFIRMED";
-  private static final String MAIL_DELIVERY_UNCLASSIFIED = "MAIL_DELIVERY_UNCLASSIFIED";
 
   private final AuthMapper authMapper;
   private final TokenService tokenService;
   private final Clock clock;
   private final long tokenTtlSeconds;
   private final long resendCooldownSeconds;
-  private final AccountMailDelivery mailDelivery;
-  private final AccountMailDeliveryStatusService deliveryStatusService;
-  private final TaskExecutor deliveryExecutor;
+  private final AccountMailDeliveryQueue deliveryQueue;
+  private final AccountMailDeliveryJobService deliveryJobs;
 
   @Autowired
   public AccountVerificationMailService(
@@ -47,9 +37,7 @@ public class AccountVerificationMailService {
     TokenService tokenService,
     Clock clock,
     EmailVerificationProperties properties,
-    AccountMailDelivery mailDelivery,
-    AccountMailDeliveryStatusService deliveryStatusService,
-    @Qualifier("verificationDeliveryExecutor") TaskExecutor deliveryExecutor
+    AccountMailDeliveryJobService deliveryJobs
   ) {
     this(
       authMapper,
@@ -57,9 +45,8 @@ public class AccountVerificationMailService {
       clock,
       properties.tokenTtlSeconds(),
       properties.resendCooldownSeconds(),
-      mailDelivery,
-      deliveryStatusService,
-      deliveryExecutor
+      deliveryJobs,
+      deliveryJobs
     );
   }
 
@@ -69,33 +56,35 @@ public class AccountVerificationMailService {
     Clock clock,
     long tokenTtlSeconds,
     long resendCooldownSeconds,
-    AccountMailDelivery mailDelivery,
-    AccountMailDeliveryStatusService deliveryStatusService
+    AccountMailDeliveryQueue deliveryQueue
   ) {
     this(
-      authMapper, tokenService, clock, tokenTtlSeconds, resendCooldownSeconds,
-      mailDelivery, deliveryStatusService, new SyncTaskExecutor()
+      authMapper,
+      tokenService,
+      clock,
+      tokenTtlSeconds,
+      resendCooldownSeconds,
+      deliveryQueue,
+      null
     );
   }
 
-  AccountVerificationMailService(
+  private AccountVerificationMailService(
     AuthMapper authMapper,
     TokenService tokenService,
     Clock clock,
     long tokenTtlSeconds,
     long resendCooldownSeconds,
-    AccountMailDelivery mailDelivery,
-    AccountMailDeliveryStatusService deliveryStatusService,
-    TaskExecutor deliveryExecutor
+    AccountMailDeliveryQueue deliveryQueue,
+    AccountMailDeliveryJobService deliveryJobs
   ) {
     this.authMapper = authMapper;
     this.tokenService = tokenService;
     this.clock = clock;
     this.tokenTtlSeconds = tokenTtlSeconds;
     this.resendCooldownSeconds = resendCooldownSeconds;
-    this.mailDelivery = mailDelivery;
-    this.deliveryStatusService = deliveryStatusService;
-    this.deliveryExecutor = deliveryExecutor;
+    this.deliveryQueue = deliveryQueue;
+    this.deliveryJobs = deliveryJobs;
   }
 
   void queueInitial(String accountId, String email, Instant createdAt) {
@@ -112,8 +101,11 @@ public class AccountVerificationMailService {
     if (!"PENDING_VERIFICATION".equals(account.status())) {
       throw new BusinessException(ErrorCode.CONFLICT);
     }
+    if (authMapper.hasVerificationReconciliationRequired(accountId)) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
 
-    Instant now = clock.instant();
+    Instant now = atMillisecondPrecision(clock.instant());
     authMapper.findLatestVerificationMailDelivery(accountId).ifPresent(latest -> {
       if (latest.createdAt().plusSeconds(resendCooldownSeconds).isAfter(now)) {
         throw new BusinessException(ErrorCode.RATE_LIMITED);
@@ -130,7 +122,78 @@ public class AccountVerificationMailService {
     return authMapper.listVerificationMailDeliveries(accountId);
   }
 
+  /**
+   * Ensures a fresh verification Delivery exists after a human has established
+   * that the quarantined Delivery was not sent. This path intentionally does
+   * not use the resend cooldown because reconciliation already supplies the
+   * evidence and audit boundary.
+   */
+  @Transactional
+  public VerificationMailDeliveryRecord replaceAfterConfirmedNotSent(
+    String deliveryId,
+    String accountId
+  ) {
+    authMapper.lockUnusedVerificationTokens(accountId);
+    AuthAccountRecord account = authMapper.findAccountByIdForUpdate(accountId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (!"PENDING_VERIFICATION".equals(account.status())) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+
+    VerificationMailDeliveryRecord latest = authMapper.findLatestVerificationMailDelivery(accountId)
+      .orElseThrow(() -> new BusinessException(ErrorCode.CONFLICT));
+    if (!deliveryId.equals(latest.deliveryId())) {
+      throw new BusinessException(ErrorCode.CONFLICT);
+    }
+
+    Instant now = atMillisecondPrecision(clock.instant());
+    authMapper.invalidateUnusedVerificationTokens(accountId, now);
+    return queue(accountId, account.email(), now, deliveryId);
+  }
+
+  @Transactional
+  public boolean replaceUnavailable(
+    AccountMailDeliveryJobClaim claim,
+    String terminalReasonCode
+  ) {
+    if (deliveryJobs == null) {
+      throw new IllegalStateException("Persisted Account Mail Delivery Jobs are unavailable");
+    }
+    VerificationMailReplacementCandidate candidate =
+      authMapper.findVerificationMailReplacementCandidate(claim.deliveryId()).orElse(null);
+    if (candidate == null) {
+      return false;
+    }
+
+    authMapper.lockUnusedVerificationTokens(candidate.accountId());
+    AuthAccountRecord account = authMapper.findAccountByIdForUpdate(candidate.accountId()).orElse(null);
+    boolean shouldReplace = account != null
+      && "PENDING_VERIFICATION".equals(account.status())
+      && authMapper.findLatestVerificationMailDelivery(candidate.accountId())
+        .map(latest -> claim.deliveryId().equals(latest.deliveryId()))
+        .orElse(false);
+    Instant now = atMillisecondPrecision(clock.instant());
+    deliveryJobs.closeUnavailableVerification(claim, shouldReplace, terminalReasonCode);
+    if (!shouldReplace) {
+      return true;
+    }
+
+    authMapper.invalidateUnusedVerificationTokens(candidate.accountId(), now);
+    queue(candidate.accountId(), candidate.email(), now, claim.deliveryId());
+    return true;
+  }
+
   private VerificationMailDeliveryRecord queue(String accountId, String email, Instant createdAt) {
+    return queue(accountId, email, createdAt, null);
+  }
+
+  private VerificationMailDeliveryRecord queue(
+    String accountId,
+    String email,
+    Instant createdAt,
+    String replacesDeliveryId
+  ) {
+    createdAt = atMillisecondPrecision(createdAt);
     String verificationToken = tokenService.newRefreshToken();
     String tokenId = UUID.randomUUID().toString();
     String deliveryId = UUID.randomUUID().toString();
@@ -147,109 +210,20 @@ public class AccountVerificationMailService {
       accountId,
       tokenId,
       expiresAt,
+      replacesDeliveryId,
       createdAt
     ));
-    deliverAfterCommit(deliveryId, accountId, email, verificationToken, expiresAt);
+    deliveryQueue.enqueue(new AccountMailDeliveryCommand(
+      deliveryId,
+      accountId,
+      MailDeliveryPurpose.EMAIL_VERIFICATION,
+      tokenId,
+      email,
+      verificationToken,
+      expiresAt
+    ));
     return new VerificationMailDeliveryRecord(
       deliveryId, accountId, "PENDING", null, 0, null, null, expiresAt, createdAt, createdAt
     );
-  }
-
-  private void deliverAfterCommit(
-    String deliveryId,
-    String accountId,
-    String email,
-    String token,
-    Instant expiresAt
-  ) {
-    Runnable submit = () -> submitDelivery(deliveryId, accountId, email, token, expiresAt);
-    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-      submit.run();
-      return;
-    }
-    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-      @Override
-      public void afterCommit() {
-        submit.run();
-      }
-    });
-  }
-
-  private void submitDelivery(
-    String deliveryId,
-    String accountId,
-    String email,
-    String token,
-    Instant expiresAt
-  ) {
-    try {
-      deliveryExecutor.execute(() -> attemptDelivery(deliveryId, accountId, email, token, expiresAt));
-    } catch (RuntimeException exception) {
-      LOGGER.error("Verification mail delivery queue rejected deliveryId={}", deliveryId);
-      markFailure(
-        deliveryId,
-        MailDeliveryFailureClass.TRANSIENT,
-        DELIVERY_QUEUE_REJECTED,
-        clock.instant()
-      );
-    }
-  }
-
-  private void attemptDelivery(
-    String deliveryId,
-    String accountId,
-    String email,
-    String token,
-    Instant expiresAt
-  ) {
-    Instant attemptedAt = clock.instant();
-    try {
-      mailDelivery.deliver(new AccountMailDeliveryCommand(
-        deliveryId, accountId, MailDeliveryPurpose.EMAIL_VERIFICATION, email, token, expiresAt
-      ));
-    } catch (MailDeliveryFailure failure) {
-      LOGGER.warn(
-        "Verification mail delivery failed deliveryId={} failureClass={} errorCode={}",
-        deliveryId,
-        failure.failureClass(),
-        failure.errorCode()
-      );
-      markFailure(deliveryId, failure.failureClass(), failure.errorCode(), attemptedAt);
-      return;
-    } catch (RuntimeException exception) {
-      LOGGER.warn("Verification mail delivery failed without a classification deliveryId={}", deliveryId);
-      markFailure(
-        deliveryId,
-        MailDeliveryFailureClass.INDETERMINATE,
-        MAIL_DELIVERY_UNCLASSIFIED,
-        attemptedAt
-      );
-      return;
-    }
-    try {
-      deliveryStatusService.markSent(deliveryId, attemptedAt);
-    } catch (RuntimeException exception) {
-      // Sending succeeded, but persistence may or may not have committed the SENT decision.
-      LOGGER.error("Verification mail sent but status update failed deliveryId={}", deliveryId);
-      markFailure(
-        deliveryId,
-        MailDeliveryFailureClass.INDETERMINATE,
-        DELIVERY_STATE_UNCONFIRMED,
-        attemptedAt
-      );
-    }
-  }
-
-  private void markFailure(
-    String deliveryId,
-    MailDeliveryFailureClass failureClass,
-    String errorCode,
-    Instant attemptedAt
-  ) {
-    try {
-      deliveryStatusService.markFailure(deliveryId, failureClass, errorCode, attemptedAt);
-    } catch (RuntimeException exception) {
-      LOGGER.error("Verification mail failure status update failed deliveryId={}", deliveryId);
-    }
   }
 }

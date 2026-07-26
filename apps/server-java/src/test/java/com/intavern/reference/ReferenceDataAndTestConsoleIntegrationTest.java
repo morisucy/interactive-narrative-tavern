@@ -1,10 +1,10 @@
 package com.intavern.reference;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.intavern.auth.AccountMailDeliveryJobRunner;
 import com.intavern.auth.MailCapabilityHealth;
 import com.intavern.reference.persistence.ConfigurationRevisionRecord;
 import java.net.CookieManager;
@@ -13,7 +13,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +46,9 @@ class ReferenceDataAndTestConsoleIntegrationTest {
 
   @Autowired
   private MailCapabilityHealth mailCapabilityHealth;
+
+  @Autowired
+  private AccountMailDeliveryJobRunner mailJobRunner;
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
@@ -341,22 +343,34 @@ class ReferenceDataAndTestConsoleIntegrationTest {
     );
     assertThat(requested.statusCode()).as(requested.body()).isEqualTo(200);
 
-    await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-      assertThat(jdbcTemplate.queryForMap("""
-        SELECT "status", "failureClass", "lastErrorCode"
-        FROM "AccountMailDelivery"
-        WHERE "userId" = ? AND "kind" = 'PASSWORD_RESET'
-        ORDER BY "createdAt" DESC, "id" DESC
-        LIMIT 1
-        """, accountId))
-        .containsEntry("status", "RETRYABLE_FAILED")
-        .containsEntry("failureClass", "TRANSIENT")
-        .containsEntry("lastErrorCode", "TEST_MAIL_TRANSIENT");
-      assertThat(mailCapabilityHealth.snapshot().status())
-        .isEqualTo(MailCapabilityHealth.Status.DEGRADED);
-      assertThat(mailCapabilityHealth.snapshot().reason())
-        .isEqualTo(MailCapabilityHealth.Reason.DELIVERY_FAILED);
-    });
+    String deliveryId = jdbcTemplate.queryForObject("""
+      SELECT "id"
+      FROM "AccountMailDelivery"
+      WHERE "userId" = ? AND "kind" = 'PASSWORD_RESET'
+      ORDER BY "createdAt" DESC, "id" DESC
+      LIMIT 1
+      """, String.class, accountId);
+    assertThat(mailJobRunner.runDelivery(deliveryId)).isTrue();
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "status", "failureClass", "lastErrorCode"
+      FROM "AccountMailDelivery"
+      WHERE "id" = ?
+      """, deliveryId))
+      .containsEntry("status", "PENDING")
+      .containsEntry("failureClass", null)
+      .containsEntry("lastErrorCode", null);
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "status", "lastFailureClass", "lastErrorCode"
+      FROM "AccountMailDeliveryJob"
+      WHERE "deliveryId" = ?
+      """, deliveryId))
+      .containsEntry("status", "READY")
+      .containsEntry("lastFailureClass", "TRANSIENT")
+      .containsEntry("lastErrorCode", "TEST_MAIL_TRANSIENT");
+    assertThat(mailCapabilityHealth.snapshot().status())
+      .isEqualTo(MailCapabilityHealth.Status.DEGRADED);
+    assertThat(mailCapabilityHealth.snapshot().reason())
+      .isEqualTo(MailCapabilityHealth.Reason.DELIVERY_FAILED);
 
     JsonNode console = OBJECT_MAPPER.readTree(authorizedGet(
       "/api/v1/admin/test-console",

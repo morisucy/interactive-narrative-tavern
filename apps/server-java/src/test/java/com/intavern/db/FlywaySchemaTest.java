@@ -24,6 +24,9 @@ class FlywaySchemaTest {
     "User",
     "AuthSession",
     "AccountMailDelivery",
+    "AccountMailDeliveryJob",
+    "AccountMailDeliveryPayload",
+    "AccountMailDeliveryReconciliation",
     "AccountPasswordResetToken",
     "Permission",
     "RoleDefinition",
@@ -68,7 +71,9 @@ class FlywaySchemaTest {
       migrationSql("db/migration/V21__m1_fast_local_model_profile.sql"),
       migrationSql("db/migration/V33__account_verification_mail_delivery.sql"),
       migrationSql("db/migration/V34__account_password_reset.sql"),
-      migrationSql("db/migration/V35__classify_account_mail_delivery_failures.sql")
+      migrationSql("db/migration/V35__classify_account_mail_delivery_failures.sql"),
+      migrationSql("db/migration/V36__account_mail_delivery_jobs.sql"),
+      migrationSql("db/migration/V38__account_mail_delivery_reconciliation.sql")
     );
     for (String tableName : REQUIRED_TABLES) {
       assertThat(sql).contains("CREATE TABLE \"" + tableName + "\"");
@@ -162,6 +167,423 @@ class FlywaySchemaTest {
           WHERE "id" = 'v35-mail-delivery'
           """))
           .hasMessageContaining("AccountMailDelivery_failure_state_check");
+      }
+    }
+  }
+
+  @Test
+  void v36QuarantinesLegacyPendingMailAndEnforcesRecoverableJobShape() throws Exception {
+    try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+      postgres.start();
+
+      Flyway.configure()
+        .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+        .locations("classpath:db/migration")
+        .target("35")
+        .load()
+        .migrate();
+
+      try (Connection connection = DriverManager.getConnection(
+        postgres.getJdbcUrl(),
+        postgres.getUsername(),
+        postgres.getPassword()
+      ); Statement statement = connection.createStatement()) {
+        statement.executeUpdate("""
+          INSERT INTO "User" ("id", "nickname", "updatedAt")
+          VALUES ('v36-mail-user', 'V36 mail fixture', CURRENT_TIMESTAMP)
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "AccountVerificationToken" (
+            "id", "userId", "tokenHash", "expiresAt", "usedAt", "invalidatedAt", "createdAt"
+          ) VALUES
+            ('v36-token-pending', 'v36-mail-user', 'v36-token-hash-pending',
+             CURRENT_TIMESTAMP + INTERVAL '1 hour', NULL, NULL, CURRENT_TIMESTAMP),
+            ('v36-token-sent', 'v36-mail-user', 'v36-token-hash-sent',
+             CURRENT_TIMESTAMP + INTERVAL '1 hour', CURRENT_TIMESTAMP, NULL, CURRENT_TIMESTAMP),
+            ('v36-token-failed', 'v36-mail-user', 'v36-token-hash-failed',
+             CURRENT_TIMESTAMP + INTERVAL '1 hour', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "AccountMailDelivery" (
+            "id", "userId", "verificationTokenId", "tokenReferenceId", "kind", "status",
+            "attemptCount", "lastAttemptAt", "lastErrorCode", "failureClass",
+            "expiresAt", "createdAt", "updatedAt"
+          ) VALUES
+            ('v36-delivery-pending', 'v36-mail-user', 'v36-token-pending', 'v36-token-pending',
+             'EMAIL_VERIFICATION', 'PENDING', 0, NULL, NULL, NULL,
+             CURRENT_TIMESTAMP + INTERVAL '1 hour', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+            ('v36-delivery-sent', 'v36-mail-user', 'v36-token-sent', 'v36-token-sent',
+             'EMAIL_VERIFICATION', 'SENT', 1, CURRENT_TIMESTAMP, NULL, NULL,
+             CURRENT_TIMESTAMP + INTERVAL '1 hour', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+            ('v36-delivery-failed', 'v36-mail-user', 'v36-token-failed', 'v36-token-failed',
+             'EMAIL_VERIFICATION', 'RETRYABLE_FAILED', 1, CURRENT_TIMESTAMP,
+             'SMTP_CONNECTIVITY_FAILURE', 'TRANSIENT',
+             CURRENT_TIMESTAMP + INTERVAL '1 hour', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          """);
+      }
+
+      Flyway.configure()
+        .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+        .locations("classpath:db/migration")
+        .target("36")
+        .load()
+        .migrate();
+
+      try (Connection connection = DriverManager.getConnection(
+        postgres.getJdbcUrl(),
+        postgres.getUsername(),
+        postgres.getPassword()
+      ); Statement statement = connection.createStatement()) {
+        assertThat(queryString(connection, """
+          SELECT "status" || ':' || "failureClass" || ':' || "lastErrorCode" || ':' || "terminalReasonCode"
+          FROM "AccountMailDelivery"
+          WHERE "id" = 'v36-delivery-pending'
+          """))
+          .isEqualTo(
+            "DELIVERY_INDETERMINATE:INDETERMINATE:" +
+              "LEGACY_RECOVERY_STATE_UNKNOWN:LEGACY_RECOVERY_STATE_UNKNOWN"
+          );
+        assertThat(queryStrings(connection, """
+          SELECT "deliveryId" || ':' || "status"
+          FROM "AccountMailDeliveryJob"
+          ORDER BY "deliveryId"
+          """))
+          .containsExactly(
+            "v36-delivery-failed:DEAD_LETTER",
+            "v36-delivery-pending:RECONCILIATION_REQUIRED",
+            "v36-delivery-sent:COMPLETED"
+          );
+        assertThat(queryString(connection, """
+          SELECT COUNT(*)::text
+          FROM "AccountMailDelivery" delivery
+          LEFT JOIN "AccountMailDeliveryJob" job ON job."deliveryId" = delivery."id"
+          WHERE job."deliveryId" IS NULL
+          """))
+          .as("every pre-V36 delivery has one terminal job")
+          .isEqualTo("0");
+        assertThat(queryString(connection, "SELECT COUNT(*)::text FROM \"AccountMailDeliveryPayload\""))
+          .as("legacy rows cannot manufacture a recoverable plaintext payload")
+          .isEqualTo("0");
+        assertThat(queryString(connection, """
+          SELECT pg_get_constraintdef(oid)
+          FROM pg_constraint
+          WHERE conrelid = '"AccountMailDelivery"'::regclass
+            AND conname = 'AccountMailDelivery_status_check'
+          """))
+          .contains("SUPERSEDED")
+          .contains("EXPIRED");
+
+        statement.executeUpdate("""
+          UPDATE "AccountVerificationToken"
+          SET "invalidatedAt" = CURRENT_TIMESTAMP
+          WHERE "id" = 'v36-token-pending'
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "AccountVerificationToken" (
+            "id", "userId", "tokenHash", "expiresAt", "createdAt"
+          ) VALUES (
+            'v36-token-successor', 'v36-mail-user', 'v36-token-hash-successor',
+            CURRENT_TIMESTAMP + INTERVAL '1 hour', CURRENT_TIMESTAMP
+          )
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "AccountMailDelivery" (
+            "id", "userId", "verificationTokenId", "tokenReferenceId", "kind", "status",
+            "attemptCount", "expiresAt", "replacesDeliveryId", "createdAt", "updatedAt"
+          ) VALUES (
+            'v36-delivery-successor', 'v36-mail-user', 'v36-token-successor', 'v36-token-successor',
+            'EMAIL_VERIFICATION', 'PENDING', 0, CURRENT_TIMESTAMP + INTERVAL '1 hour',
+            'v36-delivery-failed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+          )
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "AccountMailDeliveryJob" (
+            "deliveryId", "status", "nextAttemptAt", "createdAt", "updatedAt"
+          ) VALUES (
+            'v36-delivery-successor', 'READY', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+          )
+          """);
+        statement.executeUpdate("""
+          INSERT INTO "AccountMailDeliveryPayload" (
+            "deliveryId", "formatVersion", "keyId", "nonce", "ciphertext", "recoverableUntil", "createdAt"
+          ) VALUES (
+            'v36-delivery-successor', 1, 'local-mail-key',
+            decode('00112233445566778899aabb', 'hex'),
+            decode('00112233445566778899aabbccddeeff', 'hex'),
+            CURRENT_TIMESTAMP + INTERVAL '30 minutes', CURRENT_TIMESTAMP
+          )
+          """);
+
+        assertThatThrownBy(() -> statement.executeUpdate("""
+          UPDATE "AccountMailDeliveryJob"
+          SET "status" = 'RUNNING', "nextAttemptAt" = NULL
+          WHERE "deliveryId" = 'v36-delivery-successor'
+          """))
+          .hasMessageContaining("AccountMailDeliveryJob_state_shape_check");
+        assertThatThrownBy(() -> statement.executeUpdate("""
+          UPDATE "AccountMailDeliveryJob"
+          SET "lastFailureClass" = 'PERMANENT', "lastErrorCode" = 'SMTP_PERMANENT_REJECTION'
+          WHERE "deliveryId" = 'v36-delivery-successor'
+          """))
+          .hasMessageContaining("AccountMailDeliveryJob_failure_state_check");
+        assertThatThrownBy(() -> statement.executeUpdate("""
+          UPDATE "AccountMailDeliveryPayload"
+          SET "nonce" = decode('', 'hex')
+          WHERE "deliveryId" = 'v36-delivery-successor'
+          """))
+          .hasMessageContaining("AccountMailDeliveryPayload_cipher_shape_check");
+        assertThatThrownBy(() -> statement.executeUpdate("""
+          UPDATE "AccountMailDelivery"
+          SET "status" = 'SUPERSEDED'
+          WHERE "id" = 'v36-delivery-successor'
+          """))
+          .hasMessageContaining("AccountMailDelivery_failure_state_check");
+        assertThatThrownBy(() -> statement.executeUpdate("""
+          UPDATE "AccountMailDelivery"
+          SET "replacesDeliveryId" = "id"
+          WHERE "id" = 'v36-delivery-successor'
+          """))
+          .hasMessageContaining("AccountMailDelivery_replacement_shape_check");
+        assertThatThrownBy(() -> statement.executeUpdate("""
+          UPDATE "AccountMailDelivery"
+          SET "replacesDeliveryId" = 'v36-delivery-failed'
+          WHERE "id" = 'v36-delivery-sent'
+          """))
+          .hasMessageContaining("AccountMailDelivery_replacesDeliveryId_key");
+      }
+    }
+  }
+
+  @Test
+  void v37AddsMailJobDiagnosticsAccessMetadataForAdministratorsOnly() throws Exception {
+    try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+      postgres.start();
+
+      Flyway.configure()
+        .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+        .locations("classpath:db/migration")
+        .target("37")
+        .load()
+        .migrate();
+
+      try (Connection connection = DriverManager.getConnection(
+        postgres.getJdbcUrl(),
+        postgres.getUsername(),
+        postgres.getPassword()
+      )) {
+        assertThat(queryString(connection, """
+          SELECT "code" || ':' || "module"
+          FROM "Permission"
+          WHERE "code" = 'job.diagnostics.read'
+          """))
+          .isEqualTo("job.diagnostics.read:OPS");
+        assertThat(queryStrings(connection, """
+          SELECT role."code"
+          FROM "RolePermission" grant_row
+          JOIN "RoleDefinition" role ON role."id" = grant_row."roleId"
+          JOIN "Permission" permission ON permission."id" = grant_row."permissionId"
+          WHERE permission."code" = 'job.diagnostics.read'
+          ORDER BY role."code"
+          """))
+          .containsExactly("ADMIN");
+        assertThat(queryStrings(connection, """
+          SELECT template."code"
+          FROM "RoleTemplatePermission" grant_row
+          JOIN "RoleTemplate" template ON template."id" = grant_row."roleTemplateId"
+          JOIN "Permission" permission ON permission."id" = grant_row."permissionId"
+          WHERE permission."code" = 'job.diagnostics.read'
+          ORDER BY template."code"
+          """))
+          .containsExactly("ADMINISTRATOR");
+        assertThat(queryStrings(connection, """
+          SELECT application."code" || ':' || menu."code" || ':' || menu."path" || ':' ||
+            menu."requiredPermissionCode"
+          FROM "ClientMenu" menu
+          JOIN "ClientApplication" application ON application."id" = menu."clientApplicationId"
+          WHERE menu."code" = 'operations'
+          ORDER BY application."code"
+          """))
+          .containsExactly("ADMIN_CONSOLE:operations:/operations:job.diagnostics.read");
+        assertThat(queryStrings(connection, """
+          SELECT role."code"
+          FROM "RoleMenuGrant" grant_row
+          JOIN "RoleDefinition" role ON role."id" = grant_row."roleId"
+          JOIN "ClientMenu" menu ON menu."id" = grant_row."menuId"
+          WHERE menu."code" = 'operations'
+          ORDER BY role."code"
+          """))
+          .containsExactly("ADMIN");
+        assertThat(queryStrings(connection, """
+          SELECT template."code"
+          FROM "RoleTemplateMenuGrant" grant_row
+          JOIN "RoleTemplate" template ON template."id" = grant_row."roleTemplateId"
+          JOIN "ClientMenu" menu ON menu."id" = grant_row."menuId"
+          WHERE menu."code" = 'operations'
+          ORDER BY template."code"
+          """))
+          .containsExactly("ADMINISTRATOR");
+      }
+    }
+  }
+
+  @Test
+  void v38AddsConstrainedMailReconciliationAndGrantsItsPermissionToSupportRoles() throws Exception {
+    try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+      postgres.start();
+
+      Flyway.configure()
+        .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+        .locations("classpath:db/migration")
+        .target("38")
+        .load()
+        .migrate();
+
+      try (Connection connection = DriverManager.getConnection(
+        postgres.getJdbcUrl(),
+        postgres.getUsername(),
+        postgres.getPassword()
+      )) {
+        assertThat(queryStrings(connection, """
+          SELECT conname
+          FROM pg_constraint
+          WHERE conrelid = '"AccountMailDeliveryReconciliation"'::regclass
+          ORDER BY conname
+          """))
+          .containsExactly(
+            "AccountMailDeliveryReconciliation_accountId_fkey",
+            "AccountMailDeliveryReconciliation_action_check",
+            "AccountMailDeliveryReconciliation_decision_check",
+            "AccountMailDeliveryReconciliation_deliveryId_fkey",
+            "AccountMailDeliveryReconciliation_evidence_source_check",
+            "AccountMailDeliveryReconciliation_operatorUserId_fkey",
+            "AccountMailDeliveryReconciliation_pkey",
+            "AccountMailDeliveryReconciliation_prior_state_check",
+            "AccountMailDeliveryReconciliation_purpose_check",
+            "AccountMailDeliveryReconciliation_successorDeliveryId_fkey",
+            "AccountMailDeliveryReconciliation_text_check"
+          );
+        assertThat(queryString(connection, """
+          SELECT pg_get_constraintdef(oid)
+          FROM pg_constraint
+          WHERE conrelid = '"AccountMailDeliveryReconciliation"'::regclass
+            AND conname = 'AccountMailDeliveryReconciliation_pkey'
+          """))
+          .isEqualTo("PRIMARY KEY (\"deliveryId\")");
+        assertThat(queryStrings(connection, """
+          SELECT
+            constraint_row.conname || ':' ||
+            source_column.attname || ':' ||
+            constraint_row.confrelid::regclass::text || ':' ||
+            constraint_row.confupdtype::text || ':' ||
+            constraint_row.confdeltype::text
+          FROM pg_constraint constraint_row
+          JOIN LATERAL unnest(constraint_row.conkey)
+            WITH ORDINALITY AS source_key(attnum, position) ON true
+          JOIN pg_attribute source_column
+            ON source_column.attrelid = constraint_row.conrelid
+            AND source_column.attnum = source_key.attnum
+          WHERE constraint_row.conrelid = '"AccountMailDeliveryReconciliation"'::regclass
+            AND constraint_row.contype = 'f'
+          ORDER BY constraint_row.conname, source_key.position
+          """))
+          .containsExactly(
+            "AccountMailDeliveryReconciliation_accountId_fkey:accountId:\"User\":c:c",
+            "AccountMailDeliveryReconciliation_deliveryId_fkey:deliveryId:\"AccountMailDelivery\":c:c",
+            "AccountMailDeliveryReconciliation_operatorUserId_fkey:operatorUserId:\"User\":c:n",
+            "AccountMailDeliveryReconciliation_successorDeliveryId_fkey:" +
+              "successorDeliveryId:\"AccountMailDelivery\":c:r"
+          );
+
+        assertThat(queryString(connection, """
+          SELECT data_type || ':' || datetime_precision
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'AccountMailDeliveryReconciliation'
+            AND column_name = 'resolvedAt'
+          """))
+          .as("resolution time is timezone-aware from the first published shape")
+          .isEqualTo("timestamp with time zone:3");
+
+        assertThat(reconciliationConstraintDefinition(
+          connection,
+          "AccountMailDeliveryReconciliation_purpose_check"
+        ))
+          .contains("EMAIL_VERIFICATION")
+          .contains("PASSWORD_RESET");
+        assertThat(reconciliationConstraintDefinition(
+          connection,
+          "AccountMailDeliveryReconciliation_decision_check"
+        ))
+          .contains("CONFIRMED_SENT")
+          .contains("CONFIRMED_NOT_SENT");
+        assertThat(reconciliationConstraintDefinition(
+          connection,
+          "AccountMailDeliveryReconciliation_evidence_source_check"
+        ))
+          .contains(
+            "PROVIDER_CONSOLE",
+            "PROVIDER_SUPPORT",
+            "MAIL_LOG",
+            "RECIPIENT_CONFIRMATION",
+            "OTHER"
+          );
+        assertThat(reconciliationConstraintDefinition(
+          connection,
+          "AccountMailDeliveryReconciliation_prior_state_check"
+        ))
+          .contains("INDETERMINATE")
+          .contains("priorErrorCode");
+        assertThat(reconciliationConstraintDefinition(
+          connection,
+          "AccountMailDeliveryReconciliation_action_check"
+        ))
+          .contains(
+            "DELIVERY_CONFIRMED_SENT",
+            "VERIFICATION_REPLACED",
+            "PASSWORD_RESET_REINITIATION_REQUIRED",
+            "successorDeliveryId"
+          );
+        assertThat(reconciliationConstraintDefinition(
+          connection,
+          "AccountMailDeliveryReconciliation_text_check"
+        ))
+          .contains("evidenceReference")
+          .contains("reason")
+          .contains("requestId")
+          .contains("500")
+          .contains("200");
+
+        assertThat(queryString(connection, """
+          SELECT "id" || ':' || "code" || ':' || "module"
+          FROM "Permission"
+          WHERE "code" = 'account.mail.reconciliation.manage'
+          """))
+          .isEqualTo(
+            "permission-account-mail-reconciliation-manage:" +
+              "account.mail.reconciliation.manage:USER"
+          );
+        assertThat(queryStrings(connection, """
+          SELECT grant_row."id" || ':' || role."id" || ':' || role."code"
+          FROM "RolePermission" grant_row
+          JOIN "RoleDefinition" role ON role."id" = grant_row."roleId"
+          JOIN "Permission" permission ON permission."id" = grant_row."permissionId"
+          WHERE permission."code" = 'account.mail.reconciliation.manage'
+          ORDER BY role."code"
+          """))
+          .containsExactly("rp-admin-account-mail-reconciliation-manage:role-admin:ADMIN");
+        assertThat(queryStrings(connection, """
+          SELECT grant_row."id" || ':' || template."id" || ':' || template."code"
+          FROM "RoleTemplatePermission" grant_row
+          JOIN "RoleTemplate" template ON template."id" = grant_row."roleTemplateId"
+          JOIN "Permission" permission ON permission."id" = grant_row."permissionId"
+          WHERE permission."code" = 'account.mail.reconciliation.manage'
+          ORDER BY template."code"
+          """))
+          .containsExactly(
+            "rtp-administrator-account-mail-reconciliation-manage:" +
+              "role-template-administrator:ADMINISTRATOR",
+            "rtp-support-account-mail-reconciliation-manage:role-template-support:SUPPORT"
+          );
       }
     }
   }
@@ -469,6 +891,18 @@ class FlywaySchemaTest {
       assertThat(result.next()).as("query returned a row: %s", sql).isTrue();
       return result.getString(1);
     }
+  }
+
+  private static String reconciliationConstraintDefinition(
+    Connection connection,
+    String constraintName
+  ) throws Exception {
+    return queryString(connection, """
+      SELECT pg_get_constraintdef(oid)
+      FROM pg_constraint
+      WHERE conrelid = '"AccountMailDeliveryReconciliation"'::regclass
+        AND conname = '%s'
+      """.formatted(constraintName));
   }
 
   private static String migrationSql(String location) throws Exception {

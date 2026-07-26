@@ -182,6 +182,7 @@ class ScenarioAccountMailDeliveryTest {
       "delivery-1",
       accountId,
       MailDeliveryPurpose.EMAIL_VERIFICATION,
+      "token-1",
       "player@example.com",
       "raw-token",
       Instant.parse("2026-07-22T01:00:00Z")

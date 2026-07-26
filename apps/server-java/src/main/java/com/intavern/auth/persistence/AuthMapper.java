@@ -37,7 +37,13 @@ public interface AuthMapper {
     @Param("accountId") String accountId
   );
 
+  boolean hasVerificationReconciliationRequired(@Param("accountId") String accountId);
+
   List<VerificationMailDeliveryRecord> listVerificationMailDeliveries(@Param("accountId") String accountId);
+
+  Optional<VerificationMailReplacementCandidate> findVerificationMailReplacementCandidate(
+    @Param("deliveryId") String deliveryId
+  );
 
   void insertAccountAudit(
     @Param("id") String id,

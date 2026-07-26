@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.intavern.auth.persistence.ClientMenuRecord;
-import com.intavern.auth.persistence.AccountMailDeliveryMapper;
 import com.intavern.auth.persistence.AccountVerificationTokenInsert;
 import com.intavern.auth.persistence.AccountVerificationTokenRecord;
 import com.intavern.auth.persistence.AuthMapper;
@@ -23,6 +22,7 @@ import com.intavern.auth.persistence.FeatureFlagRecord;
 import com.intavern.auth.persistence.QuotaPlanRecord;
 import com.intavern.auth.persistence.VerificationMailDeliveryInsert;
 import com.intavern.auth.persistence.VerificationMailDeliveryRecord;
+import com.intavern.auth.persistence.VerificationMailReplacementCandidate;
 import com.intavern.common.error.GlobalExceptionHandler;
 import com.intavern.common.api.ApiResponseFactory;
 import com.intavern.common.web.TraceIdFilter;
@@ -39,7 +39,6 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -56,8 +55,6 @@ class AuthControllerTest {
     authMapper = new InMemoryAuthMapper();
     Clock clock = Clock.fixed(Instant.parse("2026-07-09T12:00:00Z"), ZoneOffset.UTC);
     ApiResponseFactory responses = new ApiResponseFactory(clock);
-    AccountMailDeliveryMapper deliveryMapper = Mockito.mock(AccountMailDeliveryMapper.class);
-    Mockito.when(deliveryMapper.markSent(Mockito.anyString(), Mockito.any())).thenReturn(1);
     AuthService authService = new AuthService(
       authMapper,
       new PasswordHasher(),
@@ -68,8 +65,7 @@ class AuthControllerTest {
       new TestAccessTokenLoginState(),
       true,
       1_800,
-      command -> { },
-      new AccountMailDeliveryStatusService(deliveryMapper)
+      command -> { }
     );
     mockMvc = MockMvcBuilders
       .standaloneSetup(new AuthController(authService, false, responses))
@@ -275,8 +271,20 @@ class AuthControllerTest {
     }
 
     @Override
+    public boolean hasVerificationReconciliationRequired(String accountId) {
+      return false;
+    }
+
+    @Override
     public List<VerificationMailDeliveryRecord> listVerificationMailDeliveries(String accountId) {
       return List.of();
+    }
+
+    @Override
+    public Optional<VerificationMailReplacementCandidate> findVerificationMailReplacementCandidate(
+      String deliveryId
+    ) {
+      return Optional.empty();
     }
 
     @Override

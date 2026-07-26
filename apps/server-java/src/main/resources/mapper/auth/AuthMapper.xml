@@ -171,10 +171,10 @@
   <insert id="insertVerificationMailDelivery">
     INSERT INTO "AccountMailDelivery" (
       "id", "userId", "verificationTokenId", "tokenReferenceId", "kind", "status",
-      "attemptCount", "expiresAt", "createdAt", "updatedAt"
+      "attemptCount", "expiresAt", "replacesDeliveryId", "createdAt", "updatedAt"
     ) VALUES (
       #{id}, #{accountId}, #{verificationTokenId}, #{verificationTokenId}, 'EMAIL_VERIFICATION', 'PENDING',
-      0, #{expiresAt}, #{createdAt}, #{createdAt}
+      0, #{expiresAt}, #{replacesDeliveryId}, #{createdAt}, #{createdAt}
     )
   </insert>
 
@@ -197,6 +197,18 @@
     LIMIT 1
   </select>
 
+  <select id="hasVerificationReconciliationRequired" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1
+      FROM "AccountMailDelivery" delivery
+      JOIN "AccountMailDeliveryJob" job ON job."deliveryId" = delivery."id"
+      WHERE delivery."userId" = #{accountId}
+        AND delivery."kind" = 'EMAIL_VERIFICATION'
+        AND delivery."status" = 'DELIVERY_INDETERMINATE'
+        AND job."status" = 'RECONCILIATION_REQUIRED'
+    )
+  </select>
+
   <select id="listVerificationMailDeliveries"
           resultType="com.intavern.auth.persistence.VerificationMailDeliveryRecord">
     SELECT
@@ -213,6 +225,19 @@
     FROM "AccountMailDelivery"
     WHERE "userId" = #{accountId} AND "kind" = 'EMAIL_VERIFICATION'
     ORDER BY "createdAt" DESC, "id" DESC
+  </select>
+
+  <select id="findVerificationMailReplacementCandidate"
+          resultType="com.intavern.auth.persistence.VerificationMailReplacementCandidate">
+    SELECT
+      delivery."id" AS "deliveryId",
+      delivery."userId" AS "accountId",
+      account."email"
+    FROM "AccountMailDelivery" delivery
+    JOIN "User" account ON account."id" = delivery."userId"
+    WHERE delivery."id" = #{deliveryId}
+      AND delivery."kind" = 'EMAIL_VERIFICATION'
+      AND delivery."status" = 'PENDING'
   </select>
 
   <insert id="insertAccountAudit">

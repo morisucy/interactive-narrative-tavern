@@ -1,7 +1,8 @@
 package com.intavern.adventure;
 
-import java.time.Clock;
+import com.intavern.config.RuntimeJobGate;
 import com.intavern.quota.QuotaService;
+import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -21,19 +22,28 @@ public class AdventureGenerationRecoveryScheduler {
   private final AdventureGenerationJobRunner runner;
   private final Clock clock;
   private final QuotaService quotaService;
+  private final RuntimeJobGate jobGate;
 
   public AdventureGenerationRecoveryScheduler(
     AdventureGenerationJobRunner runner,
     Clock clock,
-    QuotaService quotaService
+    QuotaService quotaService,
+    RuntimeJobGate jobGate
   ) {
     this.runner = runner;
     this.clock = clock;
     this.quotaService = quotaService;
+    this.jobGate = jobGate;
   }
 
-  @Scheduled(fixedDelayString = "${intavern.generation-recovery.poll-interval-ms:1000}")
+  @Scheduled(
+    fixedDelayString = "${intavern.generation-recovery.poll-interval-ms:1000}",
+    scheduler = "generationRecoveryTaskScheduler"
+  )
   public void recoverScheduled() {
+    if (!jobGate.allowsPersistentJobConsumption()) {
+      return;
+    }
     try {
       quotaService.reconcileExpiredReservation(clock.instant());
       runner.recoverOneAt(clock.instant());

@@ -27,6 +27,13 @@ public interface PasswordResetMapper {
 
   Optional<PasswordResetTokenRecord> findTokenForUpdate(@Param("tokenHash") String tokenHash);
 
+  Optional<PasswordResetTokenRecord> findTokenByIdForUpdate(@Param("tokenId") String tokenId);
+
+  int invalidateTokenById(
+    @Param("tokenId") String tokenId,
+    @Param("invalidatedAt") Instant invalidatedAt
+  );
+
   int consumeToken(@Param("tokenId") String tokenId, @Param("usedAt") Instant usedAt);
 
   int updatePassword(

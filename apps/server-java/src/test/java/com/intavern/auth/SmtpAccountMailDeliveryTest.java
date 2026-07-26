@@ -269,7 +269,8 @@ class SmtpAccountMailDeliveryTest {
 
   private AccountMailDeliveryCommand command(MailDeliveryPurpose purpose, String token) {
     return new AccountMailDeliveryCommand(
-      "delivery-1", "account-1", purpose, RECIPIENT, token, OBSERVED_AT.plusSeconds(1_800)
+      "delivery-1", "account-1", purpose, "token-1", RECIPIENT, token,
+      OBSERVED_AT.plusSeconds(1_800)
     );
   }
 

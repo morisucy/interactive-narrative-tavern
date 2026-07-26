@@ -146,7 +146,7 @@ echo $! > "$WEB_PID_FILE"
 disown || true
 
 if [[ -d "$ROOT_DIR/apps/admin/node_modules" ]]; then
-  nohup bash -lc "cd \"$ROOT_DIR/apps/admin\" && exec ./node_modules/.bin/vite --host \"${ADMIN_HOST:-127.0.0.1}\" --port \"${ADMIN_PORT:-5174}\"" >"$ADMIN_LOG" 2>&1 < /dev/null &
+  nohup bash -lc "cd \"$ROOT_DIR/apps/admin\" && export VITE_API_PROXY_TARGET=\"$API_BASE_URL\" && exec ./node_modules/.bin/vite --host \"${ADMIN_HOST:-127.0.0.1}\" --port \"${ADMIN_PORT:-5174}\"" >"$ADMIN_LOG" 2>&1 < /dev/null &
   echo $! > "$ADMIN_PID_FILE"
   disown || true
 fi

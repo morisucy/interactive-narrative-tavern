@@ -2,8 +2,12 @@ package com.intavern.config;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.Ordered;
@@ -16,6 +20,12 @@ import org.springframework.stereotype.Component;
 public class ProductionSafetyValidator implements ApplicationRunner {
 
   private static final long MAX_PRODUCTION_ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+  private static final int ACCOUNT_MAIL_PAYLOAD_KEY_BYTES = 32;
+  private static final String LOCAL_ACCOUNT_MAIL_PAYLOAD_KEY_ID = "local-v1";
+  private static final String LOCAL_ACCOUNT_MAIL_PAYLOAD_KEY_BASE64 =
+    "aW50YXZlcm4tbG9jYWwtbWFpbC1wYXlsb2FkLWtleSE=";
+  private static final Pattern ACCOUNT_MAIL_PAYLOAD_KEY_ID =
+    Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
   private static final Set<String> PRODUCTION_LIKE_PROFILES = Set.of("production", "prod", "staging");
   private static final Set<String> LOCAL_TEST_PROFILES = Set.of("local", "test");
 
@@ -25,6 +35,7 @@ public class ProductionSafetyValidator implements ApplicationRunner {
   private final LocalFixtureProperties fixtures;
   private final TestConsoleProperties testConsole;
   private final MailProperties mail;
+  private final AccountMailJobProperties accountMailJob;
 
   public ProductionSafetyValidator(
     Environment environment,
@@ -32,7 +43,8 @@ public class ProductionSafetyValidator implements ApplicationRunner {
     EmailVerificationProperties emailVerification,
     LocalFixtureProperties fixtures,
     TestConsoleProperties testConsole,
-    MailProperties mail
+    MailProperties mail,
+    AccountMailJobProperties accountMailJob
   ) {
     this.environment = environment;
     this.appProperties = appProperties;
@@ -40,6 +52,7 @@ public class ProductionSafetyValidator implements ApplicationRunner {
     this.fixtures = fixtures;
     this.testConsole = testConsole;
     this.mail = mail;
+    this.accountMailJob = accountMailJob;
   }
 
   @Override
@@ -79,6 +92,11 @@ public class ProductionSafetyValidator implements ApplicationRunner {
         "Production-like profile requires access tokens to expire within 15 minutes"
       );
     }
+    if (productionLike && !hasDeploymentManagedAccountMailPayloadKeys(accountMailJob)) {
+      throw new IllegalStateException(
+        "Production-like profile requires deployment-managed Account mail payload encryption keys"
+      );
+    }
     if (productionLike && mail.enabled() && !isHttpsOrigin(appProperties.frontendUrl())) {
       throw new IllegalStateException(
         "Production-like mail delivery requires FRONTEND_URL to be an HTTPS origin"
@@ -89,6 +107,57 @@ public class ProductionSafetyValidator implements ApplicationRunner {
         "Production-like mail delivery requires SMTP STARTTLS"
       );
     }
+  }
+
+  private static boolean hasDeploymentManagedAccountMailPayloadKeys(
+    AccountMailJobProperties properties
+  ) {
+    if (properties == null
+      || !isAccountMailPayloadKeyId(properties.activePayloadKeyId())
+      || LOCAL_ACCOUNT_MAIL_PAYLOAD_KEY_ID.equals(properties.activePayloadKeyId())
+      || properties.payloadEncryptionKeys() == null
+      || properties.payloadEncryptionKeys().isBlank()) {
+      return false;
+    }
+
+    byte[] publishedLocalKey = Base64.getDecoder().decode(LOCAL_ACCOUNT_MAIL_PAYLOAD_KEY_BASE64);
+    Set<String> keyIds = new HashSet<>();
+    try {
+      for (String entry : properties.payloadEncryptionKeys().split(",", -1)) {
+        int separator = entry.indexOf(':');
+        if (separator <= 0 || separator == entry.length() - 1) {
+          return false;
+        }
+        String keyId = entry.substring(0, separator);
+        if (!isAccountMailPayloadKeyId(keyId)
+          || LOCAL_ACCOUNT_MAIL_PAYLOAD_KEY_ID.equals(keyId)
+          || !keyIds.add(keyId)) {
+          return false;
+        }
+
+        byte[] keyBytes = null;
+        try {
+          keyBytes = Base64.getDecoder().decode(entry.substring(separator + 1));
+          if (keyBytes.length != ACCOUNT_MAIL_PAYLOAD_KEY_BYTES
+            || MessageDigest.isEqual(keyBytes, publishedLocalKey)) {
+            return false;
+          }
+        } catch (IllegalArgumentException exception) {
+          return false;
+        } finally {
+          if (keyBytes != null) {
+            Arrays.fill(keyBytes, (byte) 0);
+          }
+        }
+      }
+      return keyIds.contains(properties.activePayloadKeyId());
+    } finally {
+      Arrays.fill(publishedLocalKey, (byte) 0);
+    }
+  }
+
+  private static boolean isAccountMailPayloadKeyId(String value) {
+    return value != null && ACCOUNT_MAIL_PAYLOAD_KEY_ID.matcher(value).matches();
   }
 
   private static boolean isHttpsOrigin(String value) {

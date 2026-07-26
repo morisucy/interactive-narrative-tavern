@@ -1,5 +1,6 @@
 server:
-  port: ${SERVER_PORT:3000}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:3100}
 
 management:
   endpoints:
@@ -63,6 +64,8 @@ sa-token:
   is-log: false
 
 intavern:
+  runtime:
+    role: ${INTAVERN_RUNTIME_ROLE:COMBINED}
   maintenance:
     lock-file: ${INTAVERN_MAINTENANCE_LOCK_FILE:}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
@@ -120,6 +123,19 @@ intavern:
       connection-timeout-ms: ${INTAVERN_MAIL_SMTP_CONNECTION_TIMEOUT_MS:5000}
       read-timeout-ms: ${INTAVERN_MAIL_SMTP_READ_TIMEOUT_MS:5000}
       write-timeout-ms: ${INTAVERN_MAIL_SMTP_WRITE_TIMEOUT_MS:5000}
+  account-mail-job:
+    active-payload-key-id: ${INTAVERN_MAIL_PAYLOAD_ACTIVE_KEY_ID:local-v1}
+    payload-encryption-keys: ${INTAVERN_MAIL_PAYLOAD_ENCRYPTION_KEYS:local-v1:aW50YXZlcm4tbG9jYWwtbWFpbC1wYXlsb2FkLWtleSE=}
+  mail-job:
+    runner:
+      enabled: ${INTAVERN_MAIL_JOB_RUNNER_ENABLED:true}
+      max-attempts: ${INTAVERN_MAIL_JOB_MAX_ATTEMPTS:3}
+      lease-duration-ms: ${INTAVERN_MAIL_JOB_LEASE_MS:30000}
+      lease-renew-interval-ms: ${INTAVERN_MAIL_JOB_LEASE_RENEW_MS:5000}
+      base-retry-delay-ms: ${INTAVERN_MAIL_JOB_BASE_RETRY_DELAY_MS:1000}
+      max-retry-delay-ms: ${INTAVERN_MAIL_JOB_MAX_RETRY_DELAY_MS:30000}
+      poll-interval-ms: ${INTAVERN_MAIL_JOB_POLL_INTERVAL_MS:1000}
+      shutdown-grace-ms: ${INTAVERN_MAIL_JOB_SHUTDOWN_GRACE_MS:10000}
   reference-data:
     import-enabled: ${INTAVERN_REFERENCE_DATA_IMPORT_ENABLED:true}
     official-world-manifests: ${INTAVERN_OFFICIAL_WORLD_MANIFESTS:${INTAVERN_OFFICIAL_WORLD_MANIFEST:classpath:reference/worlds/emberfall-v1.json,classpath:reference/worlds/neon-abyss-v1.json,classpath:reference/worlds/ashen-wastes-v1.json,classpath:reference/worlds/orbital-frontier-v1.json,classpath:reference/worlds/last-haven-v1.json,classpath:reference/worlds/veiled-city-v1.json,classpath:reference/worlds/brass-skies-v1.json,classpath:reference/worlds/drowned-bell-v1.json,classpath:reference/worlds/red-dust-frontier-v1.json,classpath:reference/worlds/rain-noir-v1.json}}

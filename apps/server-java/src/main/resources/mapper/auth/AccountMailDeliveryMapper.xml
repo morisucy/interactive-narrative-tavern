@@ -11,6 +11,7 @@
         "lastAttemptAt" = #{attemptedAt},
         "failureClass" = NULL,
         "lastErrorCode" = NULL,
+        "terminalReasonCode" = NULL,
         "updatedAt" = #{attemptedAt}
     WHERE "id" = #{deliveryId} AND "status" = 'PENDING'
   </update>
@@ -22,6 +23,7 @@
         "lastAttemptAt" = #{attemptedAt},
         "failureClass" = #{failureClass},
         "lastErrorCode" = #{errorCode},
+        "terminalReasonCode" = #{errorCode},
         "updatedAt" = #{attemptedAt}
     WHERE "id" = #{deliveryId} AND "status" = 'PENDING'
   </update>

@@ -24,6 +24,7 @@ class UnavailableAccountMailDeliveryTest {
       "delivery-1",
       "account-1",
       MailDeliveryPurpose.EMAIL_VERIFICATION,
+      "token-1",
       recipient,
       token,
       now.plusSeconds(1_800)

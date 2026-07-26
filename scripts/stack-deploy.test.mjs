@@ -30,6 +30,79 @@ test('Mailpit publishes SMTP and UI only on IPv4 loopback', () => {
   assert.doesNotMatch(compose, /^\s+- "(?:0\.0\.0\.0:)?(?:1025:1025|8025:8025)"$/m)
 })
 
+test('current Java runtime entrypoints agree on API port 3100', () => {
+  const exampleConfig = readFileSync(join(root, 'config', 'local-stack.env.example'), 'utf8')
+  const applicationConfig = readFileSync(join(root, 'apps', 'server-java', 'src', 'main', 'resources', 'application.yml'), 'utf8')
+  const javaDockerfile = readFileSync(join(root, 'apps', 'server-java', 'Dockerfile'), 'utf8')
+  const productionCompose = readFileSync(join(root, 'docker-compose.prod.yml'), 'utf8')
+  const playerVite = readFileSync(join(root, 'apps', 'web', 'vite.config.ts'), 'utf8')
+  const adminVite = readFileSync(join(root, 'apps', 'admin', 'vite.config.ts'), 'utf8')
+  const playerNginx = readFileSync(join(root, 'infra', 'nginx.conf'), 'utf8')
+  const adminNginx = readFileSync(join(root, 'infra', 'nginx-admin.conf'), 'utf8')
+  const renderStackConfig = readFileSync(join(root, 'scripts', 'render-stack-config.sh'), 'utf8')
+  const stackDeploy = readFileSync(join(root, 'scripts', 'stack-deploy.sh'), 'utf8')
+
+  assert.match(exampleConfig, /^API_HOST=127\.0\.0\.1$/m)
+  assert.match(exampleConfig, /^API_PORT=3100$/m)
+  assert.match(exampleConfig, /^API_BASE_URL=http:\/\/127\.0\.0\.1:3100$/m)
+  assert.match(applicationConfig, /\$\{SERVER_ADDRESS:127\.0\.0\.1\}/)
+  assert.match(applicationConfig, /\$\{SERVER_PORT:3100\}/)
+  assert.match(javaDockerfile, /^EXPOSE 3100$/m)
+  assert.match(productionCompose, /^\s+SERVER_ADDRESS: "0\.0\.0\.0"$/m)
+  assert.match(productionCompose, /^\s+SERVER_PORT: "3100"$/m)
+  assert.match(playerVite, /http:\/\/127\.0\.0\.1:3100/)
+  assert.match(adminVite, /http:\/\/127\.0\.0\.1:3100/)
+  assert.match(playerNginx, /proxy_pass http:\/\/api:3100;/)
+  assert.match(adminNginx, /proxy_pass http:\/\/api:3100;/)
+  assert.match(renderStackConfig, /^SERVER_ADDRESS=\$API_HOST$/m)
+  assert.match(renderStackConfig, /^SERVER_PORT=\$API_PORT$/m)
+  assert.equal(
+    stackDeploy.match(/export VITE_API_PROXY_TARGET=\\"\$API_BASE_URL\\"/g)?.length,
+    2,
+    'Player and Admin must both receive the configured API proxy target',
+  )
+})
+
+test('production API requires encrypted mail payload key configuration', () => {
+  const productionCompose = readFileSync(join(root, 'docker-compose.prod.yml'), 'utf8')
+  const apiService = productionCompose.match(/^  api:\n[\s\S]*?(?=^  web:)/m)?.[0]
+
+  assert.ok(apiService, 'production Compose must define the API service')
+  assert.match(
+    apiService,
+    /^\s{6}INTAVERN_MAIL_PAYLOAD_ACTIVE_KEY_ID: \$\{INTAVERN_MAIL_PAYLOAD_ACTIVE_KEY_ID:\?INTAVERN_MAIL_PAYLOAD_ACTIVE_KEY_ID is required\}$/m,
+  )
+  assert.match(
+    apiService,
+    /^\s{6}INTAVERN_MAIL_PAYLOAD_ENCRYPTION_KEYS: \$\{INTAVERN_MAIL_PAYLOAD_ENCRYPTION_KEYS:\?INTAVERN_MAIL_PAYLOAD_ENCRYPTION_KEYS is required\}$/m,
+  )
+})
+
+test('production API passes through runtime role and mail job runner settings', () => {
+  const productionCompose = readFileSync(join(root, 'docker-compose.prod.yml'), 'utf8')
+  const apiService = productionCompose.match(/^  api:\n[\s\S]*?(?=^  web:)/m)?.[0]
+
+  assert.ok(apiService, 'production Compose must define the API service')
+  const passthroughDefaults = {
+    INTAVERN_RUNTIME_ROLE: 'COMBINED',
+    INTAVERN_MAIL_JOB_RUNNER_ENABLED: 'true',
+    INTAVERN_MAIL_JOB_MAX_ATTEMPTS: '3',
+    INTAVERN_MAIL_JOB_LEASE_MS: '30000',
+    INTAVERN_MAIL_JOB_LEASE_RENEW_MS: '5000',
+    INTAVERN_MAIL_JOB_BASE_RETRY_DELAY_MS: '1000',
+    INTAVERN_MAIL_JOB_MAX_RETRY_DELAY_MS: '30000',
+    INTAVERN_MAIL_JOB_POLL_INTERVAL_MS: '1000',
+    INTAVERN_MAIL_JOB_SHUTDOWN_GRACE_MS: '10000',
+  }
+  for (const [variable, fallback] of Object.entries(passthroughDefaults)) {
+    assert.match(
+      apiService,
+      new RegExp(`^\\s{6}${variable}: \\$\\{${variable}:-${fallback}\\}$`, 'm'),
+      `${variable} must be deploy-time configurable with the application default ${fallback}`,
+    )
+  }
+})
+
 async function run(command, args, { timeoutMs = 0, ...options }) {
   const child = spawn(command, args, options)
   let stdout = ''
@@ -357,7 +430,7 @@ echo "kill:$*" >> "$EVENT_LOG"
     assert.deepEqual(
       readFileSync(eventLog, 'utf8').trim().split('\n').filter(line => line.startsWith('lsof:')),
       [
-        'lsof:-tiTCP:3000 -sTCP:LISTEN',
+        'lsof:-tiTCP:3100 -sTCP:LISTEN',
         'lsof:-tiTCP:5173 -sTCP:LISTEN',
         'lsof:-tiTCP:5174 -sTCP:LISTEN',
       ],
@@ -428,7 +501,7 @@ echo "docker:$*" >> "$EVENT_LOG"
   }
 })
 
-test('stack config preserves SMTP values that require shell escaping', async () => {
+test('stack config preserves mail, payload-key, runner, and runtime-role values', async () => {
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'intavern-render-mail-'))
   const configFile = join(fixtureRoot, 'local-stack.env')
   const runtimeDir = join(fixtureRoot, 'runtime')
@@ -444,6 +517,17 @@ STACK_PROJECT_ROOT=${fixtureRoot}
 STACK_RUNTIME_DIR=${runtimeDir}
 INTAVERN_MAIL_FROM_NAME='Tavern QA Team'
 INTAVERN_MAIL_SMTP_PASSWORD='smtp pass$word;[]'
+INTAVERN_MAIL_PAYLOAD_ACTIVE_KEY_ID=qa-v2
+INTAVERN_MAIL_PAYLOAD_ENCRYPTION_KEYS='qa-v2:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=,qa-v1:YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk='
+INTAVERN_MAIL_JOB_RUNNER_ENABLED=false
+INTAVERN_MAIL_JOB_MAX_ATTEMPTS=7
+INTAVERN_MAIL_JOB_LEASE_MS=45000
+INTAVERN_MAIL_JOB_LEASE_RENEW_MS=9000
+INTAVERN_MAIL_JOB_BASE_RETRY_DELAY_MS=1500
+INTAVERN_MAIL_JOB_MAX_RETRY_DELAY_MS=45000
+INTAVERN_MAIL_JOB_POLL_INTERVAL_MS=2500
+INTAVERN_MAIL_JOB_SHUTDOWN_GRACE_MS=12000
+INTAVERN_RUNTIME_ROLE=WORKER
 `)
 
   try {
@@ -455,7 +539,7 @@ INTAVERN_MAIL_SMTP_PASSWORD='smtp pass$word;[]'
 
     const sourced = await run('/bin/bash', [
       '-c',
-      'source "$1"; printf "%s\\n%s\\n" "$INTAVERN_MAIL_FROM_NAME" "$INTAVERN_MAIL_SMTP_PASSWORD"',
+      'source "$1"; printf "%s\\n" "$INTAVERN_MAIL_FROM_NAME" "$INTAVERN_MAIL_SMTP_PASSWORD" "$INTAVERN_MAIL_PAYLOAD_ACTIVE_KEY_ID" "$INTAVERN_MAIL_PAYLOAD_ENCRYPTION_KEYS" "$INTAVERN_MAIL_JOB_RUNNER_ENABLED" "$INTAVERN_MAIL_JOB_MAX_ATTEMPTS" "$INTAVERN_MAIL_JOB_LEASE_MS" "$INTAVERN_MAIL_JOB_LEASE_RENEW_MS" "$INTAVERN_MAIL_JOB_BASE_RETRY_DELAY_MS" "$INTAVERN_MAIL_JOB_MAX_RETRY_DELAY_MS" "$INTAVERN_MAIL_JOB_POLL_INTERVAL_MS" "$INTAVERN_MAIL_JOB_SHUTDOWN_GRACE_MS" "$INTAVERN_RUNTIME_ROLE"',
       'bash',
       serverEnv,
     ], { stdio: ['ignore', 'pipe', 'pipe'] })
@@ -463,6 +547,17 @@ INTAVERN_MAIL_SMTP_PASSWORD='smtp pass$word;[]'
     assert.deepEqual(sourced.stdout.trim().split('\n'), [
       'Tavern QA Team',
       'smtp pass$word;[]',
+      'qa-v2',
+      'qa-v2:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=,qa-v1:YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk=',
+      'false',
+      '7',
+      '45000',
+      '9000',
+      '1500',
+      '45000',
+      '2500',
+      '12000',
+      'WORKER',
     ])
     assert.match(
       readFileSync(join(runtimeDir, 'stack.meta.env'), 'utf8'),

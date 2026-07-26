@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.intavern.auth.persistence.AccountMailDeliveryJobMapper">
+
+  <sql id="databaseNow">
+    date_trunc('milliseconds', statement_timestamp())
+  </sql>
+
+  <sql id="jobColumns">
+    job."deliveryId" AS "jobId",
+    job."deliveryId",
+    job."status",
+    job."nextAttemptAt",
+    job."leaseOwner",
+    job."leaseExpiresAt",
+    job."fenceToken",
+    job."claimCount",
+    job."providerStartedAt",
+    job."lastFailureClass",
+    job."lastErrorCode",
+    job."completedAt",
+    job."createdAt",
+    job."updatedAt"
+  </sql>
+
+  <insert id="insertJob">
+    INSERT INTO "AccountMailDeliveryJob" (
+      "deliveryId", "status", "nextAttemptAt", "createdAt", "updatedAt"
+    ) VALUES (
+      #{deliveryId}, 'READY',
+      <include refid="databaseNow"/>,
+      <include refid="databaseNow"/>,
+      <include refid="databaseNow"/>
+    )
+  </insert>
+
+  <insert id="insertPayload">
+    INSERT INTO "AccountMailDeliveryPayload" (
+      "deliveryId", "formatVersion", "keyId", "nonce", "ciphertext", "recoverableUntil", "createdAt"
+    ) VALUES (
+      #{deliveryId}, #{formatVersion}, #{keyId}, #{nonce}, #{ciphertext}, #{recoverableUntil}, #{createdAt}
+    )
+  </insert>
+
+  <select id="findPayload" resultType="com.intavern.auth.persistence.AccountMailDeliveryPayloadRow">
+    SELECT
+      "deliveryId", "formatVersion", "keyId", "nonce", "ciphertext", "recoverableUntil", "createdAt"
+    FROM "AccountMailDeliveryPayload"
+    WHERE "deliveryId" = #{deliveryId}
+  </select>
+
+  <select id="findClaimableById" resultType="com.intavern.auth.persistence.AccountMailDeliveryJobRow">
+    SELECT <include refid="jobColumns"/>
+    FROM "AccountMailDeliveryJob" job
+    WHERE job."deliveryId" = #{jobId}
+      AND EXISTS (
+        SELECT 1 FROM "AccountMailDelivery" delivery
+        WHERE delivery."id" = job."deliveryId" AND delivery."status" = 'PENDING'
+      )
+      AND (
+        (job."status" = 'READY' AND job."nextAttemptAt" &lt;= <include refid="databaseNow"/>)
+        OR (
+          job."status" = 'RUNNING'
+          AND job."leaseExpiresAt" &lt;= <include refid="databaseNow"/>
+          AND job."providerStartedAt" IS NULL
+        )
+      )
+    FOR UPDATE OF job SKIP LOCKED
+  </select>
+
+  <select id="findNextClaimable" resultType="com.intavern.auth.persistence.AccountMailDeliveryJobRow">
+    SELECT <include refid="jobColumns"/>
+    FROM "AccountMailDeliveryJob" job
+    WHERE EXISTS (
+        SELECT 1 FROM "AccountMailDelivery" delivery
+        WHERE delivery."id" = job."deliveryId" AND delivery."status" = 'PENDING'
+      )
+      AND (
+        (job."status" = 'READY' AND job."nextAttemptAt" &lt;= <include refid="databaseNow"/>)
+        OR (
+          job."status" = 'RUNNING'
+          AND job."leaseExpiresAt" &lt;= <include refid="databaseNow"/>
+          AND job."providerStartedAt" IS NULL
+        )
+      )
+    ORDER BY
+      CASE WHEN job."status" = 'RUNNING' THEN 0 ELSE 1 END,
+      COALESCE(job."leaseExpiresAt", job."nextAttemptAt"),
+      job."createdAt",
+      job."deliveryId"
+    LIMIT 1
+    FOR UPDATE OF job SKIP LOCKED
+  </select>
+
+  <update id="claim">
+    UPDATE "AccountMailDeliveryJob" job
+    SET "status" = 'RUNNING',
+        "nextAttemptAt" = NULL,
+        "leaseOwner" = #{leaseOwner},
+        "leaseExpiresAt" = (
+          <include refid="databaseNow"/> + (#{leaseDurationMs} * INTERVAL '1 millisecond')
+        ),
+        "fenceToken" = job."fenceToken" + 1,
+        "claimCount" = job."claimCount" + 1,
+        "providerStartedAt" = NULL,
+        "completedAt" = NULL,
+        "updatedAt" = <include refid="databaseNow"/>
+    WHERE job."deliveryId" = #{jobId}
+      AND job."fenceToken" = #{expectedFenceToken}
+      AND BTRIM(#{leaseOwner}) &lt;&gt; ''
+      AND #{leaseDurationMs} &gt; 0
+      AND EXISTS (
+        SELECT 1 FROM "AccountMailDelivery" delivery
+        WHERE delivery."id" = job."deliveryId" AND delivery."status" = 'PENDING'
+      )
+      AND (
+        (job."status" = 'READY' AND job."nextAttemptAt" &lt;= <include refid="databaseNow"/>)
+        OR (
+          job."status" = 'RUNNING'
+          AND job."leaseExpiresAt" &lt;= <include refid="databaseNow"/>
+          AND job."providerStartedAt" IS NULL
+        )
+      )
+  </update>
+
+  <select id="findWorkForLease" resultType="com.intavern.auth.persistence.AccountMailDeliveryWorkRow">
+    SELECT
+      job."deliveryId" AS "jobId",
+      delivery."id" AS "deliveryId",
+      delivery."userId" AS "accountId",
+      delivery."status" AS "deliveryStatus",
+      delivery."attemptCount",
+      delivery."kind" AS "purpose",
+      delivery."tokenReferenceId",
+      COALESCE(verification_token."tokenHash", reset_token."tokenHash") AS "tokenHash",
+      COALESCE(verification_token."expiresAt", reset_token."expiresAt") AS "tokenExpiresAt",
+      COALESCE(verification_token."usedAt", reset_token."usedAt") AS "tokenUsedAt",
+      COALESCE(verification_token."invalidatedAt", reset_token."invalidatedAt") AS "tokenInvalidatedAt",
+      delivery."expiresAt",
+      payload."formatVersion",
+      payload."keyId",
+      payload."nonce",
+      payload."ciphertext",
+      payload."recoverableUntil",
+      payload."createdAt" AS "payloadCreatedAt"
+    FROM "AccountMailDeliveryJob" job
+    JOIN "AccountMailDelivery" delivery ON delivery."id" = job."deliveryId"
+    LEFT JOIN "AccountMailDeliveryPayload" payload ON payload."deliveryId" = delivery."id"
+    LEFT JOIN "AccountVerificationToken" verification_token
+      ON delivery."kind" = 'EMAIL_VERIFICATION'
+      AND verification_token."id" = delivery."tokenReferenceId"
+    LEFT JOIN "AccountPasswordResetToken" reset_token
+      ON delivery."kind" = 'PASSWORD_RESET'
+      AND reset_token."id" = delivery."tokenReferenceId"
+    WHERE job."deliveryId" = #{jobId}
+      AND job."status" = 'RUNNING'
+      AND job."leaseOwner" = #{leaseOwner}
+      AND job."fenceToken" = #{fenceToken}
+      AND job."leaseExpiresAt" &gt; <include refid="databaseNow"/>
+      AND delivery."status" = 'PENDING'
+  </select>
+
+  <update id="markProviderStarted">
+    WITH started_job AS (
+      UPDATE "AccountMailDeliveryJob" job
+      SET "providerStartedAt" = <include refid="databaseNow"/>,
+          "updatedAt" = <include refid="databaseNow"/>
+      WHERE job."deliveryId" = #{jobId}
+        AND job."status" = 'RUNNING'
+        AND job."leaseOwner" = #{leaseOwner}
+        AND job."fenceToken" = #{fenceToken}
+        AND job."leaseExpiresAt" &gt; <include refid="databaseNow"/>
+        AND job."providerStartedAt" IS NULL
+      RETURNING job."deliveryId"
+    )
+    UPDATE "AccountMailDelivery" delivery
+    SET "attemptCount" = delivery."attemptCount" + 1,
+        "lastAttemptAt" = <include refid="databaseNow"/>,
+        "updatedAt" = <include refid="databaseNow"/>
+    WHERE delivery."id" IN (SELECT "deliveryId" FROM started_job)
+      AND delivery."status" = 'PENDING'
+  </update>
+
+  <update id="renewLease">
+    UPDATE "AccountMailDeliveryJob"
+    SET "leaseExpiresAt" = (
+          <include refid="databaseNow"/> + (#{leaseDurationMs} * INTERVAL '1 millisecond')
+        ),
+        "updatedAt" = <include refid="databaseNow"/>
+    WHERE "deliveryId" = #{jobId}
+      AND "status" = 'RUNNING'
+      AND "leaseOwner" = #{leaseOwner}
+      AND "fenceToken" = #{fenceToken}
+      AND "leaseExpiresAt" &gt; <include refid="databaseNow"/>
+      AND #{leaseDurationMs} &gt; 0
+  </update>
+
+  <update id="scheduleRetry">
+    UPDATE "AccountMailDeliveryJob"
+    SET "status" = 'READY',
+        "nextAttemptAt" = (
+          <include refid="databaseNow"/> + (#{retryDelayMs} * INTERVAL '1 millisecond')
+        ),
+        "leaseOwner" = NULL,
+        "leaseExpiresAt" = NULL,
+        "providerStartedAt" = NULL,
+        "lastFailureClass" = #{failureClass},
+        "lastErrorCode" = #{errorCode},
+        "updatedAt" = <include refid="databaseNow"/>
+    WHERE "deliveryId" = #{jobId}
+      AND "status" = 'RUNNING'
+      AND "leaseOwner" = #{leaseOwner}
+      AND "fenceToken" = #{fenceToken}
+      AND "leaseExpiresAt" &gt; <include refid="databaseNow"/>
+      AND #{retryDelayMs} &gt;= 0
+      AND (
+        EXTRACT(EPOCH FROM (
+          <include refid="databaseNow"/> + (#{retryDelayMs} * INTERVAL '1 millisecond')
+        )) * 1000
+      ) &lt; #{expiresAtEpochMs}
+  </update>
+
+  <update id="transitionJobTerminal">
+    UPDATE "AccountMailDeliveryJob"
+    SET "status" = #{status},
+        "nextAttemptAt" = NULL,
+        "leaseOwner" = NULL,
+        "leaseExpiresAt" = NULL,
+        "lastFailureClass" = #{failureClass},
+        "lastErrorCode" = #{errorCode},
+        "completedAt" = <include refid="databaseNow"/>,
+        "updatedAt" = <include refid="databaseNow"/>
+    WHERE "deliveryId" = #{jobId}
+      AND "status" = 'RUNNING'
+      AND "leaseOwner" = #{leaseOwner}
+      AND "fenceToken" = #{fenceToken}
+      AND "leaseExpiresAt" &gt; <include refid="databaseNow"/>
+      AND #{status} IN ('COMPLETED', 'DEAD_LETTER', 'RECONCILIATION_REQUIRED')
+  </update>
+
+  <update id="transitionDeliveryTerminal">
+    UPDATE "AccountMailDelivery" delivery
+    SET "status" = #{status},
+        "failureClass" = #{failureClass},
+        "lastErrorCode" = #{errorCode},
+        "terminalReasonCode" = #{terminalReasonCode},
+        "updatedAt" = <include refid="databaseNow"/>
+    WHERE delivery."id" = #{deliveryId}
+      AND delivery."status" = 'PENDING'
+      AND EXISTS (
+        SELECT 1
+        FROM "AccountMailDeliveryJob" job
+        WHERE job."deliveryId" = delivery."id"
+          AND job."status" = 'RUNNING'
+          AND job."leaseOwner" = #{leaseOwner}
+          AND job."fenceToken" = #{fenceToken}
+          AND job."leaseExpiresAt" &gt; <include refid="databaseNow"/>
+      )
+  </update>
+
+  <select id="findExpiredStarted" resultType="com.intavern.auth.persistence.AccountMailDeliveryJobRow">
+    SELECT <include refid="jobColumns"/>
+    FROM "AccountMailDeliveryJob" job
+    WHERE job."status" = 'RUNNING'
+      AND job."leaseExpiresAt" &lt;= <include refid="databaseNow"/>
+      AND job."providerStartedAt" IS NOT NULL
+    ORDER BY job."leaseExpiresAt", job."deliveryId"
+    LIMIT #{limit}
+    FOR UPDATE OF job SKIP LOCKED
+  </select>
+
+  <update id="quarantineExpiredStarted">
+    WITH quarantined_job AS (
+      UPDATE "AccountMailDeliveryJob" job
+      SET "status" = 'RECONCILIATION_REQUIRED',
+          "nextAttemptAt" = NULL,
+          "leaseOwner" = NULL,
+          "leaseExpiresAt" = NULL,
+          "lastFailureClass" = 'INDETERMINATE',
+          "lastErrorCode" = #{errorCode},
+          "completedAt" = <include refid="databaseNow"/>,
+          "updatedAt" = <include refid="databaseNow"/>
+      WHERE job."deliveryId" = #{jobId}
+        AND job."status" = 'RUNNING'
+        AND job."leaseOwner" = #{leaseOwner}
+        AND job."fenceToken" = #{fenceToken}
+        AND job."leaseExpiresAt" &lt;= <include refid="databaseNow"/>
+        AND job."providerStartedAt" IS NOT NULL
+      RETURNING job."deliveryId"
+    ), deleted_payload AS (
+      DELETE FROM "AccountMailDeliveryPayload" payload
+      WHERE payload."deliveryId" IN (SELECT "deliveryId" FROM quarantined_job)
+      RETURNING payload."deliveryId"
+    )
+    UPDATE "AccountMailDelivery" delivery
+    SET "status" = 'DELIVERY_INDETERMINATE',
+        "failureClass" = 'INDETERMINATE',
+        "lastErrorCode" = #{errorCode},
+        "terminalReasonCode" = #{errorCode},
+        "updatedAt" = <include refid="databaseNow"/>
+    WHERE delivery."id" IN (SELECT "deliveryId" FROM quarantined_job)
+      AND delivery."status" = 'PENDING'
+  </update>
+
+  <delete id="deletePayload">
+    DELETE FROM "AccountMailDeliveryPayload" payload
+    USING "AccountMailDeliveryJob" job
+    WHERE payload."deliveryId" = #{deliveryId}
+      AND job."deliveryId" = payload."deliveryId"
+      AND job."status" = 'RUNNING'
+      AND job."leaseOwner" = #{leaseOwner}
+      AND job."fenceToken" = #{fenceToken}
+      AND job."leaseExpiresAt" &gt; <include refid="databaseNow"/>
+  </delete>
+
+  <select id="findJobByDeliveryId" resultType="com.intavern.auth.persistence.AccountMailDeliveryJobRow">
+    SELECT <include refid="jobColumns"/>
+    FROM "AccountMailDeliveryJob" job
+    WHERE job."deliveryId" = #{deliveryId}
+  </select>
+
+  <select id="summarizeJobs" resultType="com.intavern.auth.persistence.AccountMailDeliveryJobSummaryRow">
+    SELECT
+      <include refid="databaseNow"/> AS "observedAt",
+      COUNT(*) AS "totalCount",
+      COUNT(*) FILTER (WHERE "status" IN ('READY', 'RUNNING')) AS "backlogCount",
+      COUNT(*) FILTER (
+        WHERE "status" = 'READY' AND "nextAttemptAt" &lt;= <include refid="databaseNow"/>
+      ) AS "dueCount",
+      COUNT(*) FILTER (
+        WHERE "status" = 'READY' AND "lastFailureClass" = 'TRANSIENT'
+      ) AS "scheduledRetryCount",
+      COUNT(*) FILTER (WHERE "status" = 'RUNNING') AS "runningCount",
+      COUNT(*) FILTER (
+        WHERE "status" = 'RUNNING' AND "leaseExpiresAt" &lt;= <include refid="databaseNow"/>
+      ) AS "expiredLeaseCount",
+      COUNT(*) FILTER (WHERE "status" = 'DEAD_LETTER') AS "deadLetterCount",
+      COUNT(*) FILTER (
+        WHERE "status" = 'RECONCILIATION_REQUIRED'
+      ) AS "reconciliationRequiredCount",
+      COUNT(*) FILTER (WHERE "status" = 'COMPLETED') AS "completedCount",
+      MIN("nextAttemptAt") FILTER (WHERE "status" = 'READY') AS "nextAttemptAt"
+    FROM "AccountMailDeliveryJob"
+  </select>
+
+</mapper>

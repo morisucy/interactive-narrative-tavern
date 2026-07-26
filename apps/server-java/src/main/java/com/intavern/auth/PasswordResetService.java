@@ -12,8 +12,6 @@ import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +26,6 @@ public class PasswordResetService {
   private final Clock clock;
   private final PasswordResetRateLimiter rateLimiter;
   private final PasswordResetRequestProcessor requestProcessor;
-  private final TaskExecutor executor;
 
   public PasswordResetService(
     PasswordResetMapper mapper,
@@ -36,8 +33,7 @@ public class PasswordResetService {
     PasswordHasher passwordHasher,
     Clock clock,
     PasswordResetRateLimiter rateLimiter,
-    PasswordResetRequestProcessor requestProcessor,
-    @Qualifier("passwordResetExecutor") TaskExecutor executor
+    PasswordResetRequestProcessor requestProcessor
   ) {
     this.mapper = mapper;
     this.tokenService = tokenService;
@@ -45,15 +41,15 @@ public class PasswordResetService {
     this.clock = clock;
     this.rateLimiter = rateLimiter;
     this.requestProcessor = requestProcessor;
-    this.executor = executor;
   }
 
   public PasswordResetRequestResponse request(String email, String sourceIp, String requestId) {
     rateLimiter.check(email, sourceIp);
     try {
-      executor.execute(() -> requestProcessor.process(email, requestId));
+      requestProcessor.process(email, requestId);
     } catch (RuntimeException exception) {
-      LOGGER.error("Password reset request queue rejected capability=mail.delivery");
+      // Keep the public response enumeration-resistant while preserving the failure in logs.
+      LOGGER.error("Password reset request persistence failed capability=mail.delivery");
     }
     return new PasswordResetRequestResponse(true);
   }

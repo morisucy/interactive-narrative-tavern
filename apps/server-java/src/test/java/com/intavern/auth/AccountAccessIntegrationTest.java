@@ -1,10 +1,8 @@
 package com.intavern.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import cn.dev33.satoken.stp.StpUtil;
@@ -15,7 +13,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -49,6 +46,9 @@ class AccountAccessIntegrationTest {
 
   @Autowired
   private JdbcTemplate jdbcTemplate;
+
+  @Autowired
+  private AccountMailDeliveryJobRunner mailJobRunner;
 
   @MockBean
   private AccountMailDelivery verificationDelivery;
@@ -252,7 +252,9 @@ class AccountAccessIntegrationTest {
 
     ArgumentCaptor<AccountMailDeliveryCommand> commandCaptor =
       ArgumentCaptor.forClass(AccountMailDeliveryCommand.class);
-    verify(verificationDelivery, timeout(5_000)).deliver(commandCaptor.capture());
+    String deliveryId = deliveryId(email, MailDeliveryPurpose.EMAIL_VERIFICATION);
+    assertThat(mailJobRunner.runDelivery(deliveryId)).isTrue();
+    verify(verificationDelivery).deliver(commandCaptor.capture());
     AccountMailDeliveryCommand command = commandCaptor.getValue();
     assertThat(command.accountId()).isEqualTo(jdbcTemplate.queryForObject(
       "SELECT \"id\" FROM \"User\" WHERE \"email\" = ?", String.class, email
@@ -260,16 +262,14 @@ class AccountAccessIntegrationTest {
     assertThat(command.purpose()).isEqualTo(MailDeliveryPurpose.EMAIL_VERIFICATION);
     assertThat(command.recipient()).isEqualTo(email);
     String verificationToken = command.rawToken();
-    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-      assertThat(jdbcTemplate.queryForMap("""
-        SELECT "status", "attemptCount", "lastErrorCode"
-        FROM "AccountMailDelivery"
-        WHERE "userId" = (SELECT "id" FROM "User" WHERE "email" = ?)
-        """, email))
-        .containsEntry("status", "SENT")
-        .containsEntry("attemptCount", 1)
-        .containsEntry("lastErrorCode", null)
-    );
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "status", "attemptCount", "lastErrorCode"
+      FROM "AccountMailDelivery"
+      WHERE "id" = ?
+      """, deliveryId))
+      .containsEntry("status", "SENT")
+      .containsEntry("attemptCount", 1)
+      .containsEntry("lastErrorCode", null);
 
     HttpResponse<String> verified = send(HttpRequest.newBuilder(uri("/api/v1/auth/verify-email"))
       .header("Content-Type", "application/json")
@@ -297,7 +297,7 @@ class AccountAccessIntegrationTest {
   }
 
   @Test
-  void mailOutageLeavesThePendingAccountAndRetryableDeliveryState() throws Exception {
+  void mailOutageLeavesThePendingAccountAndSchedulesRetryableWork() throws Exception {
     String email = "mail-outage@example.com";
     doThrow(new MailDeliveryFailure(
       MailDeliveryFailureClass.TRANSIENT,
@@ -314,17 +314,25 @@ class AccountAccessIntegrationTest {
     assertThat(jdbcTemplate.queryForObject(
       "SELECT \"status\"::text FROM \"User\" WHERE \"email\" = ?", String.class, email
     )).isEqualTo("PENDING_VERIFICATION");
-    await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-      assertThat(jdbcTemplate.queryForMap("""
-        SELECT "status", "failureClass", "attemptCount", "lastErrorCode"
-        FROM "AccountMailDelivery"
-        WHERE "userId" = (SELECT "id" FROM "User" WHERE "email" = ?)
-        """, email))
-        .containsEntry("status", "RETRYABLE_FAILED")
-        .containsEntry("failureClass", "TRANSIENT")
-        .containsEntry("attemptCount", 1)
-        .containsEntry("lastErrorCode", "SMTP_TRANSIENT_FAILURE")
-    );
+    String deliveryId = deliveryId(email, MailDeliveryPurpose.EMAIL_VERIFICATION);
+    assertThat(mailJobRunner.runDelivery(deliveryId)).isTrue();
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "status", "failureClass", "attemptCount", "lastErrorCode"
+      FROM "AccountMailDelivery"
+      WHERE "id" = ?
+      """, deliveryId))
+      .containsEntry("status", "PENDING")
+      .containsEntry("failureClass", null)
+      .containsEntry("attemptCount", 1)
+      .containsEntry("lastErrorCode", null);
+    assertThat(jdbcTemplate.queryForMap("""
+      SELECT "status", "lastFailureClass", "lastErrorCode"
+      FROM "AccountMailDeliveryJob"
+      WHERE "deliveryId" = ?
+      """, deliveryId))
+      .containsEntry("status", "READY")
+      .containsEntry("lastFailureClass", "TRANSIENT")
+      .containsEntry("lastErrorCode", "SMTP_TRANSIENT_FAILURE");
   }
 
   @Test
@@ -562,5 +570,16 @@ class AccountAccessIntegrationTest {
       .header("Origin", "http://localhost:5173")
       .POST(HttpRequest.BodyPublishers.noBody())
       .build()).statusCode();
+  }
+
+  private String deliveryId(String email, MailDeliveryPurpose purpose) {
+    return jdbcTemplate.queryForObject("""
+      SELECT delivery."id"
+      FROM "AccountMailDelivery" delivery
+      JOIN "User" account ON account."id" = delivery."userId"
+      WHERE account."email" = ? AND delivery."kind" = ?
+      ORDER BY delivery."createdAt" DESC, delivery."id" DESC
+      LIMIT 1
+      """, String.class, email, purpose.name());
   }
 }

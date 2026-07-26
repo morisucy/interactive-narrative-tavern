@@ -17,6 +17,13 @@ import org.springframework.mock.env.MockEnvironment;
 
 class ProductionSafetyStartupTest {
 
+  private static final String PRODUCTION_PAYLOAD_KEY =
+    "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+  private static final String PREVIOUS_PRODUCTION_PAYLOAD_KEY =
+    "YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk=";
+  private static final String LOCAL_PAYLOAD_KEY =
+    "aW50YXZlcm4tbG9jYWwtbWFpbC1wYXlsb2FkLWtleSE=";
+
   @Test
   void disabledTestConsoleDoesNotRegisterTestModelClients() {
     try (var context = new SpringApplicationBuilder(TavernServerApplication.class)
@@ -187,16 +194,111 @@ class ProductionSafetyStartupTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"production", "prod", "staging"})
+  void productionLikeProfilesRejectThePublishedLocalPayloadKeyEvenWhenMailIsDisabled(String profile) {
+    ProductionSafetyValidator validator = productionValidator(
+      profile,
+      new AccountMailJobProperties("local-v1", "local-v1:" + LOCAL_PAYLOAD_KEY),
+      false
+    );
+
+    assertThatThrownBy(() -> validator.run(new DefaultApplicationArguments()))
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessage("Production-like profile requires deployment-managed Account mail payload encryption keys");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    "|",
+    "prod-v1|",
+    "prod-v1|prod-v1:not-base64",
+    "prod-v1|prod-v1:c2hvcnQ=",
+    "prod-v1|other-v1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+    "prod-v1|prod-v1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=,prod-v1:YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk="
+  })
+  void productionLikeProfilesRejectMissingOrInvalidPayloadKeyConfiguration(String candidate) {
+    String[] parts = candidate.split("\\|", -1);
+    ProductionSafetyValidator validator = productionValidator(
+      "production",
+      new AccountMailJobProperties(parts[0], parts[1]),
+      false
+    );
+
+    assertThatThrownBy(() -> validator.run(new DefaultApplicationArguments()))
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessage("Production-like profile requires deployment-managed Account mail payload encryption keys");
+  }
+
+  @Test
+  void productionLikeProfileRejectsPublishedLocalKeyMaterialHiddenBehindAnotherKeyId() {
+    ProductionSafetyValidator validator = productionValidator(
+      "production",
+      new AccountMailJobProperties("prod-v1", "prod-v1:" + LOCAL_PAYLOAD_KEY),
+      false
+    );
+
+    assertThatThrownBy(() -> validator.run(new DefaultApplicationArguments()))
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessage("Production-like profile requires deployment-managed Account mail payload encryption keys");
+  }
+
+  @Test
+  void productionLikeProfileAcceptsAnActiveDeploymentKeyAndRetainedRotationKey() {
+    ProductionSafetyValidator validator = productionValidator(
+      "production",
+      new AccountMailJobProperties(
+        "prod-v2",
+        "prod-v2:" + PRODUCTION_PAYLOAD_KEY + ",prod-v1:" + PREVIOUS_PRODUCTION_PAYLOAD_KEY
+      ),
+      false
+    );
+
+    assertThatCode(() -> validator.run(new DefaultApplicationArguments()))
+      .doesNotThrowAnyException();
+  }
+
   private ProductionSafetyValidator productionMailValidator(String frontendUrl, boolean starttls) {
+    return productionValidator(
+      "production",
+      new AccountMailJobProperties("prod-v1", "prod-v1:" + PRODUCTION_PAYLOAD_KEY),
+      true,
+      frontendUrl,
+      starttls
+    );
+  }
+
+  private ProductionSafetyValidator productionValidator(
+    String profile,
+    AccountMailJobProperties accountMailJob,
+    boolean mailEnabled
+  ) {
+    return productionValidator(
+      profile,
+      accountMailJob,
+      mailEnabled,
+      "https://play.example.com",
+      true
+    );
+  }
+
+  private ProductionSafetyValidator productionValidator(
+    String profile,
+    AccountMailJobProperties accountMailJob,
+    boolean mailEnabled,
+    String frontendUrl,
+    boolean starttls
+  ) {
     MockEnvironment environment = new MockEnvironment();
-    environment.setActiveProfiles("production");
+    environment.setActiveProfiles(profile);
     return new ProductionSafetyValidator(
       environment,
       appProperties(frontendUrl),
       new EmailVerificationProperties(false, 1_800, 60),
       new LocalFixtureProperties(false, "", "", ""),
       new TestConsoleProperties(false, 3_600, 3_600, List.of("api.example.com")),
-      mailProperties(starttls)
+      mailProperties(mailEnabled, starttls),
+      accountMailJob
     );
   }
 
@@ -224,9 +326,9 @@ class ProductionSafetyStartupTest {
     );
   }
 
-  private MailProperties mailProperties(boolean starttls) {
+  private MailProperties mailProperties(boolean enabled, boolean starttls) {
     return new MailProperties(
-      true,
+      enabled,
       "no-reply@example.com",
       "Interactive Tavern",
       new MailProperties.Smtp(
