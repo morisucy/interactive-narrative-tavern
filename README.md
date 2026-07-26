@@ -12,7 +12,7 @@
 - `apps/api`：冻结的 NestJS 历史参考，不是本地运行、生产 Compose 或回滚目标；CI 中遗留的 NestJS 校验和镜像任务仍待 Issue 22 清理
 - `prisma`：legacy baseline 参考；当前 schema 由 Java Flyway migration 管理
 
-核心约束见 [CONTEXT.md](CONTEXT.md) 和 [docs/adr](docs/adr)。当前进度与阻断项见 [系统重新评估与执行纠偏计划](docs/analysis/2026-07-20-system-reassessment-and-recovery-plan.md)。
+核心约束见 [CONTEXT.md](CONTEXT.md) 和 [docs/adr](docs/adr)。当前进度与阻断项见 [系统重新评估与执行纠偏计划](docs/analysis/2026-07-20-system-reassessment-and-recovery-plan.md)。面向普通用户的客户端使用说明（启动、注册登录、内置账号、游玩流程）见 [使用指南](docs/user-guide.md)。
 
 ## 环境要求
 
