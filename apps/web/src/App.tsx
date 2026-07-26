@@ -55,17 +55,20 @@ import type { AdventureRecord, WorldType, DynamicAttribute, GameSetup, LLMRespon
 
 export type SetupPhase = 'setup' | 'creation' | 'opening' | 'playing' | 'endgame' | 'custom';
 
-const BACKGROUND_PRESET_STORAGE_KEY = 'interactive-narrative-tavern.background-preset';
+// v2: the key changed when the default moved to the low-power video preset.
+// The v1 key was written implicitly on every visit, so honoring it would keep
+// old visitors on the heavy shader they never actually chose.
+const BACKGROUND_PRESET_STORAGE_KEY = 'interactive-narrative-tavern.background-preset.v2';
 
 function getInitialBackgroundPreset(): FluidBackgroundPreset {
   if (typeof window === 'undefined') {
-    return 'verdantMist';
+    return 'auroraExperiment';
   }
 
   const savedPreset = window.localStorage.getItem(BACKGROUND_PRESET_STORAGE_KEY);
   return FLUID_BACKGROUND_PRESET_OPTIONS.some((option) => option.value === savedPreset)
     ? (savedPreset as FluidBackgroundPreset)
-    : 'verdantMist';
+    : 'auroraExperiment';
 }
 
 function App() {
@@ -249,10 +252,6 @@ function App() {
     consumePasswordResetToken();
     navigate('/', true);
   };
-
-  useEffect(() => {
-    window.localStorage.setItem(BACKGROUND_PRESET_STORAGE_KEY, backgroundPreset);
-  }, [backgroundPreset]);
 
   useEffect(() => {
     // 仅当 preset 模式下 worldType 已变为 custom_world（如加载历史记录）时，自动同步切换到 custom 模式
@@ -646,7 +645,7 @@ function App() {
   return (
       <AnimatePresence mode="wait">
         <div className="app-container">
-          {/* 极致流畅的纯 CSS 流体背景 */}
+          {/* 背景：默认为硬解码视频，shader 预设降分辨率限帧渲染 */}
           <FluidBackground preset={backgroundPreset} />
 
           <div className="fixed left-4 top-4 z-50 hidden max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-3 shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:block">
@@ -658,7 +657,12 @@ function App() {
                   <button
                     key={option.value}
                     type="button"
-                    onClick={() => setBackgroundPreset(option.value)}
+                    onClick={() => {
+                      setBackgroundPreset(option.value);
+                      // Persist only explicit choices so the default can evolve
+                      // for visitors who never touched the picker.
+                      window.localStorage.setItem(BACKGROUND_PRESET_STORAGE_KEY, option.value);
+                    }}
                     className={`rounded-full border px-3 py-2 text-left text-xs transition ${
                       isActive
                         ? 'border-cyan-300/50 bg-cyan-300/18 text-cyan-100 shadow-[0_0_20px_rgba(56,189,248,0.15)]'

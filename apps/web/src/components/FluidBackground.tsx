@@ -21,19 +21,19 @@ export const FLUID_BACKGROUND_PRESET_OPTIONS: Array<{
   description: string;
 }> = [
   {
+    value: 'auroraExperiment',
+    label: '极光影片',
+    description: '默认背景：实拍极光视频，硬件解码播放，发热与耗电最低。',
+  },
+  {
     value: 'verdantMist',
     label: '绿雾幕帘',
-    description: '保留自 reshape aurora 版本的流动幕帘效果。',
+    description: '实时渲染的流动幕帘效果，资源占用高于视频背景。',
   },
   {
     value: 'arcAurora',
     label: '孤光极幕',
-    description: '恢复为 feat: reshape aurora background flow 之前的老极光版本。',
-  },
-  {
-    value: 'auroraExperiment',
-    label: '新极光试验',
-    description: '后续极光优化都在这个试验预设上进行。',
+    description: '实时渲染的老极光版本，资源占用高于视频背景。',
   },
 ];
 
@@ -787,8 +787,14 @@ interface FluidBackgroundProps {
   preset?: FluidBackgroundPreset;
 }
 
+// The shader presets are decorative: render them at a reduced internal
+// resolution and a capped frame rate so they stop competing with gameplay
+// for GPU time and battery. The soft aurora content hides the upscale.
+const SHADER_RESOLUTION_SCALE = 0.5;
+const SHADER_FRAME_INTERVAL_MS = 1000 / 30;
+
 export const FluidBackground: React.FC<FluidBackgroundProps> = ({
-  preset = 'verdantMist',
+  preset = 'auroraExperiment',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameRef = useRef<number | null>(null);
@@ -805,6 +811,7 @@ export const FluidBackground: React.FC<FluidBackgroundProps> = ({
       alpha: false,
       antialias: false,
       depth: false,
+      powerPreference: 'low-power',
       premultipliedAlpha: false,
       preserveDrawingBuffer: false,
       stencil: false,
@@ -836,43 +843,62 @@ export const FluidBackground: React.FC<FluidBackgroundProps> = ({
     let width = 0;
     let height = 0;
     let start = performance.now();
+    let lastDrawAt = -Infinity;
+    let staticFrameDrawn = false;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = window.innerWidth;
       height = window.innerHeight;
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
+      // Ignore devicePixelRatio on purpose: a full-DPR aurora quadruples the
+      // fragment work on retina screens for no visible gain on a blurred sky.
+      canvas.width = Math.max(1, Math.round(width * SHADER_RESOLUTION_SCALE));
+      canvas.height = Math.max(1, Math.round(height * SHADER_RESOLUTION_SCALE));
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       gl.viewport(0, 0, canvas.width, canvas.height);
+      staticFrameDrawn = false;
+    };
+
+    const handleMotionPreferenceChange = () => {
+      staticFrameDrawn = false;
     };
 
     const render = (timestamp: number) => {
-      const elapsed = (timestamp - start) / 1000;
-      const isPageHidden = document.visibilityState === 'hidden';
+      frameRef.current = window.requestAnimationFrame(render);
 
+      // A hidden page never needs a repaint; rAF throttling alone still burns
+      // full frames on some browsers when the window is merely occluded.
+      if (document.visibilityState === 'hidden') return;
+
+      const reduceMotion = reduceMotionQuery.matches;
+      if (reduceMotion && staticFrameDrawn) return;
+      if (!reduceMotion && timestamp - lastDrawAt < SHADER_FRAME_INTERVAL_MS) return;
+
+      const elapsed = (timestamp - start) / 1000;
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
       gl.enableVertexAttribArray(positionLocation);
       gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
       gl.uniform2f(resolutionLocation, canvas.width, canvas.height);
       gl.uniform1f(timeLocation, elapsed);
-      gl.uniform1f(motionLocation, reduceMotionQuery.matches || isPageHidden ? 0 : 1);
+      gl.uniform1f(motionLocation, reduceMotion ? 0 : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      frameRef.current = window.requestAnimationFrame(render);
+      lastDrawAt = timestamp;
+      staticFrameDrawn = reduceMotion;
     };
 
     resize();
     frameRef.current = window.requestAnimationFrame(render);
     window.addEventListener('resize', resize);
+    reduceMotionQuery.addEventListener('change', handleMotionPreferenceChange);
 
     return () => {
       if (frameRef.current !== null) {
         window.cancelAnimationFrame(frameRef.current);
       }
       window.removeEventListener('resize', resize);
+      reduceMotionQuery.removeEventListener('change', handleMotionPreferenceChange);
       gl.deleteBuffer(positionBuffer);
       gl.deleteProgram(program);
     };
