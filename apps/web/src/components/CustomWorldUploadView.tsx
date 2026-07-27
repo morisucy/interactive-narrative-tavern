@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
 import { createStructuredPrivateWorld, generatePrivateWorld, uploadPrivateWorld } from '../services/worldClient';
+import { MyWorldsPanel } from './MyWorldsPanel';
 import type { WorldType } from '../types';
 
 interface ParsingStage {
@@ -214,6 +215,8 @@ export function CustomWorldUploadView() {
               <p>系统将自动提取世界观、属性体系和天赋池。</p>
             </div>
           </div>
+
+          {!isParsing && <MyWorldsPanel />}
         </motion.div>
       </div>
   );

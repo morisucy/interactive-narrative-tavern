@@ -47,6 +47,8 @@ export interface AdventureOption {
   worldRevisionId: string;
   worldCode: string;
   worldName: string;
+  official: boolean;
+  owned: boolean;
   modelProfiles: AdventureModelProfileOption[];
   attributes: AdventureAttributeOption[];
   talents: AdventureTalentOption[];
@@ -139,6 +141,8 @@ export async function listAdventureOptions(): Promise<AdventureOption[]> {
     worldRevisionId: required(option.worldRevisionId, 'World Revision id'),
     worldCode: required(option.worldCode, 'World code'),
     worldName: required(option.worldName, 'World name'),
+    official: option.official ?? false,
+    owned: option.owned ?? false,
     modelProfiles: (option.modelProfiles ?? []).map((profile) => ({
       code: required(profile.code, 'Model Profile code'),
       name: required(profile.name, 'Model Profile name'),

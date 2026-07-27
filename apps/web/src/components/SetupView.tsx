@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useGameStore } from '../store/useGameStore';
 import { getWorldConfig, hexToRgbStr } from '../worldConfigs';
 import type { AdventureRecord, ModelConfig } from '../types';
+import type { AdventureOption } from '../services/adventureClient';
 import { playerAdventureOptionsQueryOptions, playerAdventuresQueryOptions } from '../services/playerQueries';
 
 interface SetupViewProps {
@@ -29,6 +30,9 @@ export function SetupView({ onLoadHistory, legacyCycleNo }: SetupViewProps) {
   const adventureHistoryQuery = useQuery(playerAdventuresQueryOptions());
   const adventureHistory = adventureHistoryQuery.data ?? [];
   const adventureOptions = adventureOptionsQuery.data ?? [];
+  const officialOptions = adventureOptions.filter((option) => option.official);
+  const communityOptions = adventureOptions.filter((option) => !option.official && !option.owned);
+  const ownedOptions = adventureOptions.filter((option) => option.owned);
   const selectedWorld = adventureOptions.find((option) => option.worldRevisionId === setup.worldRevisionId)
     ?? (isCustomWorldActive ? undefined : adventureOptions[0]);
   const selectedModelProfile = selectedWorld?.modelProfiles.find((profile) => profile.code === setup.modelProfileCode)
@@ -237,6 +241,95 @@ export function SetupView({ onLoadHistory, legacyCycleNo }: SetupViewProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setup.worldType]);
 
+  const renderWorldOption = (option: AdventureOption) => (
+      <motion.button
+          key={option.worldRevisionId}
+          whileTap={{ scale: 0.98 }}
+          onClick={() => {
+            const modelProfileCode = option.modelProfiles.find((profile) => profile.code === 'STANDARD_LOCAL')?.code
+              ?? option.modelProfiles[0]?.code;
+            setWorldType('fantasy');
+            setSetup({
+              backstory: '',
+              worldRevisionId: option.worldRevisionId,
+              worldCode: option.worldCode,
+              modelProfileCode,
+            });
+            setAttemptedNext(false);
+          }}
+          className={`relative min-h-11 rounded-lg border-2 p-2 transition-colors text-left overflow-hidden ${
+              selectedWorld?.worldRevisionId === option.worldRevisionId
+                  ? 'border-transparent'
+                  : 'bg-gray-800/20 hover:bg-gray-800/40 shadow-sm'
+          }`}
+      >
+        {/* 剔透发光玻璃杯动效 (Shimmering Glass) */}
+        <motion.div
+            className="absolute inset-0 z-0 rounded-lg overflow-hidden"
+            initial={false}
+            animate={{
+              opacity: selectedWorld?.worldRevisionId === option.worldRevisionId ? 1 : 0,
+              scale: selectedWorld?.worldRevisionId === option.worldRevisionId ? 1 : 0.95
+            }}
+            transition={{ duration: 0.3 }}
+            style={{
+              // 模拟酒杯的玻璃折射与底部酒水沉淀 (提升亮度与色彩饱和度)
+              background: `linear-gradient(135deg, rgba(255,255,255,0.2) 0%, ${config.color}33 40%, ${config.color}cc 100%)`,
+              // 迎光面的高光玻璃杯口
+              borderTop: '1px solid rgba(255,255,255,0.8)',
+              borderLeft: '1px solid rgba(255,255,255,0.4)',
+              borderBottom: `1px solid ${config.color}`,
+              borderRight: `1px solid ${config.color}80`,
+              // 内部液体的深度与透光发光，强化亮度
+              boxShadow: `inset 0 -15px 30px ${config.color}90, inset 0 5px 20px rgba(255,255,255,0.4), 0 0 25px ${config.color}70`,
+            }}
+        >
+          {/* 自动循环的高光扫光效果 */}
+          {selectedWorld?.worldRevisionId === option.worldRevisionId && (
+              <motion.div
+                  className="absolute top-0 bottom-0 w-[40%] sm:w-[30%] pointer-events-none"
+                  style={{
+                    background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent)',
+                    skewX: -25,
+                    left: 0,
+                    willChange: 'transform'
+                  }}
+                  animate={{ x: ['-200%', '400%'] }}
+                  transition={{
+                    repeat: Infinity,
+                    duration: 2.5,
+                    ease: "easeInOut",
+                    repeatDelay: 2
+                  }}
+              />
+          )}
+        </motion.div>
+
+        <motion.div
+            className="relative z-10 font-bold text-xs sm:text-sm drop-shadow-[0_0_5px_rgba(255,255,255,0.8)]"
+            initial={false}
+            animate={{ color: selectedWorld?.worldRevisionId === option.worldRevisionId ? '#ffffff' : config.color }}
+            transition={{ duration: 0.4 }}
+        >
+          {option.worldName}
+          {!option.official && (
+              <span className="ml-1.5 rounded-full border border-white/25 bg-white/10 px-1.5 py-0.5 align-middle text-[10px] font-normal text-gray-100">
+                {option.owned ? '我的' : '社区'}
+              </span>
+          )}
+        </motion.div>
+
+        <motion.div
+            className="relative z-10 text-xs hidden sm:block drop-shadow-md"
+            initial={false}
+            animate={{ color: selectedWorld?.worldRevisionId === option.worldRevisionId ? '#e2e8f0' : '#94a3b8' }}
+            transition={{ duration: 0.4 }}
+        >
+          {option.worldCode} · {option.modelProfiles.length} 个模型档位
+        </motion.div>
+      </motion.button>
+  );
+
   return (
       <div className="min-h-screen w-full flex items-center justify-center px-4 pb-24 pt-4 sm:p-6">
         <motion.div
@@ -404,90 +497,37 @@ export function SetupView({ onLoadHistory, legacyCycleNo }: SetupViewProps) {
                 </>
             )}
 
-            <div className="grid grid-cols-1 gap-2 mt-3 sm:grid-cols-2">
-              {adventureOptions.map((option) => (
-                  <motion.button
-                      key={option.worldRevisionId}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => {
-                        const modelProfileCode = option.modelProfiles.find((profile) => profile.code === 'STANDARD_LOCAL')?.code
-                          ?? option.modelProfiles[0]?.code;
-                        setWorldType('fantasy');
-                        setSetup({
-                          backstory: '',
-                          worldRevisionId: option.worldRevisionId,
-                          worldCode: option.worldCode,
-                          modelProfileCode,
-                        });
-                        setAttemptedNext(false);
-                      }}
-                      className={`relative min-h-11 rounded-lg border-2 p-2 transition-colors text-left overflow-hidden ${
-                          selectedWorld?.worldRevisionId === option.worldRevisionId
-                              ? 'border-transparent'
-                              : 'bg-gray-800/20 hover:bg-gray-800/40 shadow-sm'
-                      }`}
-                  >
-                    {/* 剔透发光玻璃杯动效 (Shimmering Glass) */}
-                    <motion.div
-                        className="absolute inset-0 z-0 rounded-lg overflow-hidden"
-                        initial={false}
-                        animate={{
-                          opacity: selectedWorld?.worldRevisionId === option.worldRevisionId ? 1 : 0,
-                          scale: selectedWorld?.worldRevisionId === option.worldRevisionId ? 1 : 0.95
-                        }}
-                        transition={{ duration: 0.3 }}
-                        style={{
-                          // 模拟酒杯的玻璃折射与底部酒水沉淀 (提升亮度与色彩饱和度)
-                          background: `linear-gradient(135deg, rgba(255,255,255,0.2) 0%, ${config.color}33 40%, ${config.color}cc 100%)`,
-                          // 迎光面的高光玻璃杯口
-                          borderTop: '1px solid rgba(255,255,255,0.8)',
-                          borderLeft: '1px solid rgba(255,255,255,0.4)',
-                          borderBottom: `1px solid ${config.color}`,
-                          borderRight: `1px solid ${config.color}80`,
-                          // 内部液体的深度与透光发光，强化亮度
-                          boxShadow: `inset 0 -15px 30px ${config.color}90, inset 0 5px 20px rgba(255,255,255,0.4), 0 0 25px ${config.color}70`,
-                        }}
-                    >
-                      {/* 自动循环的高光扫光效果 */}
-                      {selectedWorld?.worldRevisionId === option.worldRevisionId && (
-                          <motion.div
-                              className="absolute top-0 bottom-0 w-[40%] sm:w-[30%] pointer-events-none"
-                              style={{
-                                background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent)',
-                                skewX: -25,
-                                left: 0,
-                                willChange: 'transform'
-                              }}
-                              animate={{ x: ['-200%', '400%'] }}
-                              transition={{
-                                repeat: Infinity,
-                                duration: 2.5,
-                                ease: "easeInOut",
-                                repeatDelay: 2
-                              }}
-                          />
-                      )}
-                    </motion.div>
-
-                    <motion.div
-                        className="relative z-10 font-bold text-xs sm:text-sm drop-shadow-[0_0_5px_rgba(255,255,255,0.8)]"
-                        initial={false}
-                        animate={{ color: selectedWorld?.worldRevisionId === option.worldRevisionId ? '#ffffff' : config.color }}
-                        transition={{ duration: 0.4 }}
-                    >
-                      {option.worldName}
-                    </motion.div>
-
-                    <motion.div
-                        className="relative z-10 text-xs hidden sm:block drop-shadow-md"
-                        initial={false}
-                        animate={{ color: selectedWorld?.worldRevisionId === option.worldRevisionId ? '#e2e8f0' : '#94a3b8' }}
-                        transition={{ duration: 0.4 }}
-                    >
-                      {option.worldCode} · {option.modelProfiles.length} 个模型档位
-                    </motion.div>
-                  </motion.button>
-              ))}
+            <div className="mt-3 space-y-4">
+              {officialOptions.length > 0 && (
+                <div>
+                  <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-gray-500">官方世界</div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {officialOptions.map(renderWorldOption)}
+                  </div>
+                </div>
+              )}
+              {adventureOptions.length > 0 && (
+                <div>
+                  <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-gray-500">社区广场</div>
+                  {communityOptions.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {communityOptions.map(renderWorldOption)}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-gray-500">
+                      还没有公开的社区世界，欢迎发布你的创作。
+                    </div>
+                  )}
+                </div>
+              )}
+              {ownedOptions.length > 0 && (
+                <div>
+                  <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-gray-500">我的世界</div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {ownedOptions.map(renderWorldOption)}
+                  </div>
+                </div>
+              )}
             </div>
             {adventureOptionsQuery.isLoading && (
               <div className="mt-3 text-xs text-gray-400">正在加载可玩世界...</div>
