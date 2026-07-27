@@ -45,6 +45,8 @@ public final class AdventurePayloads {
     String worldRevisionId,
     String worldCode,
     String worldName,
+    boolean official,
+    boolean owned,
     List<ModelProfileOptionPayload> modelProfiles,
     List<AdventureAttributeOptionPayload> attributes,
     List<AdventureTalentOptionPayload> talents

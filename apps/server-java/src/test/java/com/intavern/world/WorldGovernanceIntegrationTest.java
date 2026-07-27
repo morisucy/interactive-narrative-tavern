@@ -173,6 +173,79 @@ class WorldGovernanceIntegrationTest {
       """, Integer.class, revisionId)).isEqualTo(1);
   }
 
+  @Test
+  void privateListProjectsLatestReviewStateAndOptionsCarryOriginFlags() throws Exception {
+    TestContext context = context();
+    String revisionId = createPrivateRevision(context.creatorToken(), "review-projection");
+
+    JsonNode fresh = ownedRevision(context.creatorToken(), revisionId);
+    assertThat(fresh.path("visibility").asText()).isEqualTo("PRIVATE");
+    assertThat(fresh.path("reviewStatus").isNull()).isTrue();
+    assertThat(fresh.path("reviewId").isNull()).isTrue();
+
+    String firstReviewId = submit(context.creatorToken(), revisionId);
+    JsonNode submitted = ownedRevision(context.creatorToken(), revisionId);
+    assertThat(submitted.path("reviewId").asText()).isEqualTo(firstReviewId);
+    assertThat(submitted.path("reviewStatus").asText()).isEqualTo("SUBMITTED");
+    assertThat(submitted.path("reviewAttemptNo").asInt()).isEqualTo(1);
+    assertThat(submitted.path("reviewVersion").asInt()).isZero();
+
+    assertThat(post(
+      "/api/v1/worlds/private/publication-reviews/" + firstReviewId + "/withdraw",
+      context.creatorToken(),
+      "{\"expectedVersion\":0}"
+    ).statusCode()).isEqualTo(200);
+    assertThat(ownedRevision(context.creatorToken(), revisionId).path("reviewStatus").asText())
+      .isEqualTo("WITHDRAWN");
+
+    String secondReviewId = submit(context.creatorToken(), revisionId);
+    assertThat(post(
+      "/api/v1/admin/world-governance/reviews/" + secondReviewId + "/approved",
+      context.adminToken(),
+      "{\"expectedVersion\":0,\"reason\":\"meets publication policy\",\"evidence\":[]}"
+    ).statusCode()).isEqualTo(200);
+    JsonNode approved = ownedRevision(context.creatorToken(), revisionId);
+    assertThat(approved.path("reviewStatus").asText()).isEqualTo("APPROVED");
+    assertThat(approved.path("reviewAttemptNo").asInt()).isEqualTo(2);
+    assertThat(approved.path("visibility").asText()).isEqualTo("PUBLIC");
+
+    // Origin flags: the creator owns the community world, other players do not,
+    // and the official preset carries the official flag for everyone.
+    JsonNode creatorOption = option(context.creatorToken(), revisionId);
+    assertThat(creatorOption.path("official").asBoolean()).isFalse();
+    assertThat(creatorOption.path("owned").asBoolean()).isTrue();
+    JsonNode playerOption = option(context.playerToken(), revisionId);
+    assertThat(playerOption.path("official").asBoolean()).isFalse();
+    assertThat(playerOption.path("owned").asBoolean()).isFalse();
+    JsonNode officialOption = optionByCode(context.playerToken(), "EMBERFALL");
+    assertThat(officialOption.path("official").asBoolean()).isTrue();
+    assertThat(officialOption.path("owned").asBoolean()).isFalse();
+  }
+
+  private JsonNode ownedRevision(String token, String revisionId) throws Exception {
+    JsonNode revisions = data(get("/api/v1/worlds/private", token));
+    for (JsonNode revision : revisions) {
+      if (revisionId.equals(revision.path("worldRevisionId").asText())) return revision;
+    }
+    throw new AssertionError("Owned revision " + revisionId + " is missing from the private list");
+  }
+
+  private JsonNode option(String token, String revisionId) throws Exception {
+    JsonNode options = data(get("/api/v1/adventures/options", token));
+    for (JsonNode candidate : options) {
+      if (revisionId.equals(candidate.path("worldRevisionId").asText())) return candidate;
+    }
+    throw new AssertionError("Adventure option for revision " + revisionId + " is missing");
+  }
+
+  private JsonNode optionByCode(String token, String worldCode) throws Exception {
+    JsonNode options = data(get("/api/v1/adventures/options", token));
+    for (JsonNode candidate : options) {
+      if (worldCode.equals(candidate.path("worldCode").asText())) return candidate;
+    }
+    throw new AssertionError("Adventure option for world " + worldCode + " is missing");
+  }
+
   private TestContext context() throws Exception {
     String adminToken = loginSession("admin@example.com", "Admin123456!").accessToken();
     publishRevision(adminToken, "WORLD_REVISION", "world-emberfall-r1");

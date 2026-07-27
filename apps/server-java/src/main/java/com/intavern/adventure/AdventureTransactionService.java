@@ -266,6 +266,8 @@ public class AdventureTransactionService {
           return new AdventureOptionAccumulator(
             row.worldCode(),
             row.worldName(),
+            row.official(),
+            row.owned(),
             optionAttributes(rules),
             optionTalents(row.worldManifestJson(), adventureRules.initialTalentIds(rules))
           );
@@ -282,6 +284,8 @@ public class AdventureTransactionService {
         entry.getKey(),
         entry.getValue().worldCode,
         entry.getValue().worldName,
+        entry.getValue().official,
+        entry.getValue().owned,
         List.copyOf(entry.getValue().modelProfiles),
         entry.getValue().attributes,
         entry.getValue().talents
@@ -999,6 +1003,8 @@ public class AdventureTransactionService {
 
     private final String worldCode;
     private final String worldName;
+    private final boolean official;
+    private final boolean owned;
     private final List<AdventureAttributeOptionPayload> attributes;
     private final List<AdventureTalentOptionPayload> talents;
     private final List<ModelProfileOptionPayload> modelProfiles = new java.util.ArrayList<>();
@@ -1006,11 +1012,15 @@ public class AdventureTransactionService {
     private AdventureOptionAccumulator(
       String worldCode,
       String worldName,
+      boolean official,
+      boolean owned,
       List<AdventureAttributeOptionPayload> attributes,
       List<AdventureTalentOptionPayload> talents
     ) {
       this.worldCode = worldCode;
       this.worldName = worldName;
+      this.official = official;
+      this.owned = owned;
       this.attributes = attributes;
       this.talents = talents;
     }

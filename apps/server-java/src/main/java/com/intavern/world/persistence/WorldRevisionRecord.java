@@ -12,6 +12,11 @@ public record WorldRevisionRecord(
   String safetyStatus,
   String safetyReasonCodesJson,
   String manifestJson,
+  String visibility,
+  String reviewId,
+  String reviewStatus,
+  Integer reviewAttemptNo,
+  Integer reviewVersion,
   Instant createdAt
 ) {
 }

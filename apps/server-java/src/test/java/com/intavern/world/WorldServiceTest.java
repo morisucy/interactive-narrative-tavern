@@ -35,7 +35,7 @@ class WorldServiceTest {
       .thenReturn(Optional.of(new EligibleWorldModelRecord("model-revision-1", "STANDARD_LOCAL")));
     PrivateWorldRevisionPayload expected = new PrivateWorldRevisionPayload(
       "world-1", "revision-1", "CUSTOM_ABC", "Model", 1, "ACTIVE", "PASSED", List.of(),
-      new ObjectMapper().createObjectNode(), Instant.now()
+      new ObjectMapper().createObjectNode(), "PRIVATE", null, null, null, null, Instant.now()
     );
     when(persistence.startUpload(eq("account-1"), any(), eq("source text"), eq(null))).thenReturn("upload-1");
     when(persistence.persistRevision(eq("account-1"), eq(null), eq("upload-1"), any())).thenReturn(expected);

@@ -32,7 +32,7 @@ class WorldPersistenceServiceTest {
     when(mapper.findOwnedWorldForUpdate("account-1", "world-1")).thenReturn(Optional.empty());
     WorldRevisionRecord stored = new WorldRevisionRecord(
       "world-1", "revision-1", "CUSTOM_ONE", "余烬边境", 1, "ACTIVE", "PASSED", "[]",
-      "{\"worldName\":\"余烬边境\"}", Instant.EPOCH
+      "{\"worldName\":\"余烬边境\"}", "PRIVATE", null, null, null, null, Instant.EPOCH
     );
     when(mapper.findOwnedRevision(eq("account-1"), any())).thenReturn(Optional.of(stored));
 

@@ -199,7 +199,9 @@ public class WorldPersistenceService {
         row.lifecycle(), row.safetyStatus(), objectMapper.readValue(
           row.safetyReasonCodesJson(), new TypeReference<List<String>>() {}
         ),
-        objectMapper.readTree(row.manifestJson()), row.createdAt()
+        objectMapper.readTree(row.manifestJson()),
+        row.visibility(), row.reviewId(), row.reviewStatus(), row.reviewAttemptNo(), row.reviewVersion(),
+        row.createdAt()
       );
     } catch (JsonProcessingException exception) {
       throw new IllegalStateException("Persisted World Revision is invalid", exception);

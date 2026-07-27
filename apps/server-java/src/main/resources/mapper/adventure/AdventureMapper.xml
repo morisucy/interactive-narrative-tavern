@@ -243,6 +243,8 @@
       world_revision."id" AS "worldRevisionId",
       world."code" AS "worldCode",
       world."name" AS "worldName",
+      world."official" AS "official",
+      COALESCE(world."ownerAccountId" = #{accountId}, false) AS "owned",
       model_profile."code" AS "modelProfileCode",
       model_profile."name" AS "modelProfileName",
       model_revision."capabilityTier",

@@ -64,7 +64,8 @@ class WorldControllerTest {
   void structuredEntryUsesJsonManifestContract() throws Exception {
     WorldPayloads.PrivateWorldRevisionPayload payload = new WorldPayloads.PrivateWorldRevisionPayload(
       "world-1", "revision-1", "CUSTOM_ONE", "自定义世界", 1, "ACTIVE", "PASSED", List.of(),
-      new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode(), Instant.EPOCH
+      new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode(),
+      "PRIVATE", null, null, null, null, Instant.EPOCH
     );
     when(worlds.createFromStructured(any(), any())).thenReturn(payload);
 

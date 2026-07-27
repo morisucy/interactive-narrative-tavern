@@ -902,6 +902,12 @@
             },
             "type" : "array"
           },
+          "official" : {
+            "type" : "boolean"
+          },
+          "owned" : {
+            "type" : "boolean"
+          },
           "talents" : {
             "items" : {
               "$ref" : "#/components/schemas/AdventureTalentOptionPayload"
@@ -3648,6 +3654,20 @@
           "manifest" : {
             "$ref" : "#/components/schemas/JsonNode"
           },
+          "reviewAttemptNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reviewId" : {
+            "type" : "string"
+          },
+          "reviewStatus" : {
+            "type" : "string"
+          },
+          "reviewVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "revisionNo" : {
             "format" : "int32",
             "type" : "integer"
@@ -3659,6 +3679,9 @@
             "type" : "array"
           },
           "safetyStatus" : {
+            "type" : "string"
+          },
+          "visibility" : {
             "type" : "string"
           },
           "worldCode" : {

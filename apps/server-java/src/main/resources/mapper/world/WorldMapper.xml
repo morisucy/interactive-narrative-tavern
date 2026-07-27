@@ -85,13 +85,17 @@
   </select>
 
   <select id="findRevisionByHash" resultType="com.intavern.world.persistence.WorldRevisionRecord">
-    SELECT world."id" AS "worldId", revision."id" AS "worldRevisionId", world."code" AS "worldCode",
-      world."name" AS "worldName", revision."revisionNo", revision."lifecycle"::text AS "lifecycle",
-      safety."status"::text AS "safetyStatus", safety."reasonCodesJson"::text AS "safetyReasonCodesJson",
-      revision."manifestJson"::text AS "manifestJson", revision."createdAt"
+    SELECT <include refid="ownedRevisionColumns"/>
     FROM "World" world
     JOIN "WorldRevision" revision ON revision."worldId" = world."id"
     JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = revision."id"
+    LEFT JOIN LATERAL (
+      SELECT review."id", review."status", review."attemptNo", review."version"
+      FROM "WorldPublicationReview" review
+      WHERE review."worldRevisionId" = revision."id"
+      ORDER BY review."attemptNo" DESC
+      LIMIT 1
+    ) review ON true
     WHERE world."id" = #{worldId} AND world."ownerAccountId" = #{accountId}
       AND revision."contentHash" = #{contentHash}
   </select>
@@ -136,7 +140,10 @@
     world."id" AS "worldId", revision."id" AS "worldRevisionId", world."code" AS "worldCode",
     world."name" AS "worldName", revision."revisionNo", revision."lifecycle"::text AS "lifecycle",
     safety."status"::text AS "safetyStatus", safety."reasonCodesJson"::text AS "safetyReasonCodesJson",
-    revision."manifestJson"::text AS "manifestJson", revision."createdAt"
+    revision."manifestJson"::text AS "manifestJson", world."visibility"::text AS "visibility",
+    review."id" AS "reviewId", review."status" AS "reviewStatus",
+    review."attemptNo" AS "reviewAttemptNo", review."version" AS "reviewVersion",
+    revision."createdAt"
   </sql>
 
   <select id="findOwnedRevision" resultType="com.intavern.world.persistence.WorldRevisionRecord">
@@ -144,6 +151,13 @@
     FROM "World" world
     JOIN "WorldRevision" revision ON revision."worldId" = world."id"
     JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = revision."id"
+    LEFT JOIN LATERAL (
+      SELECT review."id", review."status", review."attemptNo", review."version"
+      FROM "WorldPublicationReview" review
+      WHERE review."worldRevisionId" = revision."id"
+      ORDER BY review."attemptNo" DESC
+      LIMIT 1
+    ) review ON true
     WHERE world."ownerAccountId" = #{accountId} AND revision."id" = #{worldRevisionId}
   </select>
 
@@ -152,6 +166,13 @@
     FROM "World" world
     JOIN "WorldRevision" revision ON revision."worldId" = world."id"
     JOIN "WorldRevisionSafetyAssessment" safety ON safety."worldRevisionId" = revision."id"
+    LEFT JOIN LATERAL (
+      SELECT review."id", review."status", review."attemptNo", review."version"
+      FROM "WorldPublicationReview" review
+      WHERE review."worldRevisionId" = revision."id"
+      ORDER BY review."attemptNo" DESC
+      LIMIT 1
+    ) review ON true
     WHERE world."ownerAccountId" = #{accountId}
     ORDER BY world."updatedAt" DESC, revision."revisionNo" DESC
   </select>

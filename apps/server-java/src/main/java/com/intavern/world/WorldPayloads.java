@@ -19,6 +19,11 @@ public final class WorldPayloads {
     String safetyStatus,
     List<String> safetyReasonCodes,
     JsonNode manifest,
+    String visibility,
+    String reviewId,
+    String reviewStatus,
+    Integer reviewAttemptNo,
+    Integer reviewVersion,
     Instant createdAt
   ) {
   }

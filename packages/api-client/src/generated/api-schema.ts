@@ -1783,6 +1783,8 @@ export interface components {
         AdventureOptionPayload: {
             attributes?: components["schemas"]["AdventureAttributeOptionPayload"][];
             modelProfiles?: components["schemas"]["ModelProfileOptionPayload"][];
+            official?: boolean;
+            owned?: boolean;
             talents?: components["schemas"]["AdventureTalentOptionPayload"][];
             worldCode?: string;
             worldName?: string;
@@ -2763,9 +2765,16 @@ export interface components {
             lifecycle?: string;
             manifest?: components["schemas"]["JsonNode"];
             /** Format: int32 */
+            reviewAttemptNo?: number;
+            reviewId?: string;
+            reviewStatus?: string;
+            /** Format: int32 */
+            reviewVersion?: number;
+            /** Format: int32 */
             revisionNo?: number;
             safetyReasonCodes?: string[];
             safetyStatus?: string;
+            visibility?: string;
             worldCode?: string;
             worldId?: string;
             worldName?: string;
